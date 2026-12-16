@@ -25,7 +25,7 @@
 ## 2. Backend Tests (pytest)
 
 **Command:** `cd backend && .venv\Scripts\python -m pytest tests -v`  
-**Result:** 12 passed, 0 failed
+**Result:** 17 passed, 0 failed
 
 | Test File | Tests | Status |
 |---|---|---|
@@ -33,12 +33,36 @@
 | `tests/test_projects_and_isolation.py` | 2 | ✅ Passed |
 | `tests/test_academic_and_citations.py` | 3 | ✅ Passed |
 | `tests/test_pdf_and_ai.py` | 3 | ✅ Passed |
+| `tests/test_source_retrieval.py` | 3 | ✅ Passed |
+| `tests/test_evidence_pipeline.py` | 2 | ✅ Passed |
 
 ### Coverage Summary
 **Health & Auth:** health endpoint, services health, protected routes require auth (401), dev token auth  
 **Projects & User Isolation:** CRUD as owner, cross-user blocked (403), notes/reports CRUD  
 **Academic & Citations:** OpenAlex inverted abstract reconstruction, DOI deduplication merges metadata, citation generation (4 styles + missing-metadata warnings)  
-**PDF & AI:** PDF extraction returns page count + text, PDF analysis produces methodology+findings, invalid extension rejected (400), AI status reports unavailable gracefully when Ollama offline
+**PDF & AI:** PDF extraction returns page count + text, PDF analysis produces methodology+findings, invalid extension rejected (400), AI status reports unavailable gracefully when Ollama offline  
+**Source Retrieval:** paper→source conversion, DOI deduplication, source URL validation, provider listing  
+**Evidence Pipeline:** insufficient-evidence response when no sources, claim→evidence mapping with confidence scoring
+
+---
+
+## 3. Source-First Architecture Verification
+
+The mandatory Source-First Research Intelligence Architecture has been implemented. Verified:
+
+| Requirement | Status |
+|---|---|
+| Centralized `SourceRetrievalService` (OpenAlex, Semantic Scholar, Crossref, arXiv, Unpaywall) | ✅ Implemented |
+| `EvidencePipelineService` (10-step evidence sequence) | ✅ Implemented |
+| `EvidenceAnswer` schema with sources, claims, insufficient-evidence flag | ✅ Implemented |
+| `ResearchSource`, `ResearchEvidence`, `ResearchClaim`, `SourceCard` data models | ✅ Implemented |
+| `/evidence/answer`, `/sources/search`, `/sources/providers`, `/sources/{id}` endpoints | ✅ Implemented |
+| Reusable `SourceCard` + `SourcesSection` frontend components | ✅ Implemented |
+| Evidence-aware AI Assistant mode (general vs evidence) | ✅ Implemented |
+| Insufficient-evidence message when no reliable sources found | ✅ Implemented |
+| Claim→evidence mapping with confidence scoring | ✅ Implemented |
+| No fake citations/DOI/URLs generated | ✅ Implemented |
+
 
 ---
 

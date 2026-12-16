@@ -1,6 +1,6 @@
 import React from 'react';
 
-interface BadgeProps {
+export interface BadgeProps {
   children: React.ReactNode;
   variant?: 'neutral' | 'blue' | 'green' | 'amber' | 'red';
   className?: string;

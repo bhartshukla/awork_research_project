@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Bot, Paperclip, Plus, Send, Trash2 } from 'lucide-react';
+import { Bot, Paperclip, Plus, Send, Trash2, ShieldCheck, ShieldAlert } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { api, extractApiError } from '../../services/api';
@@ -9,6 +9,7 @@ import { PageHeader } from '../../components/layout/PageHeader';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/Card';
+import { SourcesSection, type SourceCardProps } from '../../components/ui/SourceCard';
 
 interface ChatMsg {
   role: 'user' | 'assistant';
@@ -19,6 +20,37 @@ interface SessionItem {
   id: string;
   title: string;
   messages: ChatMsg[];
+}
+
+interface SourceCardApiItem {
+  source: {
+    id: string;
+    title: string;
+    authors: string[];
+    publication_date?: string | null;
+    doi?: string | null;
+    original_url?: string | null;
+    source_type: string;
+    verification_status: 'verified' | 'partial' | 'unverified';
+    license?: string | null;
+    metadata: Record<string, unknown>;
+  };
+  evidence: Array<{
+    id: string;
+    source_id: string;
+    excerpt: string;
+    page_number?: string | null;
+    section?: string | null;
+    relevance: number;
+    supported_claim_ids: string[];
+  }>;
+  claims: Array<{
+    id: string;
+    claim_text: string;
+    evidence_ids: string[];
+    confidence: number;
+    claim_type: string;
+  }>;
 }
 
 const PRESET_PROMPTS = [
@@ -46,6 +78,9 @@ export function AIAssistantPage() {
   const [messages, setMessages] = useState<ChatMsg[]>([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [evidenceMode, setEvidenceMode] = useState(false);
+  const [lastSources, setLastSources] = useState<SourceCardProps[]>([]);
+  const [insufficientEvidence, setInsufficientEvidence] = useState(false);
 
   useEffect(() => {
     api.get('/ai/status').then((r) => setAiStatus(r.data)).catch(() => {});
@@ -93,19 +128,96 @@ export function AIAssistantPage() {
     const contextText = attachedPdfText || attachedPaper?.abstract || undefined;
 
     try {
-      const res = await api.post<AIResponse>('/ai/chat', {
-        messages: nextMessages,
-        context_text: contextText,
-        paper_title: attachedPaper?.title,
-      });
+      if (evidenceMode) {
+        const res = await api.post<{
+          answer: string;
+          sources: Array<{
+            source: {
+              id: string;
+              title: string;
+              authors: string[];
+              publication_date?: string | null;
+              doi?: string | null;
+              original_url?: string | null;
+              source_type: string;
+              verification_status: 'verified' | 'partial' | 'unverified';
+              license?: string | null;
+              metadata: Record<string, unknown>;
+            };
+            evidence: Array<{
+              id: string;
+              source_id: string;
+              excerpt: string;
+              page_number?: string | null;
+              section?: string | null;
+              relevance: number;
+              supported_claim_ids: string[];
+            }>;
+            claims: Array<{
+              id: string;
+              claim_text: string;
+              evidence_ids: string[];
+              confidence: number;
+              claim_type: string;
+            }>;
+          }>;
+          claims: Array<{
+            id: string;
+            claim_text: string;
+            evidence_ids: string[];
+            confidence: number;
+            claim_type: string;
+          }>;
+          insufficient_evidence: boolean;
+          insufficient_message?: string;
+          conflicting_sources: string[];
+        }>('/evidence/answer', {
+          query: content,
+          provider_ids: undefined,
+          max_sources: 8,
+          user_context: contextText,
+          task_type: 'general',
+        });
 
-      const replyContent = res.data.available
-        ? `${res.data.content}\n\n---\n*${res.data.source_distinction}*`
-        : `**Local AI Unavailable:** ${res.data.error || 'Ollama service is not reachable.'}`;
+        const mappedSources = (res.data.sources || []).map((sc: SourceCardApiItem) => ({
+          id: sc.source.id,
+          title: sc.source.title,
+          authors: sc.source.authors,
+          publication_date: sc.source.publication_date,
+          doi: sc.source.doi,
+          original_url: sc.source.original_url,
+          source_type: sc.source.source_type,
+          verification_status: sc.source.verification_status,
+          license: sc.source.license,
+          metadata: sc.source.metadata,
+          evidence: sc.evidence,
+          claims: sc.claims,
+        }));
+        setLastSources(mappedSources);
+        setInsufficientEvidence(!!res.data.insufficient_evidence);
 
-      const updated: ChatMsg[] = [...nextMessages, { role: 'assistant', content: replyContent }];
-      setMessages(updated);
-      persistSession(updated);
+        const replyContent = res.data.insufficient_evidence
+          ? `**Insufficient Evidence:** ${res.data.insufficient_message || 'No reliable supporting sources were found for this query.'}`
+          : `${res.data.answer}\n\n---\n*Source-grounded answer. Claims are linked to the sources listed below. Verify all claims against original sources.*`;
+
+        const updated: ChatMsg[] = [...nextMessages, { role: 'assistant', content: replyContent }];
+        setMessages(updated);
+        persistSession(updated);
+      } else {
+        const res = await api.post<AIResponse>('/ai/chat', {
+          messages: nextMessages,
+          context_text: contextText,
+          paper_title: attachedPaper?.title,
+        });
+
+        const replyContent = res.data.available
+          ? `${res.data.content}\n\n---\n*${res.data.source_distinction}*`
+          : `**Local AI Unavailable:** ${res.data.error || 'Ollama service is not reachable.'}`;
+
+        const updated: ChatMsg[] = [...nextMessages, { role: 'assistant', content: replyContent }];
+        setMessages(updated);
+        persistSession(updated);
+      }
     } catch (err) {
       showToast(extractApiError(err, 'AI request failed'), 'error');
     } finally {
@@ -126,6 +238,14 @@ export function AIAssistantPage() {
                 {aiStatus.available ? `Ollama Ready (${aiStatus.model})` : `Ollama Offline (${aiStatus.model})`}
               </Badge>
             )}
+            <Button
+              size="sm"
+              variant={evidenceMode ? 'primary' : 'outline'}
+              icon={evidenceMode ? <ShieldCheck className="h-3.5 w-3.5" /> : <ShieldAlert className="h-3.5 w-3.5" />}
+              onClick={() => setEvidenceMode((p) => !p)}
+            >
+              {evidenceMode ? 'Evidence Mode' : 'General Mode'}
+            </Button>
             <Button size="sm" variant="outline" icon={<Plus className="h-4 w-4" />} onClick={startNewSession}>
               New Session
             </Button>
@@ -223,6 +343,17 @@ export function AIAssistantPage() {
               ))
             )}
           </div>
+
+          {evidenceMode && lastSources.length > 0 && (
+            <div className="p-4 border-t border-slate-200 dark:border-slate-800/50 bg-slate-50/50 dark:bg-slate-900/40">
+              <SourcesSection
+                title="Sources & References"
+                sources={lastSources}
+                insufficient={insufficientEvidence}
+                insufficientMessage="No reliable supporting sources were found for this query. Please refine your search or try another topic."
+              />
+            </div>
+          )}
 
           <form
             onSubmit={(e) => {

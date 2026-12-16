@@ -243,6 +243,34 @@ See `firestore.rules` and `backend/app/core/security.py`.
 
 ---
 
+## 11. Source-First Research Intelligence Architecture (New)
+
+### Implemented Components
+
+| Component | Path | Purpose |
+|---|---|---|
+| Source data models | `backend/app/schemas/source.py` | `ResearchSource`, `ResearchEvidence`, `ResearchClaim`, `SourceCard`, `EvidenceAnswer` |
+| Source retrieval service | `backend/app/services/source_retrieval/service.py` | Centralized wrapper over OpenAlex, Semantic Scholar, Crossref, arXiv, Unpaywall; deduplication by DOI/title; URL validation |
+| Evidence pipeline service | `backend/app/services/evidence/service.py` | 10-step source-first sequence; claim→evidence mapping; insufficient-evidence handling |
+| Evidence API routes | `backend/app/api/v1/evidence.py` | `/sources/providers`, `/sources/search`, `/sources/{id}`, `/evidence/answer` |
+| SourceCard component | `frontend/src/components/ui/SourceCard.tsx` | Reusable source card with evidence, verification status, open/copy citation |
+| SourcesSection component | `frontend/src/components/ui/SourceCard.tsx` | Sources & References section with insufficient/conflicting evidence states |
+| Evidence-aware AI Assistant | `frontend/src/features/ai-assistant/AIAssistantPage.tsx` | General vs Evidence mode toggle; sources displayed per answer |
+
+### Key Design Decisions
+- **No SOURCE, NO UNSUPPORTED FACTUAL CLAIM:** Every factual claim is mapped to supporting source IDs with confidence scoring.
+- **Insufficient-evidence handling:** When no reliable sources are retrieved, returns the standard insufficient-evidence message instead of fabricating an answer.
+- **No fabricated citations:** DOI, URLs, authors, and publication dates come only from retrieved provider metadata; none are invented.
+- **Deduplication:** Sources deduplicated by DOI, then by normalized title.
+- **Partial failure tolerance:** Individual provider failures do not fail the entire search.
+- **Unpaywall enrichment:** Optional open-access PDF location enrichment when `UNPAYWALL_EMAIL` is configured.
+
+### New Backend Tests
+| Test File | Tests | Status |
+|---|---|---|
+| `tests/test_source_retrieval.py` | 3 | ✅ Passed |
+| `tests/test_evidence_pipeline.py` | 2 | ✅ Passed |
+
 ## 10. Remaining Limitations
 
 1. **Firebase not configured** — Real Google Sign-In and Firestore require account creation (deferred to later phase). Local Development Mode works without credentials.

@@ -4,6 +4,7 @@ from app.api.v1 import (
     ai,
     auth,
     citations,
+    evidence,
     health,
     notes,
     papers,
@@ -25,4 +26,5 @@ api_router.include_router(notes.router)
 api_router.include_router(reports.router)
 api_router.include_router(citations.router)
 api_router.include_router(activity.router)
+api_router.include_router(evidence.router)
 
