@@ -68,8 +68,9 @@ export function ReportsPage() {
         if (cancelled) return;
         setError(extractApiError(err, 'Unable to load reports data'));
       } finally {
-        if (cancelled) return;
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     };
     loadData();

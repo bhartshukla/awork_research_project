@@ -143,6 +143,42 @@
 - Reports page has proper loading/error/skeleton states with retry
 - Consistent hover/focus states, skeleton loaders, toast notifications, confirmation dialogs, empty states already present
 
+## 4b. Landing Page Redesign
+
+### New sections added
+| Section | Description |
+|---|---|
+| Hero (redesigned) | Split layout: left headline/CTAs, right research photography + real app preview overlay; credibility badges |
+| Product Preview | Four real-app preview cards (Discovery, PDF Reader, Analysis, Citations) linking to implemented routes |
+| Features | Six editorial feature cards with icon presentation, hover states, consistent dimensions |
+| Research Workflow | Four-step process (Discover, Organize, Analyze, Synthesize) with connecting lines, desktop horizontal / mobile vertical |
+| Use Cases | Three use cases (Students, PhD Scholars, Research Teams) with supporting photography |
+| Academic API Integrations | Provider cards for OpenAlex, Semantic Scholar, Crossref, arXiv; public/free labels |
+| AI and Privacy | Local Ollama + Qwen2.5 1.5B, optional/local, graceful fallback, source-based assistance |
+| CTA | Strong "Make Your Next Research Project More Organized" section with Get Started button |
+| FAQ | Eight-question accessible accordion |
+| Footer | Product / Research / Resources / Legal sections with real links, dynamic copyright |
+
+### Images added (local, free sources)
+| Image | Path | Size |
+|---|---|---|
+| Hero: researcher with laptop | `frontend/public/images/hero/researcher-laptop.jpg` | ~97 KB |
+| Library/research | `frontend/public/images/workflow/library-research.jpg` | ~147 KB |
+| Research team | `frontend/public/images/use-cases/research-team.jpg` | ~113 KB |
+| Student study | `frontend/public/images/use-cases/student-study.jpg` | ~131 KB |
+
+All images lazy-loaded below the fold, with `decoding="async"` and accessible `alt` text.
+
+### Images added (local, free sources)
+| Image | Path | Size |
+|---|---|---|
+| Hero: researcher with laptop | `frontend/public/images/hero/researcher-laptop.jpg` | ~97 KB |
+| Library/research | `frontend/public/images/workflow/library-research.jpg` | ~147 KB |
+| Research team | `frontend/public/images/use-cases/research-team.jpg` | ~113 KB |
+| Student study | `frontend/public/images/use-cases/student-study.jpg` | ~131 KB |
+
+All images lazy-loaded below the fold, with `decoding="async"` and accessible `alt` text.
+
 ---
 
 ## 5. Architecture Improvements
