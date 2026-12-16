@@ -33,16 +33,19 @@ export function DashboardPage() {
     setLoading(true);
     setError(null);
     try {
-      const [projRes, paperRes, analRes, actRes] = await Promise.all([
+      const [projRes, paperRes, analRes, actRes] = await Promise.allSettled([
         api.get<ResearchProject[]>('/projects'),
         api.get<SavedPaper[]>('/papers'),
         api.get<PaperAnalysis[]>('/pdf/analyses'),
         api.get<ActivityItem[]>('/activity'),
       ]);
-      setProjects(projRes.data);
-      setPapers(paperRes.data);
-      setAnalyses(analRes.data);
-      setActivities(actRes.data);
+      if (projRes.status === 'fulfilled') setProjects(projRes.value.data);
+      if (paperRes.status === 'fulfilled') setPapers(paperRes.value.data);
+      if (analRes.status === 'fulfilled') setAnalyses(analRes.value.data);
+      if (actRes.status === 'fulfilled') setActivities(actRes.value.data);
+      if ([projRes, paperRes, analRes, actRes].some((r) => r.status === 'rejected')) {
+        setError('Some dashboard data could not be loaded. Showing available results.');
+      }
     } catch (err) {
       setError(extractApiError(err, 'Unable to load dashboard data'));
     } finally {

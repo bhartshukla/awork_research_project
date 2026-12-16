@@ -56,10 +56,8 @@ export function AppLayout() {
     <div className="flex h-full flex-col justify-between bg-white dark:bg-slate-900">
       <div>
         <div className="flex h-16 items-center justify-between border-b border-slate-200 px-4 dark:border-slate-800">
-          <NavLink to="/dashboard" className="flex items-center gap-2.5 overflow-hidden">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-700 text-xs font-bold text-white">
-              AW
-            </div>
+          <NavLink to="/dashboard" className="flex items-center gap-2 overflow-hidden">
+            <img src="/awork-logo.svg" alt="AWORK.RE logo" className="h-8 w-8 shrink-0" />
             {!collapsed && (
               <span className="truncate text-base font-bold tracking-tight text-slate-900 dark:text-white">
                 AWORK.RE

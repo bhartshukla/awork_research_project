@@ -32,9 +32,7 @@ export function LoginPage() {
         <Card>
           <CardContent className="p-6 sm:p-8">
             <div className="mb-6 text-center">
-              <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-blue-700 text-sm font-bold text-white">
-                AW
-              </div>
+              <img src="/awork-logo.svg" alt="AWORK.RE logo" className="mx-auto mb-3 h-11 w-11" />
               <h1 className="text-xl font-bold text-slate-900 dark:text-white">
                 Sign in to AWORK.RE
               </h1>

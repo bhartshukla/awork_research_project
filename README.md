@@ -25,7 +25,12 @@ awork_research_project/
 ├── docs/                   # Architecture, schema, API, setup, and deployment docs
 ├── firebase.json           # Firebase Hosting & Firestore config
 ├── firestore.rules         # Default-deny user-scoped Firestore security rules
-└── firestore.indexes.json  # Composite Firestore indexes
+├── firestore.indexes.json  # Composite Firestore indexes
+├── frontend/public/        # Brand assets (AW logo, favicons, manifest)
+├── REQUIRED_ACCOUNTS_AND_KEYS.md   # Consolidated future account/key checklist
+├── FREE_SERVICES_AUDIT.md          # Free-only dependency & quota audit
+├── CODE_AUDIT_REPORT.md            # Full code audit & bug report
+└── TEST_REPORT.md                  # Frontend & backend test results
 ```
 
 ## Quick Start

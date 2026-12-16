@@ -24,3 +24,14 @@ AWORK.RE follows a **modular monolith** architecture with strict separation betw
 - **PDFs**: Rendered locally in the browser using `pdfjs-dist`, and sent to `POST /api/v1/pdf/extract` or `/pdf/analyze` where PyMuPDF extracts text from temporary files that are immediately deleted in a `finally` block.
 - **AI (Ollama)**: `OllamaProvider` communicates with `http://localhost:11434` using `qwen2.5:1.5b`, an `asyncio.Semaphore(1)` concurrency limit for 8 GB RAM Windows hardware, and a 60s timeout. If Ollama is unreachable, `/ai/*` returns `available: false` with an informative message.
 
+## 5. Branding & Assets
+
+- **Logo:** AW monogram (deep blue on transparent) at `frontend/public/awork-logo.svg`. Used on the landing page, sidebar, and login screen.
+- **Favicon:** `frontend/public/favicon.svg` (deep blue background, white AW monogram), plus generated `favicon-16.png`, `favicon-32.png`, `favicon.ico`, `apple-touch-icon.png` (180x180), and `site.webmanifest`.
+- **HTML head:** `frontend/index.html` references the SVG favicon, ICO alternate, Apple touch icon, and web app manifest.
+
+## 6. Resilience Improvements
+
+- Dashboard data loading uses `Promise.allSettled` so a single endpoint failure does not blank the whole dashboard; partial data is shown with an error banner.
+- Reports page includes loading, error, and skeleton states with retry, and cancels in-flight requests on unmount.
+
