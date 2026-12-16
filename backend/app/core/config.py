@@ -1,0 +1,62 @@
+from functools import lru_cache
+from typing import List
+from pydantic import field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Application settings loaded from environment variables."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    APP_NAME: str = "AWORK.RE"
+    APP_ENV: str = "development"
+    DEBUG: bool = True
+
+    API_V1_PREFIX: str = "/api/v1"
+    CORS_ORIGINS: List[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+
+    FIREBASE_PROJECT_ID: str = ""
+    FIREBASE_SERVICE_ACCOUNT_PATH: str = ""
+
+    OPENALEX_API_KEY: str = ""
+    SEMANTIC_SCHOLAR_API_KEY: str = ""
+    UNPAYWALL_EMAIL: str = ""
+
+    OLLAMA_BASE_URL: str = "http://localhost:11434"
+    OLLAMA_MODEL: str = "qwen2.5:1.5b"
+
+    MAX_UPLOAD_SIZE_MB: int = 20
+    AI_MAX_CONCURRENT_REQUESTS: int = 1
+    AI_TIMEOUT_SECONDS: int = 60
+
+    @field_validator("APP_ENV")
+    @classmethod
+    def validate_app_env(cls, v: str) -> str:
+        allowed = {"development", "test", "production"}
+        val = v.lower().strip()
+        if val not in allowed:
+            raise ValueError(f"APP_ENV must be one of {allowed}")
+        return val
+
+    @property
+    def is_production(self) -> bool:
+        return self.APP_ENV == "production"
+
+    @property
+    def is_firebase_configured(self) -> bool:
+        return bool(self.FIREBASE_PROJECT_ID or self.FIREBASE_SERVICE_ACCOUNT_PATH)
+
+    @property
+    def max_upload_size_bytes(self) -> int:
+        return self.MAX_UPLOAD_SIZE_MB * 1024 * 1024
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
