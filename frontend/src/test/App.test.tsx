@@ -10,12 +10,20 @@ describe('AWORK.RE Application', () => {
     vi.spyOn(apiModule.api, 'post').mockResolvedValue({ data: {} } as never);
   });
 
-  it('renders the landing page with hero headline and CTAs', () => {
+  it('renders the landing page with the exact hero headline and CTAs', () => {
     window.history.pushState({}, '', '/');
     render(<App />);
-    expect(screen.getByText('Your Research. One Intelligent Workspace.')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', {
+        level: 1,
+        name: 'Your Research Journey, Organized in One Workspace.',
+      })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('ACADEMIC RESEARCH & INTELLIGENCE WORKSPACE')
+    ).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: /Open Workspace/i }).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByRole('button', { name: /Explore Features/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Explore Features/i })).toBeInTheDocument();
   });
 
   it('loads the dashboard in guest mode without redirecting to login', async () => {

@@ -1,0 +1,120 @@
+/* Scoped presentation rules for the public AWORK.RE landing page. */
+
+.landing-page {
+  --landing-navy: #101b35;
+  --landing-blue: #3867f5;
+  --landing-blue-strong: #2f5ad9;
+  --landing-blue-bright: #5c83ff;
+  --landing-surface: #f6f8fc;
+  --landing-border: #e5eaf2;
+  --landing-text: #172033;
+  overflow-x: clip;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  color: var(--landing-text);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.landing-page ::selection {
+  background: rgba(56, 103, 245, 0.18);
+  color: var(--landing-navy);
+}
+
+.landing-page img {
+  max-width: 100%;
+}
+
+.landing-page :where(a, button):focus-visible {
+  outline: 2px solid var(--landing-blue);
+  outline-offset: 3px;
+}
+
+.landing-page :where(a, button):focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Scoped smooth scrolling for in-page anchors, respecting motion preferences. */
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.landing-page) {
+    scroll-behavior: smooth;
+  }
+}
+
+.landing-reveal {
+  min-width: 0;
+  opacity: 0;
+  transform: translate3d(0, 14px, 0);
+  transition:
+    opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.landing-reveal.is-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  will-change: auto;
+}
+
+/* Skip link: hidden until focused by keyboard. */
+.landing-skip-link {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 100;
+  transform: translateY(-200%);
+  border-radius: 0.5rem;
+  background: var(--landing-navy);
+  padding: 0.7rem 1rem;
+  color: #ffffff;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: 0 16px 40px -18px rgba(16, 27, 53, 0.65);
+  transition: transform 0.18s ease;
+}
+
+.landing-skip-link:focus,
+.landing-skip-link:focus-visible {
+  transform: translateY(0);
+  outline: 2px solid var(--landing-blue-bright);
+  outline-offset: 3px;
+}
+
+/* Subtle architectural grid behind the hero. */
+.landing-hero-grid {
+  background-image:
+    linear-gradient(to right, rgba(16, 27, 53, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(16, 27, 53, 0.055) 1px, transparent 1px);
+  background-size: 54px 54px;
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.8), transparent 92%);
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.8), transparent 92%);
+}
+
+/* Subtle grid behind the closing call to action. */
+.landing-cta-grid {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+  background-size: 48px 48px;
+  -webkit-mask-image: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.9), transparent 78%);
+  mask-image: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.9), transparent 78%);
+}
+
+/* Preview frames should stay contained at every viewport width. */
+.landing-page [role='img'] {
+  max-width: 100%;
+  min-width: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+
+  .landing-skip-link {
+    transition: none !important;
+  }
+}
