@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Download, FileSpreadsheet, Plus, Printer, Save, Trash2 } from 'lucide-react';
 import { api, extractApiError } from '../../services/api';
+import { createGuestRepository, localId, localTimestampFields } from '../../services/guestWorkspace';
 import { useToast } from '../../context/ToastContext';
 import type { ReportSection, ResearchProject, ResearchReport, SavedPaper } from '../../types';
 import { PageHeader } from '../../components/layout/PageHeader';
@@ -23,6 +24,37 @@ const ALL_SECTIONS = [
   { key: 'future_scope', label: 'Future Scope' },
   { key: 'conclusion', label: 'Conclusion' },
 ];
+
+const reportRepo = createGuestRepository<ResearchReport>({
+  store: 'reports',
+  endpoint: '/reports',
+  makeLocal: (payload) => ({
+    ...(payload as unknown as ResearchReport),
+    id: localId('report'),
+    userId: 'guest-local',
+    ...localTimestampFields(),
+  }),
+});
+const projectRepo = createGuestRepository<ResearchProject>({
+  store: 'projects',
+  endpoint: '/projects',
+  makeLocal: (payload) => ({
+    ...(payload as unknown as ResearchProject),
+    id: localId('project'),
+    userId: 'guest-local',
+    ...localTimestampFields(),
+  }),
+});
+const paperRepo = createGuestRepository<SavedPaper>({
+  store: 'papers',
+  endpoint: '/papers',
+  makeLocal: (payload) => ({
+    ...(payload as unknown as SavedPaper),
+    id: localId('paper'),
+    userId: 'guest-local',
+    ...localTimestampFields(),
+  }),
+});
 
 export function ReportsPage() {
   const { showToast } = useToast();
@@ -55,15 +87,15 @@ export function ReportsPage() {
       setLoading(true);
       setError(null);
       try {
-        const [rRes, pRes, papRes] = await Promise.all([
-          api.get<ResearchReport[]>('/reports'),
-          api.get<ResearchProject[]>('/projects'),
-          api.get<SavedPaper[]>('/papers'),
+        const [loadedReports, loadedProjects, loadedPapers] = await Promise.all([
+          reportRepo.list(),
+          projectRepo.list(),
+          paperRepo.list(),
         ]);
         if (cancelled) return;
-        setReports(rRes.data);
-        setProjects(pRes.data);
-        setPapers(papRes.data);
+        setReports(loadedReports);
+        setProjects(loadedProjects);
+        setPapers(loadedPapers);
       } catch (err) {
         if (cancelled) return;
         setError(extractApiError(err, 'Unable to load reports data'));
@@ -130,13 +162,13 @@ export function ReportsPage() {
     };
     try {
       if (activeId) {
-        const res = await api.patch<ResearchReport>(`/reports/${activeId}`, payload);
-        setReports((prev) => prev.map((r) => (r.id === activeId ? res.data : r)));
+        const updated = await reportRepo.update(activeId, payload);
+        setReports((prev) => prev.map((r) => (r.id === activeId ? updated : r)));
         showToast('Report updated', 'success');
       } else {
-        const res = await api.post<ResearchReport>('/reports', payload);
-        setReports((prev) => [res.data, ...prev]);
-        setActiveId(res.data.id);
+        const created = await reportRepo.create(payload);
+        setReports((prev) => [created, ...prev]);
+        setActiveId(created.id);
         showToast('Report saved', 'success');
       }
     } catch (err) {
@@ -157,7 +189,7 @@ export function ReportsPage() {
   };
 
   const deleteReport = async (id: string) => {
-    await api.delete(`/reports/${id}`);
+    await reportRepo.remove(id);
     setReports((prev) => prev.filter((r) => r.id !== id));
     if (activeId === id) {
       setActiveId(null);

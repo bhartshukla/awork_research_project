@@ -17,6 +17,7 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 const DEV_USER_KEY = 'awork_dev_user';
+const GUEST_USER_KEY = 'awork_guest_user';
 const PROFILE_PREFS_KEY = 'awork_profile_prefs';
 
 function loadPrefs(uid: string): { researchInterests: string[]; preferredDomains: string[] } {
@@ -29,6 +30,32 @@ function loadPrefs(uid: string): { researchInterests: string[]; preferredDomains
   return { researchInterests: [], preferredDomains: [] };
 }
 
+function getOrCreateGuestProfile(): UserProfile {
+  try {
+    const raw = localStorage.getItem(GUEST_USER_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as UserProfile;
+      const prefs = loadPrefs(parsed.uid);
+      return { ...parsed, ...prefs, isDevUser: true };
+    }
+  } catch {
+    localStorage.removeItem(GUEST_USER_KEY);
+  }
+  const uid = `guest-${crypto.randomUUID ? crypto.randomUUID() : `g-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`}`;
+  const profile: UserProfile = {
+    uid,
+    email: 'guest@awork.local',
+    displayName: 'Guest Researcher',
+    photoURL: null,
+    createdAt: new Date().toISOString(),
+    researchInterests: [],
+    preferredDomains: [],
+    isDevUser: true,
+  };
+  localStorage.setItem(GUEST_USER_KEY, JSON.stringify(profile));
+  return profile;
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
@@ -36,17 +63,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!isFirebaseConfigured || !auth) {
-      // Check local development session
       try {
-        const raw = localStorage.getItem(DEV_USER_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw) as UserProfile;
+        const rawDev = localStorage.getItem(DEV_USER_KEY);
+        if (rawDev) {
+          const parsed = JSON.parse(rawDev) as UserProfile;
           const prefs = loadPrefs(parsed.uid);
           setUser({ ...parsed, ...prefs, isDevUser: true });
+          setLoading(false);
+          return;
         }
       } catch {
         localStorage.removeItem(DEV_USER_KEY);
       }
+      setUser(getOrCreateGuestProfile());
       setLoading(false);
       return;
     }
@@ -113,8 +142,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signInDevMode = (name = 'Dr. Alex Rivera', email = 'researcher@awork.local') => {
-    if (isFirebaseConfigured || import.meta.env.VITE_APP_ENV === 'production') {
-      setError('Development sign-in is disabled when Firebase is configured or in production.');
+    if (isFirebaseConfigured) {
+      setError('Development sign-in is disabled when Firebase is configured.');
       return;
     }
     const uid = 'dev-researcher-001';
@@ -137,7 +166,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await fbSignOut(auth);
     }
     localStorage.removeItem(DEV_USER_KEY);
-    setUser(null);
+    try {
+      localStorage.removeItem(GUEST_USER_KEY);
+    } catch {
+      /* ignore */
+    }
+    setUser(getOrCreateGuestProfile());
   };
 
   const updateProfilePreferences = async (

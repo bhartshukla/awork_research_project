@@ -26,6 +26,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { Badge } from '../ui/Badge';
 
+
 const NAV_ITEMS = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/projects', label: 'Projects', icon: FolderKanban },
@@ -41,15 +42,15 @@ const NAV_ITEMS = [
 ];
 
 export function AppLayout() {
-  const { user, signOut } = useAuth();
+  const { user } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const handleSignOut = async () => {
-    await signOut();
-    navigate('/');
+  const handleResetWorkspace = () => {
+    navigate('/settings');
+    setMobileOpen(false);
   };
 
   const sidebarContent = (
@@ -138,11 +139,11 @@ export function AppLayout() {
         </NavLink>
         <button
           type="button"
-          onClick={handleSignOut}
+          onClick={handleResetWorkspace}
           className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40 cursor-pointer"
         >
           <LogOut className="h-4 w-4 shrink-0" />
-          {!collapsed && <span>Sign Out</span>}
+          {!collapsed && <span>Reset guest workspace</span>}
         </button>
       </div>
     </div>
@@ -184,7 +185,7 @@ export function AppLayout() {
           </div>
 
           <div className="flex items-center gap-3">
-            {user?.isDevUser && <Badge variant="amber">Local Dev Mode</Badge>}
+            <Badge variant="blue">Guest workspace</Badge>
             <button
               type="button"
               onClick={toggleTheme}
@@ -197,19 +198,11 @@ export function AppLayout() {
               to="/profile"
               className="flex items-center gap-2 rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
             >
-              {user?.photoURL ? (
-                <img
-                  src={user.photoURL}
-                  alt={user.displayName || 'User'}
-                  className="h-6 w-6 rounded-full object-cover"
-                />
-              ) : (
-                <div className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-700 text-xs font-semibold text-white">
-                  {(user?.displayName || 'R').charAt(0).toUpperCase()}
-                </div>
-              )}
+              <div className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-700 text-xs font-semibold text-white">
+                {(user?.displayName || 'G').charAt(0).toUpperCase()}
+              </div>
               <span className="hidden max-w-[140px] truncate font-medium text-slate-700 sm:inline dark:text-slate-200">
-                {user?.displayName || 'Researcher'}
+                {user?.displayName || 'Guest Researcher'}
               </span>
             </NavLink>
           </div>

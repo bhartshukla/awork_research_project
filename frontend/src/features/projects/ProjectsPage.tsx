@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Archive, Edit2, FolderKanban, Plus, Search, Trash2 } from 'lucide-react';
-import { api, extractApiError } from '../../services/api';
+import { extractApiError } from '../../services/api';
+import { createGuestRepository, localId, localTimestampFields } from '../../services/guestWorkspace';
 import { useToast } from '../../context/ToastContext';
 import type { ProjectStatus, ResearchProject } from '../../types';
 import { PageHeader } from '../../components/layout/PageHeader';
@@ -19,6 +20,17 @@ const STATUSES: ProjectStatus[] = [
   'Completed',
   'Archived',
 ];
+
+const projectRepo = createGuestRepository<ResearchProject>({
+  store: 'projects',
+  endpoint: '/projects',
+  makeLocal: (payload) => ({
+    ...(payload as unknown as ResearchProject),
+    id: localId('project'),
+    userId: 'guest-local',
+    ...localTimestampFields(),
+  }),
+});
 
 export function ProjectsPage() {
   const { showToast } = useToast();
@@ -49,8 +61,7 @@ export function ProjectsPage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await api.get<ResearchProject[]>('/projects');
-      setProjects(res.data);
+      setProjects(await projectRepo.list());
     } catch (err) {
       setError(extractApiError(err, 'Failed to load research projects'));
     } finally {
@@ -108,12 +119,12 @@ export function ProjectsPage() {
 
     try {
       if (editing) {
-        const res = await api.patch<ResearchProject>(`/projects/${editing.id}`, payload);
-        setProjects((prev) => prev.map((item) => (item.id === editing.id ? res.data : item)));
+        const updated = await projectRepo.update(editing.id, payload);
+        setProjects((prev) => prev.map((item) => (item.id === editing.id ? updated : item)));
         showToast('Project updated', 'success');
       } else {
-        const res = await api.post<ResearchProject>('/projects', payload);
-        setProjects((prev) => [res.data, ...prev]);
+        const created = await projectRepo.create(payload);
+        setProjects((prev) => [created, ...prev]);
         showToast('Project created', 'success');
       }
       setModalOpen(false);
@@ -126,8 +137,8 @@ export function ProjectsPage() {
 
   const handleArchive = async (p: ResearchProject) => {
     try {
-      const res = await api.patch<ResearchProject>(`/projects/${p.id}`, { status: 'Archived' });
-      setProjects((prev) => prev.map((item) => (item.id === p.id ? res.data : item)));
+      const updated = await projectRepo.update(p.id, { status: 'Archived' });
+      setProjects((prev) => prev.map((item) => (item.id === p.id ? updated : item)));
       showToast('Project archived', 'info');
     } catch (err) {
       showToast(extractApiError(err, 'Failed to archive project'), 'error');
@@ -138,7 +149,7 @@ export function ProjectsPage() {
     if (!deleteTarget) return;
     setSaving(true);
     try {
-      await api.delete(`/projects/${deleteTarget.id}`);
+      await projectRepo.remove(deleteTarget.id);
       setProjects((prev) => prev.filter((item) => item.id !== deleteTarget.id));
       showToast('Project deleted', 'success');
       setDeleteTarget(null);

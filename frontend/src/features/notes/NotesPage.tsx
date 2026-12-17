@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { Eye, PenLine, Plus, Search, StickyNote, Trash2 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { api, extractApiError } from '../../services/api';
+import { extractApiError } from '../../services/api';
+import { createGuestRepository, localId, localTimestampFields } from '../../services/guestWorkspace';
 import { useToast } from '../../context/ToastContext';
 import type { ResearchNote, ResearchProject } from '../../types';
 import { PageHeader } from '../../components/layout/PageHeader';
@@ -11,6 +12,27 @@ import { Input, Select } from '../../components/ui/Input';
 import { Card, CardContent } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { EmptyState, LoadingSkeleton } from '../../components/feedback/States';
+
+const noteRepo = createGuestRepository<ResearchNote>({
+  store: 'notes',
+  endpoint: '/notes',
+  makeLocal: (payload) => ({
+    ...(payload as unknown as ResearchNote),
+    id: localId('note'),
+    userId: 'guest-local',
+    ...localTimestampFields(),
+  }),
+});
+const projectRepo = createGuestRepository<ResearchProject>({
+  store: 'projects',
+  endpoint: '/projects',
+  makeLocal: (payload) => ({
+    ...(payload as unknown as ResearchProject),
+    id: localId('project'),
+    userId: 'guest-local',
+    ...localTimestampFields(),
+  }),
+});
 
 export function NotesPage() {
   const { showToast } = useToast();
@@ -29,14 +51,11 @@ export function NotesPage() {
   const [projectId, setProjectId] = useState('');
 
   useEffect(() => {
-    Promise.all([
-      api.get<ResearchNote[]>('/notes'),
-      api.get<ResearchProject[]>('/projects'),
-    ])
-      .then(([nRes, pRes]) => {
-        setNotes(nRes.data);
-        setProjects(pRes.data);
-        if (nRes.data.length > 0) selectNote(nRes.data[0]);
+    Promise.all([noteRepo.list(), projectRepo.list()])
+      .then(([loadedNotes, loadedProjects]) => {
+        setNotes(loadedNotes);
+        setProjects(loadedProjects);
+        if (loadedNotes.length > 0) selectNote(loadedNotes[0]);
       })
       .finally(() => setLoading(false));
   }, []);
@@ -52,13 +71,13 @@ export function NotesPage() {
 
   const createNewNote = async () => {
     try {
-      const res = await api.post<ResearchNote>('/notes', {
+      const created = await noteRepo.create({
         title: 'Untitled Research Note',
         content: '',
         tags: [],
       });
-      setNotes((prev) => [res.data, ...prev]);
-      selectNote(res.data);
+      setNotes((prev) => [created, ...prev]);
+      selectNote(created);
       showToast('Created new note', 'success');
     } catch (err) {
       showToast(extractApiError(err, 'Failed to create note'), 'error');
@@ -69,14 +88,14 @@ export function NotesPage() {
     if (!activeNote) return;
     setSaveStatus('saving');
     try {
-      const res = await api.patch<ResearchNote>(`/notes/${activeNote.id}`, {
+      const updated = await noteRepo.update(activeNote.id, {
         title: title.trim() || 'Untitled Research Note',
         content,
         tags: tagsText.split(',').map((t) => t.trim()).filter(Boolean),
         project_id: projectId || null,
       });
-      setNotes((prev) => prev.map((n) => (n.id === activeNote.id ? res.data : n)));
-      setActiveNote(res.data);
+      setNotes((prev) => prev.map((n) => (n.id === activeNote.id ? updated : n)));
+      setActiveNote(updated);
       setSaveStatus('saved');
     } catch (err) {
       setSaveStatus('unsaved');
@@ -96,7 +115,7 @@ export function NotesPage() {
 
   const deleteNote = async (id: string) => {
     try {
-      await api.delete(`/notes/${id}`);
+      await noteRepo.remove(id);
       const remaining = notes.filter((n) => n.id !== id);
       setNotes(remaining);
       if (activeNote?.id === id) {

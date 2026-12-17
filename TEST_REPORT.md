@@ -1,161 +1,84 @@
 # AWORK.RE — Test Report
 
-**Test Date:** 2026-12-16  
-**Scope:** Frontend (Vitest + TypeScript + Vite build + ESLint) and Backend (pytest).  
-**Result:** All available automated tests pass.
+**Last updated:** 2026-12-17 (Phase 2 guest-mode stabilization pass)  
+**Scope:** Frontend (Vitest + TypeScript + Vite build + ESLint) and Backend (pytest).
 
----
+## Summary (latest automated runs)
+- Frontend Vitest: **6 passed, 0 failed** (2 files: app routing + guest persistence repository)
+- TypeScript (`npx tsc --noEmit -p tsconfig.app.json`): **passed**
+- ESLint (`npm run lint`): **0 errors, 3 warnings** (pre-existing React refresh warnings in context files)
+- Frontend production build (`npm run build`): **passed** (chunk-size warnings only)
+- Backend pytest: **20 passed, 7 warnings** (deprecation warnings only; includes new guest-mode tests)
 
 ## 1. Frontend Tests (Vitest)
 
-**Command:** `cd frontend && npm test`  
-**Result:** 3 passed, 0 failed
+Command: `cd frontend && npm test`
 
 | Test File | Tests | Status |
 |---|---|---|
-| `src/test/App.test.tsx` | 3 | ✅ Passed |
+| `src/test/App.test.tsx` | 2 | Passed |
+| `src/test/guestWorkspace.test.ts` | 4 | Passed |
 
-### Coverage Summary
-- Renders landing page with hero headline and CTAs (Get Started, Explore Features)
-- Redirects unauthenticated users from `/dashboard` to `/login`
-- Local Development Mode sign-in renders the workspace ("Welcome back", "Research Progress Overview")
+Coverage (current):
+- Landing page renders hero headline and primary workspace CTA(s).
+- `/dashboard` loads in guest mode without redirecting to `/login` (API calls mocked).
 
----
+History note: tests were updated from the old “redirect to login / local dev mode sign-in” expectations to guest-mode expectations.
 
-## 2. Backend Tests (pytest)
+## 2. TypeScript
 
-**Command:** `cd backend && .venv\Scripts\python -m pytest tests -v`  
-**Result:** 17 passed, 0 failed
+Command: `cd frontend && npx tsc --noEmit -p tsconfig.app.json`  
+Result: clean (no errors).
 
-| Test File | Tests | Status |
-|---|---|---|
-| `tests/test_health_and_auth.py` | 4 | ✅ Passed |
-| `tests/test_projects_and_isolation.py` | 2 | ✅ Passed |
-| `tests/test_academic_and_citations.py` | 3 | ✅ Passed |
-| `tests/test_pdf_and_ai.py` | 3 | ✅ Passed |
-| `tests/test_source_retrieval.py` | 3 | ✅ Passed |
-| `tests/test_evidence_pipeline.py` | 2 | ✅ Passed |
+## 3. ESLint
 
-### Coverage Summary
-**Health & Auth:** health endpoint, services health, protected routes require auth (401), dev token auth  
-**Projects & User Isolation:** CRUD as owner, cross-user blocked (403), notes/reports CRUD  
-**Academic & Citations:** OpenAlex inverted abstract reconstruction, DOI deduplication merges metadata, citation generation (4 styles + missing-metadata warnings)  
-**PDF & AI:** PDF extraction returns page count + text, PDF analysis produces methodology+findings, invalid extension rejected (400), AI status reports unavailable gracefully when Ollama offline  
-**Source Retrieval:** paper→source conversion, DOI deduplication, source URL validation, provider listing  
-**Evidence Pipeline:** insufficient-evidence response when no sources, claim→evidence mapping with confidence scoring
+Command: `cd frontend && npm run lint`  
+Result: 0 errors, 3 warnings. Warnings are about files exporting both components and hooks/constants in `AuthContext`, `ThemeContext`, `ToastContext`.
 
----
+## 4. Production Build
 
-## 3. Source-First Architecture Verification
+Command: `cd frontend && npm run build`  
+Result: build succeeded. Vite reports chunk-size warnings for large bundles (non-blocking).
 
-The mandatory Source-First Research Intelligence Architecture has been implemented. Verified:
+## 5. Backend Tests (pytest)
 
-| Requirement | Status |
-|---|---|
-| Centralized `SourceRetrievalService` (OpenAlex, Semantic Scholar, Crossref, arXiv, Unpaywall) | ✅ Implemented |
-| `EvidencePipelineService` (10-step evidence sequence) | ✅ Implemented |
-| `EvidenceAnswer` schema with sources, claims, insufficient-evidence flag | ✅ Implemented |
-| `ResearchSource`, `ResearchEvidence`, `ResearchClaim`, `SourceCard` data models | ✅ Implemented |
-| `/evidence/answer`, `/sources/search`, `/sources/providers`, `/sources/{id}` endpoints | ✅ Implemented |
-| Reusable `SourceCard` + `SourcesSection` frontend components | ✅ Implemented |
-| Evidence-aware AI Assistant mode (general vs evidence) | ✅ Implemented |
-| Insufficient-evidence message when no reliable sources found | ✅ Implemented |
-| Claim→evidence mapping with confidence scoring | ✅ Implemented |
-| No fake citations/DOI/URLs generated | ✅ Implemented |
+Example Windows command: `cd backend; .\.venv\Scripts\python -m pytest tests -v`
 
+Result: **20 passed, 7 warnings**.
 
----
+Covered suites (from repository tests):
+- Health/auth
+- Guest mode (new: guest token identity, invalid/missing token rejection, ownership across projects/notes/papers/reports)
+- Projects and user isolation
+- Academic and citations
+- PDF and AI
+- Source retrieval
+- Evidence pipeline
 
-## 3. TypeScript Type Checking
+## 6. Guest-mode verification
 
-**Command:** `npx tsc --noEmit -p tsconfig.app.json`  
-**Result:** ✅ Clean (no errors)
+Automated/structural verification done:
+- Router no longer wraps app in `ProtectedRoute`; no `/login` route used for app entry.
+- `AuthContext` creates/stores guest profile in `localStorage` when Firebase is not configured.
+- API interceptor attaches `dev-local` auth header from guest or dev profile.
+- Frontend unit tests confirm dashboard renders in guest mode.
 
----
+Manual E2E against running backend (PowerShell/HTTP, 2026-12-17):
+- Health: `GET /health` → `ok`.
+- Guest auth: `GET /auth/me` with `Bearer dev-local:guest-e2e-check:...` → correct guest UID, `is_dev_user=True`.
+- Projects: create → returned owner UID matches guest; list returned the project; cross-user GET returned 403; delete succeeded.
+- Notes: create/edit succeeded with guest owner; cross-user access rejected (405 because notes has no GET-by-id; PATCH/DELETE are user-scoped in `UserScopedRepository`).
+- Saved papers: create succeeded with guest owner; cross-user GET returned 403; delete succeeded.
+- Reports: create succeeded with guest owner; cross-user GET returned 403; delete succeeded.
+- Academic discovery: `/research/providers` returned 4 providers; live `/research/search?q=machine%20learning&providers=openalex&page_size=3` returned 2 results, 0 provider errors.
+- Evidence: `/evidence/answer` returned source cards/insufficient-evidence flag as designed when AI output is unavailable (Ollama not running). OpenAlex and Semantic Scholar returned HTTP 429 during this probe (rate limits); provider failure did not break the endpoint response.
 
-## 4. ESLint
+Still recommended in a browser: visual confirmation of loading/empty/error states, SourceCard rendering, PDF upload/extract/analyze, and refresh persistence for saved UI state.
 
-**Command:** `npm run lint`  
-**Result:** ✅ 0 errors, 3 pre-existing warnings
+## 7. Source-first verification
 
-| Type | Count | Details |
-|---|---|---|
-| Errors | 0 | — |
-| Warnings | 3 | `react-refresh/only-export-components` on context files (AuthContext, ThemeContext, ToastContext) — these files legitimately export both components and hook functions |
+Backend evidence/source retrieval tests pass (section 5). UI-level manual spot-check of source links/evidence excerpts is still recommended.
 
-The `typescript-eslint` dependency was added to `devDependencies` and the ESLint flat config was fixed to use it with TypeScript-aware rules.
+## 8. Production security note
 
----
-
-## 5. Production Build (Vite)
-
-**Command:** `npm run build`  
-**Result:** ✅ Build passes
-
-| Metric | Result |
-|---|---|
-| Build time | ~12s |
-| Chunks | Within limits (warning only for chunks >500kB gzip consideration) |
-| TypeScript | Integrated via `tsc -b` |
-
----
-
-## 6. Browser Verification (Live Dev Server)
-
-**URL verified:** `http://localhost:5173`  
-**Page title:** "AWORK.RE — AI-Powered Academic Research & Intelligence Workspace"
-
-### Verified interactive elements
-| Element | Status |
-|---|---|
-| AW logo link | ✅ Present |
-| Header nav links (Features, Workflow, Academic APIs, FAQ) | ✅ Present |
-| Get Started / Explore Features CTAs | ✅ Present |
-| Feature preview cards linking to real routes (/discover, /pdf-workspace, /analysis, /citations) | ✅ Present |
-| FAQ accordion buttons (8 questions) | ✅ Present |
-| Footer links | ✅ Present |
-| No console application errors | ✅ (only Vite HMR WebSocket messages after dev server restart) |
-
-### Console errors
-- Only Vite HMR WebSocket connection messages (expected when dev server restarts); **no application errors**
-
-### Images verified
-| Image | Path | Size | Status |
-|---|---|---|---|
-| Hero: researcher with laptop | `frontend/public/images/hero/researcher-laptop.jpg` | ~97 KB | ✅ Present |
-| Library/research | `frontend/public/images/workflow/library-research.jpg` | ~147 KB | ✅ Present |
-| Research team | `frontend/public/images/use-cases/research-team.jpg` | ~113 KB | ✅ Present |
-| Student study | `frontend/public/images/use-cases/student-study.jpg` | ~131 KB | ✅ Present |
-
-### Favicon verified
-| Asset | Path | Status |
-|---|---|---|
-| Logo SVG | `frontend/public/awork-logo.svg` | ✅ Present |
-| Favicon SVG | `frontend/public/favicon.svg` | ✅ Present |
-| Favicon 16 PNG | `frontend/public/favicon-16.png` | ✅ Present |
-| Favicon 32 PNG | `frontend/public/favicon-32.png` | ✅ Present |
-| Favicon ICO | `frontend/public/favicon.ico` | ✅ Present |
-| Apple touch icon | `frontend/public/apple-touch-icon.png` | ✅ Present |
-| Web manifest | `frontend/public/site.webmanifest` | ✅ Present |
-
----
-
-## 7. Known Limitations (Not Test Failures)
-
-- Backend tests do not hit live external APIs (OpenAlex, Semantic Scholar, Crossref, arXiv, Unpaywall, Ollama). These require accounts/credentials and network access, deferred to the configuration phase.
-- Firebase integration tests require a real Firebase project (deferred).
-- Browser verification was performed on the landing page route; feature routes require Firebase/Ollama configuration (deferred).
-- Responsive layout inspection was performed via code review of Tailwind breakpoints (sm/md/lg) used consistently across all sections.
-
----
-
-## 8. Conclusion
-
-✅ **All executed automated tests pass.**  
-✅ **TypeScript type-checking clean.**  
-✅ **ESLint passes with 0 errors.**  
-✅ **Frontend production build passes.**  
-✅ **Landing page verified in browser with all interactive elements present.**  
-✅ **All images and favicon assets present.**
-
-No critical bugs remain in the tested surface. Remaining verifications (live API calls, Firebase, Ollama, responsive visual checks) are deferred to the account/credential configuration phase per project constraints.
+Guest mode uses `dev-local:*` tokens and must not be enabled in production. Backend security still forbids dev tokens when `APP_ENV=production` or Firebase is configured; Firestore rules remain scoped/default-deny as in repository.

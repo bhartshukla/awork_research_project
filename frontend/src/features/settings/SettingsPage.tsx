@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/Ca
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { ConfirmationDialog } from '../../components/ui/Modal';
+import { guestClearAll, guestGetAll, type GuestStoreName } from '../../services/guestDb';
 
 interface ServiceHealthItem {
   name: string;
@@ -33,28 +34,58 @@ export function SettingsPage() {
 
   const handleExportData = async () => {
     try {
-      const [projects, papers, notes, reports] = await Promise.all([
-        api.get('/projects'),
-        api.get('/papers'),
-        api.get('/notes'),
-        api.get('/reports'),
-      ]);
+      const collections: GuestStoreName[] = ['projects', 'papers', 'notes', 'reports', 'datasets'];
+      const localEntries = await Promise.all(
+        collections.map(async (store) => [store, await guestGetAll(store)] as const)
+      );
+      const localBundle = Object.fromEntries(localEntries);
+      let remoteBundle: Record<string, unknown> = {};
+      try {
+        const [projects, papers, notes, reports] = await Promise.all([
+          api.get('/projects'),
+          api.get('/papers'),
+          api.get('/notes'),
+          api.get('/reports'),
+        ]);
+        remoteBundle = {
+          projects: projects.data,
+          papers: papers.data,
+          notes: notes.data,
+          reports: reports.data,
+        };
+      } catch {
+        // Backend unavailable: export browser-local guest copy.
+      }
       const bundle = {
         exportedAt: new Date().toISOString(),
-        projects: projects.data,
-        papers: papers.data,
-        notes: notes.data,
-        reports: reports.data,
+        source: Object.keys(remoteBundle).length > 0 ? 'backend + browser-local' : 'browser-local',
+        ...localBundle,
+        ...remoteBundle,
       };
       const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = 'awork-re-export.json';
+      a.download = 'awork-re-guest-export.json';
       a.click();
-      showToast('Workspace data exported as JSON', 'success');
+      showToast('Guest workspace data exported as JSON', 'success');
     } catch {
       showToast('Unable to export workspace data', 'error');
     }
+  };
+
+  const handleResetGuestWorkspace = async () => {
+    try {
+      await guestClearAll();
+    } catch {
+      // Continue clearing auth/session keys even if IndexedDB is unavailable.
+    }
+    ['awork_guest_user', 'awork_dev_user', 'awork_ai_sessions'].forEach((key) => localStorage.removeItem(key));
+    Object.keys(localStorage)
+      .filter((key) => key.startsWith('awork_profile_prefs_'))
+      .forEach((key) => localStorage.removeItem(key));
+    setDeleteConfirm(false);
+    await signOut();
+    showToast('Guest workspace reset. Local research data was removed from this browser.', 'success');
   };
 
   return (
@@ -122,10 +153,10 @@ export function SettingsPage() {
               Export My Data (JSON)
             </Button>
             <Button variant="outline" icon={<LogOut className="h-4 w-4" />} onClick={signOut}>
-              Sign Out
+              Switch Guest Identity
             </Button>
             <Button variant="danger" icon={<Trash2 className="h-4 w-4" />} onClick={() => setDeleteConfirm(true)}>
-              Delete Account Session
+              Reset Guest Workspace
             </Button>
           </CardContent>
         </Card>
@@ -134,13 +165,10 @@ export function SettingsPage() {
       <ConfirmationDialog
         open={deleteConfirm}
         onClose={() => setDeleteConfirm(false)}
-        onConfirm={() => {
-          localStorage.clear();
-          signOut();
-        }}
-        title="Delete Local Session & Preferences"
-        description="This clears your local session and preferences and signs you out. Cloud Firestore records remain protected under your Google account."
-        confirmLabel="Clear & Sign Out"
+        onConfirm={handleResetGuestWorkspace}
+        title="Reset guest workspace?"
+        description="This permanently deletes locally saved guest workspace data in this browser (projects, notes, saved papers, reports, preferences, research history and drafts). Backend dev-store records under the old guest identity are not auto-deleted. This cannot be undone."
+        confirmLabel="Reset workspace"
       />
     </div>
   );

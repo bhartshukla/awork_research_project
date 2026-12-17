@@ -1,10 +1,8 @@
 import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
-import { ProtectedRoute } from '../components/common/ProtectedRoute';
 import { AppLayout } from '../components/layout/AppLayout';
 import { LandingPage } from '../features/landing/LandingPage';
-import { LoginPage } from '../features/auth/LoginPage';
 
 const DashboardPage = lazy(() =>
   import('../features/dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage }))
@@ -63,15 +61,8 @@ export function AppRouter() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<LandingPage />} />
-        <Route path="/login" element={<LoginPage />} />
 
-        <Route
-          element={
-            <ProtectedRoute>
-              <AppLayout />
-            </ProtectedRoute>
-          }
-        >
+        <Route element={<AppLayout />}>
           <Route path="/dashboard" element={<LazyWrap><DashboardPage /></LazyWrap>} />
           <Route path="/projects" element={<LazyWrap><ProjectsPage /></LazyWrap>} />
           <Route path="/discover" element={<LazyWrap><DiscoverPage /></LazyWrap>} />

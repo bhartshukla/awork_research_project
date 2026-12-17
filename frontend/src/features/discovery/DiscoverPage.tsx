@@ -8,8 +8,9 @@ import {
   Search,
 } from 'lucide-react';
 import { api, extractApiError } from '../../services/api';
+import { createGuestRepository, localId, localTimestampFields } from '../../services/guestWorkspace';
 import { useToast } from '../../context/ToastContext';
-import type { NormalizedPaper, SearchResponse } from '../../types';
+import type { NormalizedPaper, SavedPaper, SearchResponse } from '../../types';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { Button } from '../../components/ui/Button';
 import { Input, Select } from '../../components/ui/Input';
@@ -31,6 +32,17 @@ const SUGGESTIONS = [
   'federated learning healthcare',
   'climate change machine learning',
 ];
+
+const paperRepo = createGuestRepository<SavedPaper>({
+  store: 'papers',
+  endpoint: '/papers',
+  makeLocal: (payload) => ({
+    ...(payload as unknown as SavedPaper),
+    id: localId('paper'),
+    userId: 'guest-local',
+    ...localTimestampFields(),
+  }),
+});
 
 export function DiscoverPage() {
   const { showToast } = useToast();
@@ -104,7 +116,7 @@ export function DiscoverPage() {
 
   const handleSavePaper = async (paper: NormalizedPaper) => {
     try {
-      await api.post('/papers', {
+      await paperRepo.create({
         title: paper.title,
         abstract: paper.abstract,
         authors: paper.authors,

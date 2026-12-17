@@ -7,7 +7,8 @@ import {
   Star,
   Trash2,
 } from 'lucide-react';
-import { api, extractApiError } from '../../services/api';
+import { extractApiError } from '../../services/api';
+import { createGuestRepository, localId, localTimestampFields } from '../../services/guestWorkspace';
 import { useToast } from '../../context/ToastContext';
 import type { ResearchProject, SavedPaper } from '../../types';
 import { PageHeader } from '../../components/layout/PageHeader';
@@ -17,6 +18,27 @@ import { Card, CardContent } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { ConfirmationDialog, Modal } from '../../components/ui/Modal';
 import { EmptyState, ErrorState, LoadingSkeleton } from '../../components/feedback/States';
+
+const paperRepo = createGuestRepository<SavedPaper>({
+  store: 'papers',
+  endpoint: '/papers',
+  makeLocal: (payload) => ({
+    ...(payload as unknown as SavedPaper),
+    id: localId('paper'),
+    userId: 'guest-local',
+    ...localTimestampFields(),
+  }),
+});
+const projectRepo = createGuestRepository<ResearchProject>({
+  store: 'projects',
+  endpoint: '/projects',
+  makeLocal: (payload) => ({
+    ...(payload as unknown as ResearchProject),
+    id: localId('project'),
+    userId: 'guest-local',
+    ...localTimestampFields(),
+  }),
+});
 
 export function LibraryPage() {
   const { showToast } = useToast();
@@ -40,12 +62,12 @@ export function LibraryPage() {
     setLoading(true);
     setError(null);
     try {
-      const [pRes, projRes] = await Promise.all([
-        api.get<SavedPaper[]>('/papers'),
-        api.get<ResearchProject[]>('/projects'),
+      const [loadedPapers, loadedProjects] = await Promise.all([
+        paperRepo.list(),
+        projectRepo.list(),
       ]);
-      setPapers(pRes.data);
-      setProjects(projRes.data);
+      setPapers(loadedPapers);
+      setProjects(loadedProjects);
     } catch (err) {
       setError(extractApiError(err, 'Failed to load paper library'));
     } finally {
@@ -59,10 +81,8 @@ export function LibraryPage() {
 
   const toggleFlag = async (paper: SavedPaper, field: 'is_read' | 'is_important') => {
     try {
-      const res = await api.patch<SavedPaper>(`/papers/${paper.id}`, {
-        [field]: !paper[field],
-      });
-      setPapers((prev) => prev.map((p) => (p.id === paper.id ? res.data : p)));
+      const updated = await paperRepo.update(paper.id, { [field]: !paper[field] });
+      setPapers((prev) => prev.map((p) => (p.id === paper.id ? updated : p)));
     } catch (err) {
       showToast(extractApiError(err, 'Failed to update paper'), 'error');
     }
@@ -79,12 +99,12 @@ export function LibraryPage() {
     e.preventDefault();
     if (!editingPaper) return;
     try {
-      const res = await api.patch<SavedPaper>(`/papers/${editingPaper.id}`, {
+      const updated = await paperRepo.update(editingPaper.id, {
         notes: notesInput,
         tags: tagsInput.split(',').map((t) => t.trim()).filter(Boolean),
         project_ids: selectedProjectId ? [selectedProjectId] : [],
       });
-      setPapers((prev) => prev.map((p) => (p.id === editingPaper.id ? res.data : p)));
+      setPapers((prev) => prev.map((p) => (p.id === editingPaper.id ? updated : p)));
       setEditingPaper(null);
       showToast('Paper metadata updated', 'success');
     } catch (err) {
@@ -95,7 +115,7 @@ export function LibraryPage() {
   const confirmDelete = async () => {
     if (!deleteTarget) return;
     try {
-      await api.delete(`/papers/${deleteTarget.id}`);
+      await paperRepo.remove(deleteTarget.id);
       setPapers((prev) => prev.filter((p) => p.id !== deleteTarget.id));
       setDeleteTarget(null);
       showToast('Paper removed from library', 'success');

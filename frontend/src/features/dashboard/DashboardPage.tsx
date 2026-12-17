@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { api, extractApiError } from '../../services/api';
+import { createGuestRepository, localId, localTimestampFields } from '../../services/guestWorkspace';
 import { useAuth } from '../../context/AuthContext';
 import type { ActivityItem, PaperAnalysis, ResearchProject, SavedPaper } from '../../types';
 import { PageHeader } from '../../components/layout/PageHeader';
@@ -19,6 +20,36 @@ import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/Ca
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { EmptyState, ErrorState, LoadingSkeleton } from '../../components/feedback/States';
+
+const projectRepo = createGuestRepository<ResearchProject>({
+  store: 'projects',
+  endpoint: '/projects',
+  makeLocal: (payload) => ({
+    ...(payload as unknown as ResearchProject),
+    id: localId('project'),
+    userId: 'guest-local',
+    ...localTimestampFields(),
+  }),
+});
+const paperRepo = createGuestRepository<SavedPaper>({
+  store: 'papers',
+  endpoint: '/papers',
+  makeLocal: (payload) => ({
+    ...(payload as unknown as SavedPaper),
+    id: localId('paper'),
+    userId: 'guest-local',
+    ...localTimestampFields(),
+  }),
+});
+const activityRepo = createGuestRepository<ActivityItem>({
+  store: 'activity',
+  endpoint: '/activity',
+  makeLocal: (payload) => ({
+    ...(payload as unknown as ActivityItem),
+    id: localId('activity'),
+    ...localTimestampFields(),
+  }),
+});
 
 export function DashboardPage() {
   const { user } = useAuth();
@@ -34,15 +65,15 @@ export function DashboardPage() {
     setError(null);
     try {
       const [projRes, paperRes, analRes, actRes] = await Promise.allSettled([
-        api.get<ResearchProject[]>('/projects'),
-        api.get<SavedPaper[]>('/papers'),
+        projectRepo.list(),
+        paperRepo.list(),
         api.get<PaperAnalysis[]>('/pdf/analyses'),
-        api.get<ActivityItem[]>('/activity'),
+        activityRepo.list(),
       ]);
-      if (projRes.status === 'fulfilled') setProjects(projRes.value.data);
-      if (paperRes.status === 'fulfilled') setPapers(paperRes.value.data);
+      if (projRes.status === 'fulfilled') setProjects(projRes.value);
+      if (paperRes.status === 'fulfilled') setPapers(paperRes.value);
       if (analRes.status === 'fulfilled') setAnalyses(analRes.value.data);
-      if (actRes.status === 'fulfilled') setActivities(actRes.value.data);
+      if (actRes.status === 'fulfilled') setActivities(actRes.value);
       if ([projRes, paperRes, analRes, actRes].some((r) => r.status === 'rejected')) {
         setError('Some dashboard data could not be loaded. Showing available results.');
       }

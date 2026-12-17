@@ -221,13 +221,19 @@ class EvidencePipelineService:
             )
 
         if not ai_result.available or not ai_result.content.strip():
-            # Still return sources so user can see what was found, but mark insufficient
+            # Sources exist, but no evidence-backed answer can be generated
+            # without a working local model. Be explicit instead of claiming
+            # that evidence itself was unavailable.
+            ai_unavailable_message = (
+                "Local AI is not configured or unavailable, so no evidence-backed "
+                "answer could be generated. Retrieved sources are shown below."
+            )
             return EvidenceAnswer(
                 answer="",
                 sources=source_cards,
                 claims=[],
                 insufficient_evidence=True,
-                insufficient_message=INSUFFICIENT_MESSAGE,
+                insufficient_message=ai_unavailable_message,
                 conflicting_sources=[],
             )
 
