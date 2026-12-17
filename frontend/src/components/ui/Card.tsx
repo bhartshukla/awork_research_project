@@ -38,9 +38,9 @@ export function CardTitle({
   className?: string;
 }) {
   return (
-    <h3 className={`text-base font-semibold text-slate-900 dark:text-slate-100 ${className}`}>
+    <h2 className={`text-base font-semibold text-slate-900 dark:text-slate-100 ${className}`}>
       {children}
-    </h3>
+    </h2>
   );
 }
 

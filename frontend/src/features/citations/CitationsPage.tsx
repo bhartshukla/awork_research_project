@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, Copy, Download, Quote, Search } from 'lucide-react';
 import { api, extractApiError } from '../../services/api';
+import { createGuestRepository, localId, localTimestampFields } from '../../services/guestWorkspace';
 import { useToast } from '../../context/ToastContext';
 import type { CitationEntry, NormalizedPaper, SavedPaper } from '../../types';
 import { PageHeader } from '../../components/layout/PageHeader';
@@ -8,6 +9,17 @@ import { Button } from '../../components/ui/Button';
 import { Input, Select } from '../../components/ui/Input';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
+
+const paperRepo = createGuestRepository<SavedPaper>({
+  store: 'papers',
+  endpoint: '/papers',
+  makeLocal: (payload) => ({
+    ...(payload as unknown as SavedPaper),
+    id: localId('paper'),
+    userId: 'guest-local',
+    ...localTimestampFields(),
+  }),
+});
 
 export function CitationsPage() {
   const { showToast } = useToast();
@@ -27,7 +39,7 @@ export function CitationsPage() {
   const [generating, setGenerating] = useState(false);
 
   useEffect(() => {
-    api.get<SavedPaper[]>('/papers').then((r) => setSavedPapers(r.data)).catch(() => {});
+    paperRepo.list().then(setSavedPapers).catch(() => setSavedPapers([]));
   }, []);
 
   const populateFromPaper = (p: NormalizedPaper) => {
@@ -106,6 +118,7 @@ export function CitationsPage() {
             <div className="flex gap-2">
               <div className="flex-1">
                 <Input
+                  aria-label="Lookup DOI"
                   placeholder="Lookup DOI (e.g., 10.1145/3292500.3330919)"
                   value={doiInput}
                   onChange={(e) => setDoiInput(e.target.value)}

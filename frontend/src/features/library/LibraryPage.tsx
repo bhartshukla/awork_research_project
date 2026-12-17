@@ -150,15 +150,16 @@ export function LibraryPage() {
           <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
           <input
             type="text"
+            aria-label="Search saved papers"
             placeholder="Search saved papers..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm dark:border-slate-700 dark:bg-slate-900"
           />
         </div>
-        <Input placeholder="Filter by author..." value={authorFilter} onChange={(e) => setAuthorFilter(e.target.value)} />
-        <Input placeholder="Filter by year (e.g. 2024)" value={yearFilter} onChange={(e) => setYearFilter(e.target.value)} />
-        <Input placeholder="Filter by topic or tag..." value={topicFilter} onChange={(e) => setTopicFilter(e.target.value)} />
+        <Input aria-label="Filter by author" placeholder="Filter by author..." value={authorFilter} onChange={(e) => setAuthorFilter(e.target.value)} />
+        <Input aria-label="Filter by year" placeholder="Filter by year (e.g. 2024)" value={yearFilter} onChange={(e) => setYearFilter(e.target.value)} />
+        <Input aria-label="Filter by topic or tag" placeholder="Filter by topic or tag..." value={topicFilter} onChange={(e) => setTopicFilter(e.target.value)} />
       </div>
 
       {loading ? (
@@ -168,8 +169,12 @@ export function LibraryPage() {
       ) : filtered.length === 0 ? (
         <EmptyState
           icon={<BookOpen className="h-6 w-6" />}
-          title="Your library is empty"
-          description="Discover papers and save them here to organize your literature review."
+          title={papers.length === 0 ? 'Your library is empty' : 'No saved papers match your filters'}
+          description={
+            papers.length === 0
+              ? 'Discover papers and save them here to organize your literature review.'
+              : 'Clear or change the filters above to see your saved papers again.'
+          }
         />
       ) : (
         <div className="space-y-4">
@@ -204,7 +209,7 @@ export function LibraryPage() {
                   </div>
                 </div>
 
-                <h3 className="text-base font-semibold">{paper.title}</h3>
+                <h2 className="text-base font-semibold">{paper.title}</h2>
                 <p className="text-xs text-slate-500">
                   {paper.authors.join(', ') || 'Authors unavailable'}
                   {paper.doi ? ` · DOI: ${paper.doi}` : ''}

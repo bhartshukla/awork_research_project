@@ -210,7 +210,7 @@ export function DashboardPage() {
                 ) : (
                   <div className="space-y-5">
                     {chartData.length > 0 && (
-                      <div className="h-48 w-full">
+                      <div className="h-48 w-full overflow-hidden">
                         <ResponsiveContainer width="100%" height="100%">
                           <BarChart data={chartData}>
                             <XAxis dataKey="name" tick={{ fontSize: 11 }} />

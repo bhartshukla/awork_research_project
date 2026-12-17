@@ -298,7 +298,7 @@ export function LandingPage() {
               Discover academic papers, organize research projects, analyze documents, and turn complex academic information into meaningful research.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-4">
-              <Link to={user ? '/dashboard' : '/login'}>
+              <Link to="/dashboard">
                 <Button variant="primary" size="lg">
                   {user ? 'Open Workspace' : 'Get Started'}
                   <ArrowRight className="h-4 w-4 ml-1" />
@@ -640,7 +640,7 @@ export function LandingPage() {
                 <div className="flex items-start gap-3">
                   <Shield className="mt-1 h-5 w-5 shrink-0 text-blue-600" />
                   <div>
-                    <h4 className="font-semibold text-slate-900 dark:text-white">Local Processing</h4>
+                    <h3 className="font-semibold text-slate-900 dark:text-white">Local Processing</h3>
                     <p className="text-sm text-slate-600 dark:text-slate-400">
                       AI runs on your hardware—no data leaves your machine for inference.
                     </p>
@@ -649,7 +649,7 @@ export function LandingPage() {
                 <div className="flex items-start gap-3">
                   <File className="mt-1 h-5 w-5 shrink-0 text-blue-600" />
                   <div>
-                    <h4 className="font-semibold text-slate-900 dark:text-white">Source-Based Assistance</h4>
+                    <h3 className="font-semibold text-slate-900 dark:text-white">Source-Based Assistance</h3>
                     <p className="text-sm text-slate-600 dark:text-slate-400">
                       Summarize papers, extract methods and limitations, and generate research questions from your own documents.
                     </p>
@@ -658,7 +658,7 @@ export function LandingPage() {
                 <div className="flex items-start gap-3">
                   <Target className="mt-1 h-5 w-5 shrink-0 text-blue-600" />
                   <div>
-                    <h4 className="font-semibold text-slate-900 dark:text-white">Graceful Fallback</h4>
+                    <h3 className="font-semibold text-slate-900 dark:text-white">Graceful Fallback</h3>
                     <p className="text-sm text-slate-600 dark:text-slate-400">
                       If Ollama is offline, the rest of the workspace continues working normally without AI features.
                     </p>
@@ -695,7 +695,7 @@ export function LandingPage() {
               Bring academic discovery, paper analysis, and research organization into one workspace.
             </p>
             <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4">
-              <Link to={user ? '/dashboard' : '/login'}>
+              <Link to="/dashboard">
                 <Button variant="primary" size="lg" className="w-full sm:w-auto">
                   Get Started
                   <ArrowRight className="h-4 w-4 ml-1" />
@@ -766,7 +766,7 @@ export function LandingPage() {
               </p>
             </div>
             <div>
-              <h4 className="text-sm font-semibold text-slate-900 dark:text-white mb-4 uppercase tracking-wider">Product</h4>
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-white mb-4 uppercase tracking-wider">Product</h3>
               <ul className="space-y-2.5 text-sm text-slate-600 dark:text-slate-400">
                 <li>
                   <a href="#features" onClick={() => scrollToSection('features')} className="hover:text-blue-700 dark:hover:text-blue-400 transition-colors">
@@ -786,7 +786,7 @@ export function LandingPage() {
               </ul>
             </div>
             <div>
-              <h4 className="text-sm font-semibold text-slate-900 dark:text-white mb-4 uppercase tracking-wider">Research</h4>
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-white mb-4 uppercase tracking-wider">Research</h3>
               <ul className="space-y-2.5 text-sm text-slate-600 dark:text-slate-400">
                 <li>
                   <a href="#integrations" onClick={() => scrollToSection('integrations')} className="hover:text-blue-700 dark:hover:text-blue-400 transition-colors">
@@ -806,7 +806,7 @@ export function LandingPage() {
               </ul>
             </div>
             <div>
-              <h4 className="text-sm font-semibold text-slate-900 dark:text-white mb-4 uppercase tracking-wider">Resources</h4>
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-white mb-4 uppercase tracking-wider">Resources</h3>
               <ul className="space-y-2.5 text-sm text-slate-600 dark:text-slate-400">
                 <li>
                   <a href="#faq" onClick={() => scrollToSection('faq')} className="hover:text-blue-700 dark:hover:text-blue-400 transition-colors">

@@ -78,9 +78,9 @@ export function SourceCard({
         <div className="flex items-start gap-2">
           <FileText className="mt-0.5 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" />
           <div>
-            <h4 className="font-semibold text-slate-900 dark:text-white leading-tight">
+            <h3 className="font-semibold text-slate-900 dark:text-white leading-tight">
               {title}
-            </h4>
+            </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               {TYPE_LABEL[source_type] || source_type}
               {publication_date && ` · ${publication_date}`}
@@ -195,6 +195,8 @@ export interface SourcesSectionProps {
   insufficient?: boolean;
   insufficientMessage?: string;
   conflictingSourceIds?: string[];
+  onOpenSource?: (url: string) => void;
+  onCopyCitation?: (citation: string) => void;
 }
 
 export function SourcesSection({
@@ -203,11 +205,13 @@ export function SourcesSection({
   insufficient = false,
   insufficientMessage,
   conflictingSourceIds = [],
+  onOpenSource,
+  onCopyCitation,
 }: SourcesSectionProps) {
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
       <div className="flex items-center justify-between mb-4">
-        <h3 className="text-lg font-bold text-slate-900 dark:text-white">{title}</h3>
+        <h2 className="text-lg font-bold text-slate-900 dark:text-white">{title}</h2>
         {insufficient && (
           <span className="inline-flex items-center gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-xs font-medium text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
             <ShieldAlert className="h-3 w-3" />
@@ -239,7 +243,12 @@ export function SourcesSection({
       ) : (
         <div className="space-y-3">
           {sources.map((src) => (
-            <SourceCard key={src.id} {...src} />
+            <SourceCard
+              key={src.id}
+              {...src}
+              onOpenSource={onOpenSource}
+              onCopyCitation={onCopyCitation}
+            />
           ))}
         </div>
       )}

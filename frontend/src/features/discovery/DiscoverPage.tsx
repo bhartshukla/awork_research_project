@@ -162,6 +162,7 @@ export function DiscoverPage() {
               <Search className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
               <input
                 type="text"
+                aria-label="Search academic papers"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search papers by title, topic, DOI, or keyword..."
@@ -325,9 +326,9 @@ export function DiscoverPage() {
                   )}
                 </div>
 
-                <h3 className="text-base font-semibold text-slate-900 dark:text-white">
+                <h2 className="text-base font-semibold text-slate-900 dark:text-white">
                   {paper.title}
-                </h3>
+                </h2>
 
                 <p className="text-xs text-slate-500">
                   {paper.authors.length > 0 ? paper.authors.slice(0, 6).join(', ') : 'Authors unavailable'}

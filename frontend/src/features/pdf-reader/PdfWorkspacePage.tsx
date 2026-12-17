@@ -133,7 +133,13 @@ export function PdfWorkspacePage() {
           <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800">
             <Upload className="h-4 w-4" />
             <span>{uploading ? 'Processing...' : 'Upload PDF'}</span>
-            <input type="file" accept=".pdf,application/pdf" className="hidden" onChange={handleFileChange} />
+            <input
+              type="file"
+              aria-label="Upload PDF"
+              accept=".pdf,application/pdf"
+              className="hidden"
+              onChange={handleFileChange}
+            />
           </label>
         }
       />
@@ -172,10 +178,10 @@ export function PdfWorkspacePage() {
                 </Button>
               </div>
               <div className="flex items-center gap-1.5">
-                <Button size="sm" variant="ghost" onClick={() => setScale((s) => Math.max(0.6, s - 0.2))} icon={<ZoomOut className="h-4 w-4" />} />
+                <Button aria-label="Zoom out" size="sm" variant="ghost" onClick={() => setScale((s) => Math.max(0.6, s - 0.2))} icon={<ZoomOut className="h-4 w-4" />} />
                 <span className="text-xs font-medium">{Math.round(scale * 100)}%</span>
-                <Button size="sm" variant="ghost" onClick={() => setScale((s) => Math.min(2.4, s + 0.2))} icon={<ZoomIn className="h-4 w-4" />} />
-                <Button size="sm" variant="ghost" onClick={toggleFullscreen} icon={fullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />} />
+                <Button aria-label="Zoom in" size="sm" variant="ghost" onClick={() => setScale((s) => Math.min(2.4, s + 0.2))} icon={<ZoomIn className="h-4 w-4" />} />
+                <Button aria-label={fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'} size="sm" variant="ghost" onClick={toggleFullscreen} icon={fullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />} />
               </div>
             </div>
             <div className="flex max-h-[75vh] justify-center overflow-auto bg-slate-100 p-4 dark:bg-slate-950">
@@ -205,6 +211,7 @@ export function PdfWorkspacePage() {
                   <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                   <input
                     type="text"
+                    aria-label="Search extracted PDF text"
                     placeholder="Search extracted text..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}

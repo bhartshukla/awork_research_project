@@ -8,7 +8,7 @@ import { Button, IconButton } from '../../components/ui/Button';
 import { Input, Textarea } from '../../components/ui/Input';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
-import { EmptyState, LoadingSkeleton } from '../../components/feedback/States';
+import { EmptyState, ErrorState, LoadingSkeleton } from '../../components/feedback/States';
 
 export function PaperAnalysisPage() {
   const { showToast } = useToast();
@@ -16,19 +16,28 @@ export function PaperAnalysisPage() {
   const [selected, setSelected] = useState<PaperAnalysis | null>(null);
   const [loading, setLoading] = useState(true);
   const [analyzing, setAnalyzing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const [title, setTitle] = useState('');
   const [textInput, setTextInput] = useState('');
   const [file, setFile] = useState<File | null>(null);
 
+  const loadAnalyses = async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const res = await api.get<PaperAnalysis[]>('/pdf/analyses');
+      setAnalyses(res.data);
+      if (res.data.length > 0) setSelected(res.data[0]);
+    } catch (err) {
+      setLoadError(extractApiError(err, 'Failed to load saved analyses'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
-    api
-      .get<PaperAnalysis[]>('/pdf/analyses')
-      .then((res) => {
-        setAnalyses(res.data);
-        if (res.data.length > 0) setSelected(res.data[0]);
-      })
-      .finally(() => setLoading(false));
+    loadAnalyses();
   }, []);
 
   const handleAnalyze = async (e: React.FormEvent) => {
@@ -99,6 +108,12 @@ export function PaperAnalysisPage() {
         breadcrumbs={[{ label: 'Dashboard', to: '/dashboard' }, { label: 'Paper Analysis' }]}
       />
 
+      {loadError && (
+        <div className="mb-4">
+          <ErrorState message={loadError} onRetry={loadAnalyses} />
+        </div>
+      )}
+
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6">
           <Card>
@@ -117,6 +132,7 @@ export function PaperAnalysisPage() {
                     <span>{file ? file.name : 'Choose .pdf file'}</span>
                     <input
                       type="file"
+                      aria-label="Upload PDF for analysis"
                       accept=".pdf,application/pdf"
                       className="hidden"
                       onChange={(e) => setFile(e.target.files?.[0] || null)}
@@ -211,7 +227,7 @@ export function PaperAnalysisPage() {
                 <ListBlock title="Future Scope" items={selected.future_scope} />
 
                 <div>
-                  <h4 className="text-xs font-semibold uppercase text-slate-500">Keywords</h4>
+                  <h3 className="text-xs font-semibold uppercase text-slate-500">Keywords</h3>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {selected.keywords.length > 0 ? (
                       selected.keywords.map((kw) => <Badge key={kw} variant="blue">{kw}</Badge>)
@@ -232,7 +248,7 @@ export function PaperAnalysisPage() {
 function SectionBlock({ title, body }: { title: string; body: string | null }) {
   return (
     <div>
-      <h4 className="text-xs font-semibold uppercase text-slate-500">{title}</h4>
+      <h3 className="text-xs font-semibold uppercase text-slate-500">{title}</h3>
       <p className="mt-1 whitespace-pre-line leading-relaxed text-slate-700 dark:text-slate-300">
         {body || <span className="italic text-slate-400">Not extracted from source text.</span>}
       </p>
@@ -243,7 +259,7 @@ function SectionBlock({ title, body }: { title: string; body: string | null }) {
 function ListBlock({ title, items }: { title: string; items: string[] }) {
   return (
     <div>
-      <h4 className="text-xs font-semibold uppercase text-slate-500">{title}</h4>
+      <h3 className="text-xs font-semibold uppercase text-slate-500">{title}</h3>
       {items.length > 0 ? (
         <ul className="mt-1 list-disc space-y-1 pl-5 text-slate-700 dark:text-slate-300">
           {items.map((item, idx) => (

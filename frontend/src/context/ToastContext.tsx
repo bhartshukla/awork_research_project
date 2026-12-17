@@ -20,7 +20,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 
   const showToast = useCallback((message: string, variant: ToastVariant = 'info') => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    setToasts((prev) => [...prev, { id, message, variant }]);
+    setToasts((prev) => [...prev, { id, message, variant }].slice(-3));
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 4000);
@@ -35,7 +35,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        className="fixed bottom-4 right-4 z-50 flex max-w-sm flex-col gap-2"
+        className="fixed bottom-4 left-4 right-4 z-50 flex flex-col gap-2 sm:left-auto sm:max-w-sm"
       >
         {toasts.map((t) => (
           <div
@@ -53,6 +53,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             {t.variant === 'info' && <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />}
             <span className="flex-1 leading-snug">{t.message}</span>
             <button
+              type="button"
               onClick={() => dismiss(t.id)}
               className="rounded p-0.5 opacity-60 hover:opacity-100"
               aria-label="Dismiss notification"

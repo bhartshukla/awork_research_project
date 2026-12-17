@@ -3,6 +3,7 @@ import { Bot, Paperclip, Plus, Send, Trash2, ShieldCheck, ShieldAlert } from 'lu
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { api, extractApiError } from '../../services/api';
+import { createGuestRepository, localId, localTimestampFields } from '../../services/guestWorkspace';
 import { useToast } from '../../context/ToastContext';
 import type { AIResponse, SavedPaper } from '../../types';
 import { PageHeader } from '../../components/layout/PageHeader';
@@ -10,6 +11,17 @@ import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/Card';
 import { SourcesSection, type SourceCardProps } from '../../components/ui/SourceCard';
+
+const paperRepo = createGuestRepository<SavedPaper>({
+  store: 'papers',
+  endpoint: '/papers',
+  makeLocal: (payload) => ({
+    ...(payload as unknown as SavedPaper),
+    id: localId('paper'),
+    userId: 'guest-local',
+    ...localTimestampFields(),
+  }),
+});
 
 interface ChatMsg {
   role: 'user' | 'assistant';
@@ -81,10 +93,11 @@ export function AIAssistantPage() {
   const [evidenceMode, setEvidenceMode] = useState(false);
   const [lastSources, setLastSources] = useState<SourceCardProps[]>([]);
   const [insufficientEvidence, setInsufficientEvidence] = useState(false);
+  const [insufficientMessage, setInsufficientMessage] = useState<string | undefined>();
 
   useEffect(() => {
     api.get('/ai/status').then((r) => setAiStatus(r.data)).catch(() => {});
-    api.get<SavedPaper[]>('/papers').then((r) => setPapers(r.data)).catch(() => {});
+    paperRepo.list().then(setPapers).catch(() => setPapers([]));
   }, []);
 
   const persistSession = (msgs: ChatMsg[]) => {
@@ -195,6 +208,7 @@ export function AIAssistantPage() {
         }));
         setLastSources(mappedSources);
         setInsufficientEvidence(!!res.data.insufficient_evidence);
+        setInsufficientMessage(res.data.insufficient_message);
 
         const replyContent = res.data.insufficient_evidence
           ? `**Insufficient Evidence:** ${res.data.insufficient_message || 'No reliable supporting sources were found for this query.'}`
@@ -211,7 +225,7 @@ export function AIAssistantPage() {
         });
 
         const replyContent = res.data.available
-          ? `${res.data.content}\n\n---\n*${res.data.source_distinction}*`
+          ? `${res.data.content}\n\n---\n*General Mode — AI-generated suggestion, not verified evidence. ${res.data.source_distinction}*`
           : `**Local AI Unavailable:** ${res.data.error || 'Ollama service is not reachable.'}`;
 
         const updated: ChatMsg[] = [...nextMessages, { role: 'assistant', content: replyContent }];
@@ -222,6 +236,19 @@ export function AIAssistantPage() {
       showToast(extractApiError(err, 'AI request failed'), 'error');
     } finally {
       setSending(false);
+    }
+  };
+
+  const openSourceUrl = (url: string) => {
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
+  const copySourceCitation = async (citation: string) => {
+    try {
+      await navigator.clipboard.writeText(citation);
+      showToast('Citation copied to clipboard', 'success');
+    } catch {
+      showToast('Unable to copy citation', 'error');
     }
   };
 
@@ -350,7 +377,12 @@ export function AIAssistantPage() {
                 title="Sources & References"
                 sources={lastSources}
                 insufficient={insufficientEvidence}
-                insufficientMessage="No reliable supporting sources were found for this query. Please refine your search or try another topic."
+                insufficientMessage={
+                  insufficientMessage ||
+                  'No reliable supporting sources were found for this query. Please refine your search or try another topic.'
+                }
+                onOpenSource={openSourceUrl}
+                onCopyCitation={copySourceCitation}
               />
             </div>
           )}
@@ -364,10 +396,17 @@ export function AIAssistantPage() {
           >
             <label className="cursor-pointer rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" title="Attach PDF context">
               <Paperclip className="h-4 w-4" />
-              <input type="file" accept=".pdf,application/pdf" className="hidden" onChange={handleAttachPdf} />
+              <input
+                type="file"
+                aria-label="Attach PDF context"
+                accept=".pdf,application/pdf"
+                className="hidden"
+                onChange={handleAttachPdf}
+              />
             </label>
             <input
               type="text"
+              aria-label="Ask the AI research assistant"
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Ask about methodology, findings, terminology, or literature..."

@@ -1,61 +1,82 @@
 # Feature Implementation Status (AWORK.RE)
 
-Legend: **Implemented** (working in codebase), **Partially implemented**, **Demo-only**, **Requires live provider/config**, **Planned/Future**.
+**Updated:** 2026-12-17 (Phase 3 browser QA)
+
+Implementation legend: **Implemented**, **Partially implemented**, **Demo-only**, **Requires live provider/config**, **Planned/Future**.
+Phase 3 QA status legend: **PASS** = tested and working, **PARTIAL** = some workflows work/others remain unverified, **FAIL** = tested and broken, **NOT TESTED** = not actually tested.
+
+Full evidence is in `docs/PHASE_3_BROWSER_QA_REPORT.md`.
 
 ## Core platform
-| Area | Status | Notes |
-|------|--------|------|
-| Public landing page | Implemented (existing) | Current landing exists; may need refinement to match full spec wording/sections. |
-| App shell (sidebar/header) | Partially implemented | Current sidebar has core routes (Dashboard, Projects, Discover, Library, PDF Reader, Analysis, Compare, AI Assistant, Citations, Notes, Reports). Missing many requested modules (e.g., Trending Topics, Dataset Discovery, Methodology/Pipeline pages, Research Tools Directory, India Ethics Guide, Paper Library naming alignment). |
-| Theme (light/dark) | Implemented | `ThemeContext` + toggle in header. |
-| Toasts/errors | Implemented | Toast + error boundaries in use. |
+| Area | Implementation status | Phase 3 QA | Notes |
+|------|-----------------------|------------|-------|
+| Public landing page | Implemented | **PASS** | Hero, features, FAQ/footer sections; primary CTAs now enter `/dashboard` for guests and signed-in users; heading levels corrected |
+| App shell (sidebar/header) | Partially implemented | **PASS** (existing shell) | Existing routes available on desktop and mobile nav; many prompt-specified future modules are still absent (see Planned/Future rows) |
+| Theme (light/dark) | Implemented | **PASS** | Settings and header toggle verified dark/light |
+| Toasts/errors | Implemented | **PASS** | Toast cap/mobile positioning improved; error boundaries present; success/error feedback verified in tested flows |
 
 ## Authentication / guest mode
-| Area | Status | Notes |
-|------|--------|------|
-| Firebase Google Sign-In | Implemented (optional) | Used when `VITE_FIREBASE_*` configured. |
-| Local dev sign-in | Implemented | Dev token flow in frontend/backend when allowed. |
-| Mandatory auth removal (guest access) | **Implemented (frontend routing)** | App routes no longer wrapped by `ProtectedRoute`; unauthenticated visitors get a guest profile in `AuthContext`. Landing CTAs route to `/dashboard`. |
-| Guest local workspace | Implemented (core data) | Guest identity + dev-local token in `localStorage`; structured projects/papers/notes/reports are mirrored to IndexedDB with API-first fallback. Backend dev JSON store remains available when backend runs. |
-| “Reset guest workspace” | Implemented | Confirmation dialog explains deletion; resets IndexedDB stores + auth/session keys and rotates guest identity. Does **not** automatically purge backend dev-store files. |
+| Area | Implementation status | Phase 3 QA | Notes |
+|------|-----------------------|------------|-------|
+| Firebase Google Sign-In | Implemented (optional) | **NOT TESTED** | Used only when `VITE_FIREBASE_*` is configured; not exercised in guest QA |
+| Local dev sign-in | Implemented | **PASS** (via guest flow) | Dev-local token flow used when Firebase is unconfigured and not production |
+| Mandatory auth removal (guest access) | Implemented | **PASS** | No `ProtectedRoute` wrapper and no `/login` redirect; all 13 existing routes load directly as guest |
+| Guest local workspace | Implemented (core data) | **PASS** | Guest identity + dev-local token; API-first with IndexedDB fallback verified with API aborted; structured data persists after refresh |
+| Guest Workspace reset | Implemented | **PASS** | Confirmation required; cancel safe; confirm clears IndexedDB/local session keys and rotates guest UID; cleared data does not reappear; backend dev-store records under old UID are not purged by design |
+| Guest profile/preferences | Implemented | **PASS** | Save + refresh persistence verified |
 
-## Research modules (from prompt)
+## Existing research modules
+| Module | Implementation status | Phase 3 QA | Notes |
+|--------|-----------------------|------------|-------|
+| Dashboard | Implemented | **PASS** | Existing KPI cards, charts, recent activity/empty zero state, navigation and responsive layouts verified |
+| Research Project Workspace | Implemented | **PASS** | Create, edit, archive/filter, delete, refresh persistence verified |
+| Academic Paper Discovery | Implemented | **PASS** | Live OpenAlex search (8 results), details modal, save paper, short-query validation, recoverable 429 state/retry, no-results state, partial-provider banner verified |
+| Paper Library | Implemented | **PASS** | Listing, search/filter no-match state, refresh persistence, mark read/unread, tags/metadata update verified |
+| PDF Reader & Extraction | Partially implemented | **PARTIAL** | Valid PDF render/page nav/zoom/search and invalid inputs verified; fullscreen button not independently browser-verified; text selection/highlighting not implemented; PDF state not persisted across refresh |
+| Paper Analysis | Implemented | **PARTIAL** | Pasted-text structured analysis, Markdown export and refresh persistence verified; uploaded-PDF analysis path not browser-tested |
+| Paper Comparison | Implemented | **PARTIAL** | Two saved-paper selection + structured comparison table verified; AI comparison shows unavailable state gracefully; live AI comparison output **NOT TESTED** (Ollama offline) |
+| AI Research Assistant | Implemented (optional AI) | **PARTIAL** | General Mode unavailable state; Evidence Mode source cards with working Open Source/Copy Citation actions (UI fixture); live evidence endpoint insufficient-evidence AI-unavailable state; partial-provider banner verified. Live Ollama answers/synthesis **NOT TESTED** |
+| Citation Manager | Implemented | **PASS** | Load saved metadata; generate APA7/MLA9/IEEE/Chicago; copy; export `.txt`; live Crossref DOI lookup; incomplete metadata warning without fabricated fields |
+| Research Notes | Implemented | **PASS** | Create, edit, manual save toast, Markdown preview, refresh persistence, delete verified |
+| Research Report Generator | Implemented | **PASS** | Generate from project + selected saved-paper metadata, save, Markdown export, refresh persistence; references labelled metadata-derived |
+| Profile & Settings | Implemented | **PASS** | Profile save/refresh, JSON export, theme toggle, reset confirmation/cancel/confirm verified |
+
+## Planned/Future modules (not in existing UI; not added in Phase 3)
 | Module | Status | Notes |
-|--------|--------|------|
-| Dashboard | Implemented | KPIs, quick links, charts; resilient loading with `allSettled`. |
-| Research Topic Finder | Planned/Future | Not a dedicated route/page found. |
-| Trending Research Topics | Planned/Future | No dedicated implementation. |
-| Highly Rated Research Topics | Planned/Future | No dedicated implementation. |
-| Academic Paper Discovery | Implemented | `DiscoverPage` + backend academic search providers. |
-| Research Gap Explorer | Planned/Future | Not implemented as described. |
-| Literature Review Assistant | Planned/Future | Partially related to AI/notes/reports, not a dedicated module. |
-| Dataset Discovery & Matching | Planned/Future | No dedicated module. |
-| Research Methodology Assistant | Planned/Future | No dedicated module. |
-| Research Pipeline Explainer | Planned/Future | No dedicated module. |
-| PDF Reader & Intelligence | Partially implemented | PDF workspace/analysis exist; needs verification against full prompt capabilities (highlights, Q&A tied to pages, etc.). |
-| AI Research Assistant | Implemented (optional) | `AIAssistantPage`; uses Ollama if available; evidence-aware paths may exist via `/evidence/*`. |
-| Research Project Workspace | Implemented | Projects CRUD + related features. |
-| Research Tools Directory | Planned/Future | Not implemented. |
-| India Research Ethics & Legal Guide | Planned/Future | Not implemented. |
-| Citation Manager | Implemented | Styles + DOI lookup flows present. |
-| Research Notes | Implemented | Notes page exists. |
-| Research Report Generator | Implemented | Reports page exists (export flows as in code). |
+|--------|--------|-------|
+| Research Topic Finder | Planned/Future — **NOT TESTED** | No dedicated route/page in existing UI |
+| Trending Research Topics | Planned/Future — **NOT TESTED** | No dedicated implementation |
+| Highly Rated Research Topics | Planned/Future — **NOT TESTED** | No dedicated implementation |
+| Research Gap Explorer | Planned/Future — **NOT TESTED** | Not implemented as described |
+| Literature Review Assistant | Planned/Future — **NOT TESTED** | Only related capability exists via notes/reports/AI, not a dedicated module |
+| Dataset Discovery & Matching | Planned/Future — **NOT TESTED** | No dedicated module (`datasets` IndexedDB store is reserved only) |
+| Research Methodology Assistant | Planned/Future — **NOT TESTED** | No dedicated module |
+| Research Pipeline Explainer | Planned/Future — **NOT TESTED** | No dedicated module |
+| Research Tools Directory | Planned/Future — **NOT TESTED** | Not implemented |
+| India Research Ethics & Legal Guide | Planned/Future — **NOT TESTED** | Not implemented |
 
 ## Source-first / evidence
 | Area | Status | Notes |
-|------|--------|------|
-| Centralized source retrieval + evidence pipeline (backend) | Implemented (per tests/docs) | Evidence endpoints/services exist (`/evidence/*`, source retrieval). |
-| SourceCard UI components | Implemented | Used in AI assistant flows where integrated. |
+|------|--------|-------|
+| Centralized source retrieval + evidence pipeline (backend) | Implemented | Backend pytest passes; live `/evidence/answer` with Ollama offline returns retrieved sources + `insufficient_evidence: true`, 0 claims, and an AI-unavailable message (not a source-retrieval failure) |
+| SourceCard UI components | Implemented | **PASS** for rendered fixture: verification badge, evidence excerpt, Open Source and Copy Citation actions verified |
+| Evidence Mode live answer generation | Requires Ollama/config | **PARTIAL / NOT TESTED** — unavailable/insufficient UI verified; live AI-generated evidence-backed answer unverified |
+| General Mode AI output | Requires Ollama/config | **PARTIAL / NOT TESTED** — unavailable state verified; available reply code labels output as AI suggestion, not verified evidence, but available branch not runtime-tested |
+| Reports/Citations integrity | Implemented | **PASS** — metadata-derived references labelled accordingly; incomplete fields warned; live DOI lookup uses Crossref metadata |
 
 ## Backend providers
-| Provider | Status | Notes |
-|----------|--------|------|
-| OpenAlex | Implemented | Live adapter. |
-| Semantic Scholar | Implemented | Live adapter (may be rate limited). |
-| Crossref | Implemented | Live adapter. |
-| arXiv | Implemented | Live adapter. |
-| Unpaywall | Partially implemented | Client/integration present in parts; wiring depends on config. |
+| Provider | Implementation status | Phase 3 QA | Notes |
+|----------|-----------------------|------------|-------|
+| OpenAlex | Implemented | **PASS** (live) | Live browser discovery returned 8 deduplicated results; live evidence probe retrieved 3 sources; transient upstream timeouts/rate limits still possible |
+| Semantic Scholar | Implemented | **NOT TESTED** (final browser run) | Enabled in app; known to rate-limit (historical probe observed 429) |
+| Crossref | Implemented | **PASS** (live DOI lookup) | Live `/citations/lookup` populated traceable metadata for a real DOI |
+| arXiv | Implemented | **NOT TESTED** (live in final browser run) | Adapter present; not exercised live in final QA |
+| Unpaywall | Partially implemented | **NOT TESTED** | Enrichment wiring depends on config/network; not isolated in browser QA |
+| Ollama (local AI) | Optional, requires local runtime | **NOT TESTED** (available state) | Not running during Phase 3; unavailable handling verified |
 
 ## Testing
-- Backend pytest: see `TEST_REPORT.md` (historical snapshot) — re-run recommended after changes.
-- Frontend Vitest/typecheck/build/lint: see `TEST_REPORT.md` — re-run recommended after changes.
+- Backend pytest: **20 passed, 7 warnings** (2026-12-17).
+- Frontend Vitest: **6 passed, 0 failed** (2 files).
+- TypeScript: passed. ESLint: 0 errors, 3 pre-existing warnings. Production build: passed with pre-existing chunk-size warnings.
+- Browser QA: **46/46 passed** (headless Chromium; 5 required viewports; accessibility, offline fallback, source-first and guest reset checks).
+- See `TEST_REPORT.md`, `CODE_AUDIT_REPORT.md`, and `docs/PHASE_3_BROWSER_QA_REPORT.md`.

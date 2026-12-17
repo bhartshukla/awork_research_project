@@ -197,19 +197,20 @@ export function ProjectsPage() {
           <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
           <input
             type="text"
+            aria-label="Search projects or keywords"
             placeholder="Search projects or keywords..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm dark:border-slate-700 dark:bg-slate-900"
           />
         </div>
-        <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+        <Select aria-label="Filter projects by status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
           <option value="ALL">All Statuses</option>
           {STATUSES.map((s) => (
             <option key={s} value={s}>{s}</option>
           ))}
         </Select>
-        <Select value={sortOrder} onChange={(e) => setSortOrder(e.target.value as 'newest' | 'oldest')}>
+        <Select aria-label="Sort projects" value={sortOrder} onChange={(e) => setSortOrder(e.target.value as 'newest' | 'oldest')}>
           <option value="newest">Sort: Newest First</option>
           <option value="oldest">Sort: Oldest First</option>
         </Select>
@@ -237,7 +238,7 @@ export function ProjectsPage() {
                       <Badge variant={p.status === 'Completed' ? 'green' : p.status === 'Archived' ? 'neutral' : 'blue'}>
                         {p.status}
                       </Badge>
-                      <h3 className="mt-2 text-base font-semibold">{p.title}</h3>
+                      <h2 className="mt-2 text-base font-semibold">{p.title}</h2>
                     </div>
                     <div className="flex items-center gap-1">
                       <IconButton label="Edit project" size="sm" onClick={() => openEdit(p)}>

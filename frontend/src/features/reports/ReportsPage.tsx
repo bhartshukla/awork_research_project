@@ -80,6 +80,7 @@ export function ReportsPage() {
   const [references, setReferences] = useState<string[]>([]);
   const [generating, setGenerating] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -109,7 +110,7 @@ export function ReportsPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadKey]);
 
   const toggleSectionKey = (key: string) => {
     setSelectedSections((prev) =>
@@ -211,33 +212,33 @@ export function ReportsPage() {
 
   return (
     <div>
+      <PageHeader
+        title="Research Report Generator"
+        description="Assemble structured research reports from your projects and saved paper metadata."
+        breadcrumbs={[{ label: 'Dashboard', to: '/dashboard' }, { label: 'Reports' }]}
+        actions={
+          sections.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" icon={<Download className="h-4 w-4" />} onClick={exportMarkdown}>
+                Export Markdown
+              </Button>
+              <Button size="sm" variant="outline" icon={<Printer className="h-4 w-4" />} onClick={() => window.print()}>
+                Print / PDF
+              </Button>
+              <Button size="sm" loading={saving} icon={<Save className="h-4 w-4" />} onClick={saveReport}>
+                Save Report
+              </Button>
+            </div>
+          )
+        }
+      />
+
       {loading ? (
         <LoadingSkeleton rows={4} />
       ) : error ? (
-        <ErrorState message={error} onRetry={() => window.location.reload()} />
+        <ErrorState message={error} onRetry={() => setReloadKey((k) => k + 1)} />
       ) : (
         <div className="grid gap-6 lg:grid-cols-12">
-          <PageHeader
-            title="Research Report Generator"
-            description="Assemble structured research reports from your projects, saved papers, and verified citations."
-            breadcrumbs={[{ label: 'Dashboard', to: '/dashboard' }, { label: 'Reports' }]}
-            actions={
-              sections.length > 0 && (
-                <div className="flex flex-wrap gap-2">
-                  <Button size="sm" variant="outline" icon={<Download className="h-4 w-4" />} onClick={exportMarkdown}>
-                    Export Markdown
-                  </Button>
-                  <Button size="sm" variant="outline" icon={<Printer className="h-4 w-4" />} onClick={() => window.print()}>
-                    Print / PDF
-                  </Button>
-                  <Button size="sm" loading={saving} icon={<Save className="h-4 w-4" />} onClick={saveReport}>
-                    Save Report
-                  </Button>
-                </div>
-              )
-            }
-          />
-
           <div className="space-y-4 lg:col-span-4">
             <Card>
               <CardHeader>
@@ -356,7 +357,7 @@ export function ReportsPage() {
 
                   {references.length > 0 && (
                     <div className="border-t border-slate-200 pt-4 dark:border-slate-800">
-                      <h4 className="text-sm font-semibold">References (Verified Sources)</h4>
+                      <h3 className="text-sm font-semibold">References (From Selected Paper Metadata)</h3>
                       <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-xs text-slate-600 dark:text-slate-300">
                         {references.map((ref, i) => (
                           <li key={i}>{ref}</li>

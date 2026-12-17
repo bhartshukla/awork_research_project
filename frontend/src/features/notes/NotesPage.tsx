@@ -84,7 +84,7 @@ export function NotesPage() {
     }
   };
 
-  const saveCurrentNote = async () => {
+  const saveCurrentNote = async (notify = false) => {
     if (!activeNote) return;
     setSaveStatus('saving');
     try {
@@ -97,6 +97,7 @@ export function NotesPage() {
       setNotes((prev) => prev.map((n) => (n.id === activeNote.id ? updated : n)));
       setActiveNote(updated);
       setSaveStatus('saved');
+      if (notify) showToast('Note saved', 'success');
     } catch (err) {
       setSaveStatus('unsaved');
       showToast(extractApiError(err, 'Failed to save note'), 'error');
@@ -161,6 +162,7 @@ export function NotesPage() {
               <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
               <input
                 type="text"
+                aria-label="Search notes"
                 placeholder="Search notes..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -232,7 +234,7 @@ export function NotesPage() {
                       >
                         {previewMode ? 'Edit' : 'Preview'}
                       </Button>
-                      <Button size="sm" onClick={saveCurrentNote}>
+                      <Button size="sm" onClick={() => saveCurrentNote(true)}>
                         Save Now
                       </Button>
                     </div>

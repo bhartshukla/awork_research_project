@@ -3,12 +3,24 @@ import { Bot, GitCompareArrows } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { api, extractApiError } from '../../services/api';
+import { createGuestRepository, localId, localTimestampFields } from '../../services/guestWorkspace';
 import { useToast } from '../../context/ToastContext';
 import type { AIResponse, SavedPaper } from '../../types';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/Card';
-import { EmptyState } from '../../components/feedback/States';
+import { EmptyState, ErrorState, LoadingSkeleton } from '../../components/feedback/States';
+
+const paperRepo = createGuestRepository<SavedPaper>({
+  store: 'papers',
+  endpoint: '/papers',
+  makeLocal: (payload) => ({
+    ...(payload as unknown as SavedPaper),
+    id: localId('paper'),
+    userId: 'guest-local',
+    ...localTimestampFields(),
+  }),
+});
 
 export function ComparePapersPage() {
   const { showToast } = useToast();
@@ -16,9 +28,23 @@ export function ComparePapersPage() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [aiResult, setAiResult] = useState<AIResponse | null>(null);
   const [comparingAi, setComparingAi] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadPapers = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setPapers(await paperRepo.list());
+    } catch (err) {
+      setError(extractApiError(err, 'Failed to load saved papers'));
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    api.get<SavedPaper[]>('/papers').then((res) => setPapers(res.data)).catch(() => {});
+    loadPapers();
   }, []);
 
   const toggleSelect = (id: string) => {
@@ -78,7 +104,11 @@ export function ComparePapersPage() {
         }
       />
 
-      {papers.length < 2 ? (
+      {loading ? (
+        <LoadingSkeleton rows={4} />
+      ) : error ? (
+        <ErrorState message={error} onRetry={loadPapers} />
+      ) : papers.length < 2 ? (
         <EmptyState
           icon={<GitCompareArrows className="h-6 w-6" />}
           title="Save at least 2 papers to compare"
