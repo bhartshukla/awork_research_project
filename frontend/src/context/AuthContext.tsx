@@ -2,6 +2,16 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut as fbSignOut, type User } from 'firebase/auth';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { auth, db, googleProvider, isFirebaseConfigured } from '../integrations/firebase/config';
+import {
+  DEV_USER_KEY,
+  getOrCreateGuestProfile,
+  getStoredDevProfile,
+  isGuestProfile,
+  persistPreferences,
+  persistProfile,
+  setActiveScope,
+  withStoredPreferences,
+} from '../services/guestIdentity';
 import type { UserProfile } from '../types';
 
 interface AuthContextValue {
@@ -16,45 +26,6 @@ interface AuthContextValue {
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
-const DEV_USER_KEY = 'awork_dev_user';
-const GUEST_USER_KEY = 'awork_guest_user';
-const PROFILE_PREFS_KEY = 'awork_profile_prefs';
-
-function loadPrefs(uid: string): { researchInterests: string[]; preferredDomains: string[] } {
-  try {
-    const raw = localStorage.getItem(`${PROFILE_PREFS_KEY}_${uid}`);
-    if (raw) return JSON.parse(raw);
-  } catch {
-    // ignore
-  }
-  return { researchInterests: [], preferredDomains: [] };
-}
-
-function getOrCreateGuestProfile(): UserProfile {
-  try {
-    const raw = localStorage.getItem(GUEST_USER_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as UserProfile;
-      const prefs = loadPrefs(parsed.uid);
-      return { ...parsed, ...prefs, isDevUser: true };
-    }
-  } catch {
-    localStorage.removeItem(GUEST_USER_KEY);
-  }
-  const uid = `guest-${crypto.randomUUID ? crypto.randomUUID() : `g-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`}`;
-  const profile: UserProfile = {
-    uid,
-    email: 'guest@awork.local',
-    displayName: 'Guest Researcher',
-    photoURL: null,
-    createdAt: new Date().toISOString(),
-    researchInterests: [],
-    preferredDomains: [],
-    isDevUser: true,
-  };
-  localStorage.setItem(GUEST_USER_KEY, JSON.stringify(profile));
-  return profile;
-}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -63,39 +34,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!isFirebaseConfigured || !auth) {
-      try {
-        const rawDev = localStorage.getItem(DEV_USER_KEY);
-        if (rawDev) {
-          const parsed = JSON.parse(rawDev) as UserProfile;
-          const prefs = loadPrefs(parsed.uid);
-          setUser({ ...parsed, ...prefs, isDevUser: true });
-          setLoading(false);
-          return;
-        }
-      } catch {
-        localStorage.removeItem(DEV_USER_KEY);
+      const storedDev = getStoredDevProfile();
+      if (storedDev) {
+        const profile = withStoredPreferences({ ...storedDev, isDevUser: true });
+        setActiveScope(profile.uid);
+        setUser(profile);
+      } else {
+        setUser(getOrCreateGuestProfile());
       }
-      setUser(getOrCreateGuestProfile());
       setLoading(false);
       return;
     }
 
     const unsub = onAuthStateChanged(auth, async (fbUser: User | null) => {
       if (!fbUser) {
-        setUser(null);
+        // Guest-first: when Firebase is configured but nobody is signed in,
+        // keep the workspace usable with the local guest identity.
+        setUser(getOrCreateGuestProfile());
         setLoading(false);
         return;
       }
       try {
-        const baseProfile: UserProfile = {
+        const stored = withStoredPreferences({
           uid: fbUser.uid,
           email: fbUser.email,
           displayName: fbUser.displayName || 'Researcher',
           photoURL: fbUser.photoURL,
           createdAt: fbUser.metadata.creationTime || new Date().toISOString(),
-          ...loadPrefs(fbUser.uid),
+          researchInterests: [],
+          preferredDomains: [],
           isDevUser: false,
-        };
+        });
 
         if (db) {
           const ref = doc(db, 'users', fbUser.uid);
@@ -106,20 +75,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               email: fbUser.email,
               displayName: fbUser.displayName,
               photoURL: fbUser.photoURL,
-              researchInterests: [],
-              preferredDomains: [],
-              createdAt: baseProfile.createdAt,
+              researchInterests: stored.researchInterests,
+              preferredDomains: stored.preferredDomains,
+              createdAt: stored.createdAt,
               updatedAt: new Date().toISOString(),
             });
           } else {
             const data = snap.data();
-            baseProfile.researchInterests = data.researchInterests || [];
-            baseProfile.preferredDomains = data.preferredDomains || [];
+            stored.researchInterests = Array.isArray(data.researchInterests) ? data.researchInterests : stored.researchInterests;
+            stored.preferredDomains = Array.isArray(data.preferredDomains) ? data.preferredDomains : stored.preferredDomains;
+            if (typeof data.displayName === 'string' && data.displayName) {
+              stored.displayName = data.displayName;
+            }
           }
         }
-        setUser(baseProfile);
+        setActiveScope(fbUser.uid);
+        setUser(stored);
+        setError(null);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load user profile');
+        // Still keep the workspace usable in guest mode if profile loading fails.
+        setUser(getOrCreateGuestProfile());
       } finally {
         setLoading(false);
       }
@@ -153,11 +129,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       displayName: name,
       photoURL: null,
       createdAt: new Date().toISOString(),
-      ...loadPrefs(uid),
+      researchInterests: [],
+      preferredDomains: [],
       isDevUser: true,
     };
-    localStorage.setItem(DEV_USER_KEY, JSON.stringify(profile));
-    setUser(profile);
+    const withPrefs = withStoredPreferences(profile);
+    persistProfile('dev', withPrefs);
+    setActiveScope(uid);
+    setUser(withPrefs);
     setError(null);
   };
 
@@ -165,13 +144,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (isFirebaseConfigured && auth) {
       await fbSignOut(auth);
     }
-    localStorage.removeItem(DEV_USER_KEY);
     try {
-      localStorage.removeItem(GUEST_USER_KEY);
+      localStorage.removeItem(DEV_USER_KEY);
     } catch {
       /* ignore */
     }
-    setUser(getOrCreateGuestProfile());
+    const nextGuest = getOrCreateGuestProfile();
+    setUser(nextGuest);
   };
 
   const updateProfilePreferences = async (
@@ -180,15 +159,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!user) return;
     const next = { ...user, ...updates };
     setUser(next);
-    localStorage.setItem(
-      `${PROFILE_PREFS_KEY}_${user.uid}`,
-      JSON.stringify({
-        researchInterests: next.researchInterests,
-        preferredDomains: next.preferredDomains,
-      })
-    );
-    if (user.isDevUser) {
-      localStorage.setItem(DEV_USER_KEY, JSON.stringify(next));
+    persistPreferences(user.uid, next);
+    if (isGuestProfile(user)) {
+      // Guest preferences stay on the guest profile key only.
+      persistProfile('guest', { ...next, isDevUser: true });
+    } else if (user.isDevUser) {
+      persistProfile('dev', next);
     } else if (db) {
       await setDoc(
         doc(db, 'users', user.uid),
@@ -224,4 +200,3 @@ export function useAuth(): AuthContextValue {
   if (!ctx) throw new Error('useAuth must be used inside AuthProvider');
   return ctx;
 }
-

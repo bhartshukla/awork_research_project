@@ -33,6 +33,29 @@ const SUGGESTIONS = [
   'climate change machine learning',
 ];
 
+const SOURCE_LABELS: Record<string, string> = {
+  openalex: 'OpenAlex',
+  semantic_scholar: 'Semantic Scholar',
+  crossref: 'Crossref',
+  arxiv: 'arXiv',
+};
+
+function formatSource(source: string | null | undefined): string {
+  if (!source) return 'Unknown source';
+  const key = source.toLowerCase().trim();
+  return SOURCE_LABELS[key] || source;
+}
+
+function loadSearchHistory(): string[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem('awork_search_history') || '[]');
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is string => typeof item === 'string' && item.trim().length > 0).slice(0, 6);
+  } catch {
+    return [];
+  }
+}
+
 const paperRepo = createGuestRepository<SavedPaper>({
   store: 'papers',
   endpoint: '/papers',
@@ -64,13 +87,9 @@ export function DiscoverPage() {
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<SearchResponse | null>(null);
   const [detailPaper, setDetailPaper] = useState<NormalizedPaper | null>(null);
-  const [history, setHistory] = useState<string[]>(() => {
-    try {
-      return JSON.parse(localStorage.getItem('awork_search_history') || '[]');
-    } catch {
-      return [];
-    }
-  });
+  const [history, setHistory] = useState<string[]>(() => loadSearchHistory());
+
+  const pageHasMore = Boolean(data && (data.has_more || data.page * data.page_size < data.total));
 
   const toggleProvider = (id: string) => {
     setSelectedProviders((prev) =>
@@ -90,7 +109,11 @@ export function DiscoverPage() {
 
     const nextHistory = [q, ...history.filter((h) => h !== q)].slice(0, 6);
     setHistory(nextHistory);
-    localStorage.setItem('awork_search_history', JSON.stringify(nextHistory));
+    try {
+      localStorage.setItem('awork_search_history', JSON.stringify(nextHistory));
+    } catch {
+      /* ignore storage quota errors */
+    }
 
     try {
       const res = await api.get<SearchResponse>('/research/search', {
@@ -137,8 +160,15 @@ export function DiscoverPage() {
   };
 
   const copyDoi = async (doi: string) => {
-    await navigator.clipboard.writeText(doi);
-    showToast(`Copied DOI: ${doi}`, 'info');
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error('Clipboard API unavailable');
+      }
+      await navigator.clipboard.writeText(doi);
+      showToast(`Copied DOI: ${doi}`, 'info');
+    } catch {
+      showToast('Unable to copy DOI to the clipboard', 'error');
+    }
   };
 
   return (
@@ -270,7 +300,7 @@ export function DiscoverPage() {
 
       {data && data.provider_errors.length > 0 && (
         <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-          Some providers returned partial errors:{' '}
+          Some providers returned partial errors (results from other providers are shown):{' '}
           {data.provider_errors.map((e) => `${e.provider} (${e.message})`).join('; ')}
         </div>
       )}
@@ -293,21 +323,25 @@ export function DiscoverPage() {
         />
       ) : (
         <div className="space-y-4">
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>Showing {data.results.length} deduplicated results (Page {page})</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+            <span>
+              Showing {data.results.length} deduplicated results · Page {data.page}
+              {pageHasMore ? '' : ' · Last page'}
+            </span>
             <div className="flex gap-2">
               <Button
                 variant="outline"
                 size="sm"
-                disabled={page <= 1}
-                onClick={() => runSearch(query, page - 1)}
+                disabled={data.page <= 1}
+                onClick={() => runSearch(query, data.page - 1)}
               >
                 Previous
               </Button>
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => runSearch(query, page + 1)}
+                disabled={!pageHasMore}
+                onClick={() => runSearch(query, data.page + 1)}
               >
                 Next
               </Button>
@@ -318,7 +352,7 @@ export function DiscoverPage() {
             <Card key={paper.id}>
               <CardContent className="space-y-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant="blue">{paper.source}</Badge>
+                  <Badge variant="blue">{formatSource(paper.source)}</Badge>
                   {paper.publication_year && <Badge variant="neutral">{paper.publication_year}</Badge>}
                   {paper.is_open_access && <Badge variant="green">Open Access</Badge>}
                   {paper.citation_count !== null && (
@@ -383,7 +417,7 @@ export function DiscoverPage() {
         {detailPaper && (
           <div className="space-y-4 text-sm">
             <div className="flex flex-wrap gap-2">
-              <Badge variant="blue">{detailPaper.source}</Badge>
+              <Badge variant="blue">{formatSource(detailPaper.source)}</Badge>
               {detailPaper.publication_year && <Badge>{detailPaper.publication_year}</Badge>}
               {detailPaper.doi && <Badge variant="neutral">DOI: {detailPaper.doi}</Badge>}
             </div>

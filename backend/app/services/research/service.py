@@ -1,6 +1,7 @@
 import asyncio
 import re
 import time
+from dataclasses import replace
 from typing import Dict, List, Optional, Tuple
 from app.integrations.academic.arxiv import ArxivProvider
 from app.integrations.academic.base import AcademicProvider, SearchFilters
@@ -61,6 +62,17 @@ class ResearchSearchService:
                     existing.citation_count = paper.citation_count
                 if not existing.doi and paper.doi:
                     existing.doi = paper.doi
+                # Register the merged record's DOI/title aliases so a later
+                # record matching only the newly learned alias also merges.
+                if doi_key:
+                    seen_dois[doi_key] = existing_idx
+                if title_key:
+                    seen_titles[title_key] = existing_idx
+                existing_title_key = _normalize_title_key(existing.title)
+                if existing_title_key:
+                    seen_titles[existing_title_key] = existing_idx
+                if existing.doi:
+                    seen_dois[existing.doi.lower().strip()] = existing_idx
                 continue
 
             idx = len(merged)
@@ -91,17 +103,39 @@ class ResearchSearchService:
         if cached and (time.time() - cached[0]) < self._cache_ttl_seconds:
             return cached[1]
 
-        tasks = [self.providers[pid].search(query, filters) for pid in selected]
+        # To build a globally deduplicated and sorted merged page, gather the
+        # provider pages making up the window up to the requested page. Each
+        # provider must expose offsets up to (page * page_size) before the merge.
+        requested_page = filters.page
+        provider_page_size = min(max(filters.page_size, 1), 25)
+        task_specs: List[Tuple[str, int]] = [
+            (pid, page_no)
+            for pid in selected
+            for page_no in range(1, requested_page + 1)
+        ]
+        tasks = [
+            self.providers[pid].search(
+                query,
+                replace(filters, page=page_no, page_size=provider_page_size),
+            )
+            for pid, page_no in task_specs
+        ]
         raw_results = await asyncio.gather(*tasks, return_exceptions=True)
 
         all_papers: List[NormalizedPaper] = []
         errors: List[ProviderError] = []
+        error_providers: set = set()
+        last_page_counts: Dict[str, int] = {}
 
-        for pid, res in zip(selected, raw_results):
+        for (pid, page_no), res in zip(task_specs, raw_results):
             if isinstance(res, Exception):
-                errors.append(ProviderError(provider=pid, message=str(res) or "Provider request failed"))
-            else:
-                all_papers.extend(res)
+                if pid not in error_providers:
+                    errors.append(ProviderError(provider=pid, message=str(res) or "Provider request failed"))
+                    error_providers.add(pid)
+                continue
+            all_papers.extend(res)
+            if page_no == requested_page:
+                last_page_counts[pid] = len(res)
 
         deduped = self._deduplicate(all_papers)
 
@@ -128,14 +162,21 @@ class ResearchSearchService:
         elif filters.sort == "citations_desc":
             deduped.sort(key=lambda p: p.citation_count or 0, reverse=True)
 
+        start = (requested_page - 1) * filters.page_size
+        page_results = deduped[start:start + filters.page_size]
+        has_more = len(deduped) > start + len(page_results) or any(
+            count >= provider_page_size for count in last_page_counts.values()
+        )
+
         response = SearchResponse(
             query=query,
             total=len(deduped),
-            page=filters.page,
+            page=requested_page,
             page_size=filters.page_size,
             providers_queried=selected,
             provider_errors=errors,
-            results=deduped,
+            results=page_results,
+            has_more=has_more,
         )
         self._cache[cache_key] = (time.time(), response)
         return response
@@ -160,4 +201,3 @@ class ResearchSearchService:
                 return paper
             return await self.providers["openalex"].get_paper(paper_id)
         return None
-

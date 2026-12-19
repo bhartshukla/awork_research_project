@@ -33,6 +33,7 @@ class SearchResponse(BaseModel):
     providers_queried: List[str]
     provider_errors: List[ProviderError] = Field(default_factory=list)
     results: List[NormalizedPaper]
+    has_more: bool = False
 
 
 class SavedPaperCreate(BaseModel):

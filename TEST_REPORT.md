@@ -1,9 +1,25 @@
 # AWORK.RE — Test Report
 
-**Last updated:** 2026-12-17 (Phase 3 browser QA, functional testing and UI audit)
-**Scope:** Frontend (Vitest + TypeScript + Vite build + ESLint), Backend (pytest), and automated browser QA (Playwright headless Chromium).
+**Last updated:** 2026-12-19 (production hardening pass)  
+**Scope:** Frontend (Vitest + TypeScript + Vite build + ESLint), Backend (pytest), local backend load smoke. Phase 3 browser QA results are kept below as a historical snapshot.
 
-## Summary (latest Phase 3 runs)
+## Current hardening run (2026-12-19)
+
+- Frontend Vitest: **22 passed, 0 failed** (5 files):
+  - `src/test/guestWorkspace.test.ts` — 7 tests (transport vs 4xx errors, IndexedDB mirror/prune, pending offline records, delete safety)
+  - `src/test/guestIdentity.test.ts` — 3 tests (guest/dev scope isolation, preference storage, dev-token scope resolution)
+  - `src/test/notesAutosave.test.tsx` — 2 tests (flush-before-switch, recoverable load error)
+  - `src/test/LandingPage.test.tsx` — 8 tests (unchanged landing page copy/accessibility)
+  - `src/test/App.test.tsx` — 2 tests (landing render, guest dashboard without login redirect)
+- Backend pytest: **28 passed, 7 warnings** (deprecation/config warnings only). Added `tests/test_hardening.py` covering global research pagination/dedup, workspace export/reset ownership isolation, metadata verification status, claim-to-evidence mapping, conflict cues, and provider-error state.
+- TypeScript (`tsc -b`): **passed**.
+- ESLint (`npm run lint`): **0 errors, 3 warnings** (pre-existing React Refresh warnings in `AuthContext`, `ThemeContext`, `ToastContext`).
+- Frontend production build (`npm run build`): **passed**. Chunk sizes: main `index-*.js` 716.52 kB (gzip 188.85 kB), Dashboard 397.44 kB (gzip 109.60 kB), PDF workspace 371.78 kB (gzip 110.10 kB), PDF worker 1,375.84 kB; pre-existing Vite chunk-size warnings only. Compared with baseline before this pass: main 713.43 kB (gzip 188.04 kB), Dashboard 396.94 kB, PDF workspace 371.58 kB (+3.09 kB main, +0.81 kB gzip).
+- Backend load smoke (2026-12-19): local uvicorn `127.0.0.1:8123` + httpx, 300 read-only requests across `/api/v1/health`, `/api/v1/workspace/export`, and `/api/v1/research/providers`, concurrency 20 — **300/300 HTTP 200**, 1.37 s wall, ~219.6 req/s, p50 87.84 ms, p95 120.43 ms, max 206.66 ms. Includes warm-up and local dev-store only; not a production or external-provider benchmark.
+- Browser/E2E, responsive, screen-reader and real external-provider runs were **not** repeated in this pass: the repository has no Playwright/Cypress dependency or E2E script, and Ollama was not available. Phase 3 browser results below remain historical evidence only.
+
+## Historical Phase 3 snapshot (2026-12-17)
+## Summary (Phase 3 historical runs)
 - Browser QA: **46 passed, 0 failed** (headless Chromium at `http://127.0.0.1:5173` against backend at `http://127.0.0.1:8000`; 237 observed API requests, 0 unexpected 401s, 0 5xx, 0 uncaught page errors)
 - Frontend Vitest: **6 passed, 0 failed** (2 files: app routing + guest persistence repository)
 - TypeScript (`npx tsc --noEmit -p tsconfig.app.json`): **passed**
@@ -112,3 +128,10 @@ Phase 3 browser checks completed the previously recommended UI verification: sou
 ## 8. Production security note
 
 Guest mode uses `dev-local:*` tokens and must not be enabled in production. Backend security still forbids dev tokens when `APP_ENV=production` or Firebase is configured; Firestore rules remain scoped/default-deny as in repository.
+
+## 9. Reset semantics (current implementation, 2026-12-19)
+
+- Settings now calls `DELETE /api/v1/workspace/reset` for the active identity before clearing browser data. The backend deletes only records where `userId == user.uid` across projects, papers, notes, reports, analyses, and activity.
+- The browser reset then clears IndexedDB workspace stores and all `awork_*` local keys except `awork_theme`, and rotates the guest identity.
+- `GET /api/v1/workspace/export` returns the active identity's backend records for the Settings export, merged with browser-local data (including preferences, AI sessions and search history) and labelled by source.
+- **Known copy discrepancy:** the landing page privacy copy (frozen by `LandingPage.test.tsx`) still states that reset "does not purge backend development-store records". That statement predates this hardening pass; the backend now deletes records for the current identity when reachable. Landing files/tests were intentionally not changed, so this documentation/copy mismatch remains documented here.

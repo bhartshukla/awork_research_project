@@ -28,6 +28,33 @@
   }
 }
 
+@media print {
+  aside,
+  header,
+  .no-print {
+    display: none !important;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #111827 !important;
+  }
+
+  main {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+
+  textarea {
+    border-color: transparent !important;
+    background: transparent !important;
+    color: #111827 !important;
+    height: auto !important;
+    overflow: visible !important;
+    resize: none !important;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -45,6 +45,7 @@ class SourceRetrievalService:
         self.unpaywall = UnpaywallClient()
         self._cache: Dict[str, Tuple[float, Any]] = {}
         self._cache_ttl_seconds = 300.0
+        self.last_errors: List[Dict[str, str]] = []
 
     def list_providers(self) -> List[Dict[str, str]]:
         return [
@@ -76,6 +77,7 @@ class SourceRetrievalService:
         if not selected:
             selected = list(self.providers.keys())
 
+        self.last_errors = []
         cache_key = f"sources|{query.lower().strip()}|{','.join(sorted(selected))}|{filters}"
         cached = self._cache.get(cache_key)
         if cached and (datetime.now(timezone.utc).timestamp() - cached[0]) < self._cache_ttl_seconds:
@@ -87,10 +89,12 @@ class SourceRetrievalService:
         sources: List[ResearchSource] = []
         seen_dois: set = set()
         seen_titles: set = set()
+        provider_errors: List[Dict[str, str]] = []
 
         for pid, res in zip(selected, raw_results):
             if isinstance(res, Exception):
                 logger.warning("Provider %s failed during source search: %s", pid, res)
+                provider_errors.append({"provider": pid, "message": str(res) or "Provider request failed"})
                 continue
             for paper in res:
                 source = self._paper_to_source(paper, pid)
@@ -107,6 +111,7 @@ class SourceRetrievalService:
                     seen_titles.add(title_key)
                 sources.append(source)
 
+        self.last_errors = provider_errors
         self._cache[cache_key] = (datetime.now(timezone.utc).timestamp(), sources)
         return sources
 
@@ -142,9 +147,11 @@ class SourceRetrievalService:
             return source
         try:
             pdf_url = await self.unpaywall.lookup_oa_pdf(source.doi)
-            if pdf_url and not source.original_url:
-                source.original_url = pdf_url
+            if pdf_url and self.validate_source_url(pdf_url):
+                if not source.original_url:
+                    source.original_url = pdf_url
                 source.metadata["unpaywall_pdf_url"] = pdf_url
+                source.verification_status = self._verification_status(source.doi, source.original_url)
         except Exception as exc:
             logger.warning("Unpaywall enrichment failed for %s: %s", source.doi, exc)
         return source
@@ -154,10 +161,15 @@ class SourceRetrievalService:
         source_id = paper.id or f"{provider_id}:{paper.title[:24]}"
         publication_year = paper.publication_year
         pub_date = str(publication_year) if publication_year else None
-        doi = paper.doi
+        doi = paper.doi.strip() if paper.doi else None
         original_url = paper.url or paper.pdf_url
-        if doi and not original_url:
-            original_url = f"https://doi.org/{doi}"
+        if not self.validate_source_url(original_url):
+            original_url = None
+        if doi and not original_url and self.validate_doi(doi):
+            doi_url = f"https://doi.org/{doi}"
+            if self.validate_source_url(doi_url):
+                original_url = doi_url
+        verification_status = self._verification_status(doi, original_url)
 
         return ResearchSource(
             id=source_id,
@@ -167,7 +179,7 @@ class SourceRetrievalService:
             doi=doi,
             original_url=original_url,
             source_type=source_type,
-            verification_status="verified" if (doi or original_url) else "partial",
+            verification_status=verification_status,
             metadata={
                 "provider": provider_id,
                 "source": paper.source,
@@ -177,6 +189,7 @@ class SourceRetrievalService:
                 "pdf_url": paper.pdf_url,
                 "topics": paper.topics,
                 "abstract": paper.abstract,
+                "verification_basis": "doi+url_metadata_syntax_only",
             },
         )
 
@@ -185,6 +198,22 @@ class SourceRetrievalService:
         if not url:
             return False
         return bool(re.match(r"^https?://[^\s/$.?#].[^\s]*$", url.strip()))
+
+    def validate_doi(self, doi: Optional[str]) -> bool:
+        """Basic DOI syntax validation (does not resolve the DOI)."""
+        if not doi:
+            return False
+        return bool(re.match(r"^10\.\d{4,9}/\S+$", doi.strip(), re.IGNORECASE))
+
+    def _verification_status(self, doi: Optional[str], url: Optional[str]) -> str:
+        """Metadata-level validation only; never implies full-text verification."""
+        doi_ok = self.validate_doi(doi)
+        url_ok = self.validate_source_url(url)
+        if doi_ok and url_ok:
+            return "verified"
+        if doi_ok or url_ok:
+            return "partial"
+        return "unverified"
 
     def extract_evidence_excerpt(self, text: str, query_terms: List[str]) -> Tuple[str, Optional[int]]:
         """

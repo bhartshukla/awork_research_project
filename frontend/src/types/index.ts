@@ -67,6 +67,7 @@ export interface SearchResponse {
   providers_queried: string[];
   provider_errors: { provider: string; message: string }[];
   results: NormalizedPaper[];
+  has_more?: boolean;
 }
 
 export interface PaperAnalysis {

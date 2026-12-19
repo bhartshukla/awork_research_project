@@ -127,7 +127,7 @@ export function PdfWorkspacePage() {
     <div>
       <PageHeader
         title="PDF Reader & Local Extraction"
-        description="Upload academic PDFs for local reading and text extraction. Files are processed locally without silent cloud uploads."
+        description="Render PDFs in your browser and extract searchable text through your own AWORK.RE backend. Files are not sent to third-party AI services and temporary copies are not retained after processing."
         breadcrumbs={[{ label: 'Dashboard', to: '/dashboard' }, { label: 'PDF Reader' }]}
         actions={
           <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800">
@@ -198,7 +198,10 @@ export function PdfWorkspacePage() {
                 <p><span className="font-semibold">File:</span> {extracted?.filename}</p>
                 <p><span className="font-semibold">Title:</span> {extracted?.metadata.title || 'Unavailable'}</p>
                 <p><span className="font-semibold">Author:</span> {extracted?.metadata.author || 'Unavailable'}</p>
-                <Badge variant="green">Local Temporary Processing</Badge>
+                <Badge variant="green">Temporary processing · not retained</Badge>
+                <p className="text-[11px] text-slate-500">
+                  Rendering happens in-browser; text extraction runs on your local AWORK.RE backend.
+                </p>
               </CardContent>
             </Card>
 

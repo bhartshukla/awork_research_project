@@ -51,7 +51,7 @@ Full evidence:
 | Local dev sign-in | Implemented | **PASS** (via guest flow) | Dev-local token flow used when Firebase is unconfigured and not production |
 | Mandatory auth removal (guest access) | Implemented | **PASS** | No `ProtectedRoute` wrapper and no `/login` redirect; all 13 existing routes load directly as guest |
 | Guest local workspace | Implemented (core data) | **PASS** | Guest identity + dev-local token; API-first with IndexedDB fallback verified with API aborted; structured data persists after refresh |
-| Guest Workspace reset | Implemented | **PASS** | Confirmation required; cancel safe; confirm clears IndexedDB/local session keys and rotates guest UID; cleared data does not reappear; backend dev-store records under old UID are not purged by design |
+| Guest Workspace reset | Implemented | **PASS** | Confirmation required; cancel safe; confirm calls backend reset for active identity when reachable, clears workspace IndexedDB/local keys (theme preserved) and rotates guest UID; backend records for current identity deleted when reachable; frozen landing copy still states older behavior |
 | Guest profile/preferences | Implemented | **PASS** | Save + refresh persistence verified |
 
 ## Existing research modules

@@ -5,7 +5,7 @@
 - **Backend:** Python FastAPI modular layout (`backend/app/api`, `services`, `integrations`, `repositories`, `schemas`, `core`).
 - **Data (current phase):**
   - Firebase/Firestore is optional for authenticated flows when configured; backend also supports a **local dev store** JSON file for development (see `repositories/store.py`).
-  - Guest/local-first behavior is implemented for the existing app: guest identity in `localStorage`, API-first guest repository with IndexedDB mirror/fallback (`frontend/src/services/guestDb.ts`, `guestWorkspace.ts`), and confirmed browser workspace reset. Backend dev-store records under an old guest UID are not purged by browser reset.
+  - Guest/local-first behavior is implemented for the existing app: guest identity in `localStorage`, API-first guest repository with IndexedDB mirror/fallback (`frontend/src/services/guestDb.ts`, `guestWorkspace.ts`), and confirmed workspace reset. Since 2026-12-19, Settings reset calls `DELETE /api/v1/workspace/reset` to purge backend records for the active identity when reachable; the frozen landing-page copy still describes the older behavior.
 - **AI:** Optional local **Ollama** integration (`/ai/*`, status endpoint). No paid LLM APIs required by design. When Ollama is unavailable, AI endpoints/UI report AI unavailability rather than source-retrieval failure.
 
 ## Frontend routing (current)

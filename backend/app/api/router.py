@@ -12,6 +12,7 @@ from app.api.v1 import (
     projects,
     reports,
     research,
+    workspace,
 )
 
 api_router = APIRouter()
@@ -27,4 +28,5 @@ api_router.include_router(reports.router)
 api_router.include_router(citations.router)
 api_router.include_router(activity.router)
 api_router.include_router(evidence.router)
+api_router.include_router(workspace.router)
 

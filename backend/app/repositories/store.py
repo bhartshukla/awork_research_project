@@ -125,6 +125,36 @@ class UserScopedRepository:
             self._save_dev_store(store)
             return updated
 
+    def delete_all_for_user(self, user_id: str) -> int:
+        """Delete every document in this collection owned by user_id."""
+        db = get_firestore_client()
+        if db is not None:
+            docs = list(
+                db.collection(self.collection_name)
+                .where("userId", "==", user_id)
+                .stream()
+            )
+            deleted = 0
+            for doc in docs:
+                if doc.exists and (doc.to_dict() or {}).get("userId") == user_id:
+                    doc.reference.delete()
+                    deleted += 1
+            return deleted
+
+        with _LOCK:
+            store = self._load_dev_store()
+            coll = store.get(self.collection_name, {})
+            owned_ids = [
+                doc_id
+                for doc_id, doc in coll.items()
+                if isinstance(doc, dict) and doc.get("userId") == user_id
+            ]
+            for doc_id in owned_ids:
+                coll.pop(doc_id, None)
+            if owned_ids:
+                self._save_dev_store(store)
+            return len(owned_ids)
+
     def delete_for_user(self, doc_id: str, user_id: str) -> None:
         self.get_for_user(doc_id, user_id)
         db = get_firestore_client()

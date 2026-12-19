@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { extractApiError } from '../../services/api';
+import { isGuestProfile } from '../../services/guestIdentity';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { PageHeader } from '../../components/layout/PageHeader';
@@ -25,10 +27,20 @@ export function ProfilePage() {
         preferredDomains: domains.split(',').map((s) => s.trim()).filter(Boolean),
       });
       showToast('Profile updated', 'success');
+    } catch (err) {
+      showToast(extractApiError(err, 'Failed to update profile'), 'error');
     } finally {
       setSaving(false);
     }
   };
+
+  const roleBadge = !user
+    ? { label: 'Guest Researcher', variant: 'blue' as const }
+    : isGuestProfile(user)
+      ? { label: 'Guest Researcher (local browser identity)', variant: 'blue' as const }
+      : user.isDevUser
+        ? { label: 'Local Development Account', variant: 'amber' as const }
+        : { label: 'Google Authenticated', variant: 'green' as const };
 
   return (
     <div>
@@ -51,9 +63,7 @@ export function ProfilePage() {
             <h2 className="mt-4 text-lg font-semibold">{user?.displayName || 'Researcher'}</h2>
             <p className="text-sm text-slate-500">{user?.email || 'No email'}</p>
             <div className="mt-3">
-              <Badge variant={user?.isDevUser ? 'amber' : 'green'}>
-                {user?.isDevUser ? 'Local Development Account' : 'Google Authenticated'}
-              </Badge>
+              <Badge variant={roleBadge.variant}>{roleBadge.label}</Badge>
             </div>
             <p className="mt-4 text-xs text-slate-400">
               Member since {user?.createdAt ? new Date(user.createdAt).toLocaleDateString() : 'Today'}

@@ -4,6 +4,7 @@ export interface BadgeProps {
   children: React.ReactNode;
   variant?: 'neutral' | 'blue' | 'green' | 'amber' | 'red';
   className?: string;
+  title?: string;
 }
 
 const BADGE_VARIANTS: Record<NonNullable<BadgeProps['variant']>, string> = {
@@ -14,9 +15,10 @@ const BADGE_VARIANTS: Record<NonNullable<BadgeProps['variant']>, string> = {
   red: 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/60 dark:text-red-300 dark:border-red-800',
 };
 
-export function Badge({ children, variant = 'neutral', className = '' }: BadgeProps) {
+export function Badge({ children, variant = 'neutral', className = '', title }: BadgeProps) {
   return (
     <span
+      title={title}
       className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium ${BADGE_VARIANTS[variant]} ${className}`}
     >
       {children}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Download, FileSpreadsheet, Plus, Printer, Save, Trash2 } from 'lucide-react';
 import { api, extractApiError } from '../../services/api';
 import { createGuestRepository, localId, localTimestampFields } from '../../services/guestWorkspace';
@@ -23,6 +23,16 @@ const ALL_SECTIONS = [
   { key: 'limitations', label: 'Limitations' },
   { key: 'future_scope', label: 'Future Scope' },
   { key: 'conclusion', label: 'Conclusion' },
+];
+
+const DEFAULT_TITLE = 'Literature Review & Research Report';
+const DEFAULT_SECTIONS = [
+  'abstract',
+  'introduction',
+  'literature_review',
+  'research_objectives',
+  'methodology',
+  'conclusion',
 ];
 
 const reportRepo = createGuestRepository<ResearchReport>({
@@ -65,22 +75,17 @@ export function ReportsPage() {
   const [error, setError] = useState<string | null>(null);
 
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [title, setTitle] = useState('Literature Review & Research Report');
+  const [title, setTitle] = useState(DEFAULT_TITLE);
   const [projectId, setProjectId] = useState('');
   const [selectedPaperIds, setSelectedPaperIds] = useState<string[]>([]);
-  const [selectedSections, setSelectedSections] = useState<string[]>([
-    'abstract',
-    'introduction',
-    'literature_review',
-    'research_objectives',
-    'methodology',
-    'conclusion',
-  ]);
+  const [selectedSections, setSelectedSections] = useState<string[]>(DEFAULT_SECTIONS);
   const [sections, setSections] = useState<ReportSection[]>([]);
   const [references, setReferences] = useState<string[]>([]);
   const [generating, setGenerating] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const savingRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -142,8 +147,10 @@ export function ReportsPage() {
       });
       setSections(res.data.sections);
       setReferences(res.data.references);
-      setActiveId(null);
-      showToast('Structured report draft generated', 'success');
+      showToast(
+        activeId ? 'Structured report draft regenerated for the open report' : 'Structured report draft generated',
+        'success'
+      );
     } catch (err) {
       showToast(extractApiError(err, 'Failed to generate report draft'), 'error');
     } finally {
@@ -152,6 +159,8 @@ export function ReportsPage() {
   };
 
   const saveReport = async () => {
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     const payload = {
       title: title.trim(),
@@ -175,6 +184,7 @@ export function ReportsPage() {
     } catch (err) {
       showToast(extractApiError(err, 'Failed to save report'), 'error');
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -190,13 +200,26 @@ export function ReportsPage() {
   };
 
   const deleteReport = async (id: string) => {
-    await reportRepo.remove(id);
-    setReports((prev) => prev.filter((r) => r.id !== id));
-    if (activeId === id) {
-      setActiveId(null);
-      setSections([]);
+    if (deletingId) return;
+    setDeletingId(id);
+    try {
+      await reportRepo.remove(id);
+      setReports((prev) => prev.filter((r) => r.id !== id));
+      if (activeId === id) {
+        setActiveId(null);
+        setTitle(DEFAULT_TITLE);
+        setProjectId('');
+        setSelectedPaperIds([]);
+        setSelectedSections(DEFAULT_SECTIONS);
+        setSections([]);
+        setReferences([]);
+      }
+      showToast('Report deleted', 'info');
+    } catch (err) {
+      showToast(extractApiError(err, 'Failed to delete report'), 'error');
+    } finally {
+      setDeletingId(null);
     }
-    showToast('Report deleted', 'info');
   };
 
   const exportMarkdown = () => {
@@ -204,10 +227,14 @@ export function ReportsPage() {
     const refs = references.length > 0 ? `\n\n## References\n\n${references.map((r, i) => `${i + 1}. ${r}`).join('\n')}` : '';
     const full = `# ${title}\n\n${body}${refs}`;
     const blob = new Blob([full], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `${title.slice(0, 32).replace(/\s+/g, '_')}.md`;
+    a.href = url;
+    a.download = `${title.slice(0, 32).replace(/\s+/g, '_') || 'research_report'}.md`;
+    document.body.appendChild(a);
     a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -218,7 +245,7 @@ export function ReportsPage() {
         breadcrumbs={[{ label: 'Dashboard', to: '/dashboard' }, { label: 'Reports' }]}
         actions={
           sections.length > 0 && (
-            <div className="flex flex-wrap gap-2">
+            <div className="no-print flex flex-wrap gap-2">
               <Button size="sm" variant="outline" icon={<Download className="h-4 w-4" />} onClick={exportMarkdown}>
                 Export Markdown
               </Button>

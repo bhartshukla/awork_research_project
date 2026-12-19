@@ -59,10 +59,12 @@ export function DashboardPage() {
   const [activities, setActivities] = useState<ActivityItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [partialWarning, setPartialWarning] = useState<string | null>(null);
 
   const loadDashboard = async () => {
     setLoading(true);
     setError(null);
+    setPartialWarning(null);
     try {
       const [projRes, paperRes, analRes, actRes] = await Promise.allSettled([
         projectRepo.list(),
@@ -74,8 +76,14 @@ export function DashboardPage() {
       if (paperRes.status === 'fulfilled') setPapers(paperRes.value);
       if (analRes.status === 'fulfilled') setAnalyses(analRes.value.data);
       if (actRes.status === 'fulfilled') setActivities(actRes.value);
-      if ([projRes, paperRes, analRes, actRes].some((r) => r.status === 'rejected')) {
-        setError('Some dashboard data could not be loaded. Showing available results.');
+      const results = [projRes, paperRes, analRes, actRes];
+      const rejected = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
+      if (rejected.length === results.length) {
+        setError(extractApiError(rejected[0].reason, 'Unable to load dashboard data'));
+      } else if (rejected.length > 0) {
+        setPartialWarning(
+          `${rejected.length} of ${results.length} dashboard sections could not be loaded. Showing available results.`
+        );
       }
     } catch (err) {
       setError(extractApiError(err, 'Unable to load dashboard data'));
@@ -129,7 +137,7 @@ export function DashboardPage() {
         <Link to="/pdf-workspace" className="rounded-xl border border-slate-200 bg-white p-4 transition-colors hover:border-blue-400 dark:border-slate-800 dark:bg-slate-900">
           <FileText className="h-5 w-5 text-blue-700 dark:text-blue-400" />
           <p className="mt-2 text-sm font-semibold">Upload PDF</p>
-          <p className="text-xs text-slate-500">Read &amp; extract locally</p>
+          <p className="text-xs text-slate-500">Read in-browser; extract via local backend</p>
         </Link>
         <Link to="/analysis" className="rounded-xl border border-slate-200 bg-white p-4 transition-colors hover:border-blue-400 dark:border-slate-800 dark:bg-slate-900">
           <FileSearch className="h-5 w-5 text-blue-700 dark:text-blue-400" />
@@ -149,6 +157,17 @@ export function DashboardPage() {
         <ErrorState message={error} onRetry={loadDashboard} />
       ) : (
         <>
+          {partialWarning && (
+            <div
+              role="status"
+              className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
+            >
+              <span>{partialWarning}</span>
+              <Button size="sm" variant="outline" onClick={loadDashboard}>
+                Retry
+              </Button>
+            </div>
+          )}
           {/* KPI Summary */}
           <div className="mb-6 grid gap-4 sm:grid-cols-3">
             <Card>

@@ -67,37 +67,70 @@ class EvidencePipelineService:
     def _stable_id(self, prefix: str, content: str) -> str:
         return f"{prefix}:{hashlib.sha1(content.encode()).hexdigest()[:12]}"
 
+    _MATCH_STOP_WORDS = {
+        "the", "and", "for", "with", "that", "this", "these", "those", "from",
+        "into", "onto", "over", "under", "about", "above", "below", "between",
+        "through", "during", "before", "after", "while", "where", "when", "which",
+        "what", "who", "whom", "whose", "why", "how", "are", "was", "were", "been",
+        "being", "have", "has", "had", "does", "did", "doing", "will", "would",
+        "could", "should", "may", "might", "can", "not", "but", "also", "than",
+        "then", "there", "their", "them", "they", "its", "our", "your", "his",
+        "her", "she", "him", "use", "used", "using", "based", "more", "most",
+        "some", "such", "only", "other", "very", "much", "many", "each", "both",
+    }
+
+    def _content_terms(self, text: str) -> set:
+        return {
+            token
+            for token in re.findall(r"[a-z0-9]{3,}", text.lower())
+            if token not in self._MATCH_STOP_WORDS
+        }
+
     def _extract_claims_from_answer(
         self, answer: str, sources: List[SourceCard]
     ) -> List[ResearchClaim]:
         """
         Map sentences in the AI answer to supporting source evidence.
-        Each sentence becomes a claim; evidence is linked where source excerpts overlap.
+        A claim is only marked as a supported fact when it shares multiple
+        meaningful content terms (or one highly specific term) with evidence.
         """
         sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", answer) if s.strip()]
         claims: List[ResearchClaim] = []
-        source_text_map: Dict[str, str] = {}
-        for sc in sources:
-            combined = " ".join(e.excerpt for e in sc.evidence)
-            source_text_map[sc.source.id] = combined
 
         for idx, sentence in enumerate(sentences):
             claim_id = self._stable_id("claim", f"{answer[:50]}:{idx}")
-            evidence_ids: List[str] = []
-            confidence = 0.3  # default low confidence for AI-generated
-            claim_type: str = "suggestion"
+            sentence_terms = self._content_terms(sentence)
+            matched: List[Tuple[str, int, float]] = []  # (evidence_id, shared_count, coverage)
 
-            sentence_lower = sentence.lower()
             for sc in sources:
                 for ev in sc.evidence:
-                    ev_lower = ev.excerpt.lower()
-                    # Simple overlap heuristic: if key terms of evidence appear in sentence
-                    ev_terms = set(re.findall(r"[a-zA-Z0-9]{4,}", ev_lower))
-                    sentence_terms = set(re.findall(r"[a-zA-Z0-9]{4,}", sentence_lower))
-                    if ev_terms and ev_terms & sentence_terms:
-                        evidence_ids.append(ev.id)
-                        confidence = min(confidence + 0.25, 0.95)
-                        claim_type = "fact"
+                    ev_terms = self._content_terms(ev.excerpt)
+                    if not ev_terms or not sentence_terms:
+                        continue
+                    shared = ev_terms & sentence_terms
+                    if not shared:
+                        continue
+                    # Require more than a single incidental token overlap.
+                    if len(shared) < 2 and len(ev_terms) > 3:
+                        continue
+                    coverage = len(shared) / max(1, len(ev_terms))
+                    matched.append((ev.id, len(shared), coverage))
+
+            evidence_ids = [ev_id for ev_id, _, _ in matched]
+            best_shared = max((shared for _, shared, _ in matched), default=0)
+            best_coverage = max((coverage for _, _, coverage in matched), default=0.0)
+
+            if matched:
+                strong = best_shared >= 2 and best_coverage >= 0.34
+                if strong:
+                    claim_type = "fact"
+                    confidence = min(0.92, 0.55 + 0.35 * best_coverage)
+                else:
+                    claim_type = "interpretation"
+                    confidence = min(0.5, 0.3 + 0.15 * best_coverage)
+            else:
+                claim_type = "suggestion"
+                confidence = 0.25
 
             claims.append(
                 ResearchClaim(
@@ -108,7 +141,50 @@ class EvidencePipelineService:
                     claim_type=claim_type,
                 )
             )
+
+        # Link claims back onto evidence and source cards.
+        claims_by_evidence: Dict[str, List[str]] = {}
+        for claim in claims:
+            for eid in claim.evidence_ids:
+                claims_by_evidence.setdefault(eid, []).append(claim.id)
+
+        for sc in sources:
+            ev_ids = {ev.id for ev in sc.evidence}
+            for ev in sc.evidence:
+                ev.supported_claim_ids = claims_by_evidence.get(ev.id, [])
+            sc.claims = [
+                claim
+                for claim in claims
+                if set(claim.evidence_ids) & ev_ids
+            ]
+
         return claims
+
+    _CONFLICT_PATTERN = re.compile(
+        r"\b(?:contradict(?:s|ed|ing|ion|ory)?|disagree(?:s|d|ment)?|"
+        r"conflict(?:s|ing|ed)?|inconsistent(?:cy)?|inconclusive|"
+        r"uncertain(?:ty)?|unclear|insufficient evidence|no evidence|"
+        r"mixed evidence|cannot determine)\b",
+        re.IGNORECASE,
+    )
+
+    def _detect_conflicts(self, answer: str, sources: List[SourceCard], claims: List[ResearchClaim]) -> List[str]:
+        """Flag conflicting sources only when the answer explicitly signals conflict."""
+        if not self._CONFLICT_PATTERN.search(answer):
+            return []
+        evidence_to_source: Dict[str, str] = {}
+        for sc in sources:
+            for ev in sc.evidence:
+                evidence_to_source[ev.id] = sc.source.id
+        cited_source_ids: List[str] = []
+        for claim in claims:
+            for eid in claim.evidence_ids:
+                source_id = evidence_to_source.get(eid)
+                if source_id and source_id not in cited_source_ids:
+                    cited_source_ids.append(source_id)
+        if cited_source_ids:
+            return cited_source_ids
+        return [sc.source.id for sc in sources]
 
     async def process(
         self,
@@ -128,6 +204,7 @@ class EvidencePipelineService:
             raise BadRequestException("Query must be at least 3 characters.")
 
         filters = None  # Let providers apply default relevance
+        search_failed = False
         try:
             raw_sources = await self.source_service.search_sources(
                 query=query, provider_ids=provider_ids, filters=filters
@@ -135,6 +212,9 @@ class EvidencePipelineService:
         except Exception as exc:
             logger.error("Source search failed: %s", exc)
             raw_sources = []
+            search_failed = True
+
+        provider_errors = getattr(self.source_service, "last_errors", []) or []
 
         # Enrich with Unpaywall where available
         enriched_sources: List[ResearchSource] = []
@@ -147,12 +227,19 @@ class EvidencePipelineService:
                 enriched_sources.append(src)
 
         if not enriched_sources:
+            if search_failed or provider_errors:
+                message = (
+                    "Source providers were unavailable or returned errors, so no reliable "
+                    "supporting evidence could be retrieved. Please try again or refine your query."
+                )
+            else:
+                message = INSUFFICIENT_MESSAGE
             return EvidenceAnswer(
                 answer="",
                 sources=[],
                 claims=[],
                 insufficient_evidence=True,
-                insufficient_message=INSUFFICIENT_MESSAGE,
+                insufficient_message=message,
                 conflicting_sources=[],
             )
 
@@ -242,12 +329,8 @@ class EvidencePipelineService:
         # Map claims to evidence
         claims = self._extract_claims_from_answer(answer, source_cards)
 
-        # Detect conflicting sources (naive: sources with contradictory keywords)
-        conflicting: List[str] = []
-        lower_answer = answer.lower()
-        conflict_terms = ["not", "no evidence", "contradicts", "disagrees", "unclear", "inconclusive"]
-        if any(t in lower_answer for t in conflict_terms):
-            conflicting = [sc.source.id for sc in source_cards]
+        # Detect conflicting sources only on explicit conflict/uncertainty cues
+        conflicting = self._detect_conflicts(answer, source_cards, claims)
 
         return EvidenceAnswer(
             answer=answer,

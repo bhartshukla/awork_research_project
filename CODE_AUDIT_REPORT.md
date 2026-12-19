@@ -1,9 +1,21 @@
-# AWORK.RE — Code Audit Report (Phase 2 + Phase 3)
+# AWORK.RE — Code Audit Report (Phase 2 + Phase 3 + Hardening Pass)
 
-**Updated:** 2026-12-17  
-**Scope:** Guest-mode stabilization (Phase 2) plus Phase 3 browser QA, functional bug fixes, responsive/accessibility/UI audit, and source-first verification. No new research modules or paid services were added.
+**Updated:** 2026-12-19  
+**Scope:** Guest-mode stabilization (Phase 2), Phase 3 browser QA, and a 2026-12-19 production-hardening pass fixing confirmed P1/P2 issues in guest isolation, reset/export, note autosave, discovery pagination, evidence/verification accuracy, reports, PDF wording, layout accessibility and error handling. No new research modules or paid services were added; the landing page was intentionally left unchanged.
 
-## 1. Authentication & guest-handling audit
+## 0. Hardening pass (2026-12-19, current)
+
+- **Guest identity & data isolation:** Added `frontend/src/services/guestIdentity.ts` and scoped IndexedDB keys/records (`guestDb.ts` v2 migration) by active identity; dev/guest profile preferences are stored under per-UID keys and never mixed; `api.ts` resolves the active scope token.
+- **Repository error semantics:** `guestWorkspace.ts` now falls back to IndexedDB only for transport failures (network/timeout/5xx), surfaces 4xx errors, mirrors/prunes server records, tracks pending offline creates/updates, and only removes local copies after backend delete success/404.
+- **Reset/export completeness:** Backend `GET /api/v1/workspace/export` and `DELETE /api/v1/workspace/reset` (`backend/app/api/v1/workspace.py`) are user-scoped via `delete_all_for_user`/`list_for_user`. Settings exports backend + browser-local data (preferences, AI sessions, search history, activity) with source labelling and calls backend reset before clearing IndexedDB/local keys (preserving theme).
+- **Notes autosave:** `NotesPage.tsx` now flushes unsaved edits before switching notes, serializes saves, ignores stale save responses, best-effort flushes on unmount, and shows retryable load errors.
+- **Discovery pagination:** `ResearchSearchService` gathers provider pages across the requested page window, globally deduplicates (including newly merged title/DOI aliases), post-filters, sorts, slices the requested page and returns `has_more`. `DiscoverPage.tsx` uses `has_more` for Next, validates search history, guards clipboard copy, and displays provider warnings even with partial/no results.
+- **PDF wording:** PDF Reader and Dashboard now accurately describe in-browser rendering with text extraction on the local AWORK.RE backend, temporary processing and no third-party upload/retention.
+- **Evidence & verification accuracy:** Source retrieval validates DOI/URL syntax and reports `verified` (both), `partial` (one), `unverified` (none) as metadata validation only. Evidence claim mapping requires meaningful overlap, tracks `supported_claim_ids`, populates source-card claims, uses regex conflict cues rather than substring matching, uses dedicated provider-error messages, and preserves AI-unavailable distinction. `SourceCard` labels and mapped-claims rendering updated; assistant wires `conflictingSourceIds`.
+- **UI/error hardening:** Dashboard shows a partial-failure banner with retry instead of replacing available data; Reports has guarded delete/save, retains the active report on draft regeneration, clears editor state on active delete, revokes blob URLs and has print CSS; Profile shows accurate guest/local/Google role badge with error toast; AppLayout is role-aware and the mobile drawer has dialog semantics, Escape, focus trap and scroll lock.
+- **Verification:** Backend pytest 28 passed; frontend Vitest 22 passed across 5 files; TypeScript/build pass; ESLint 0 errors/3 pre-existing warnings; local load smoke 300/300 HTTP 200. See `TEST_REPORT.md` for details and limitations.
+
+## 1. Authentication & guest-handling audit (Phase 2/3 historical; see §0 for current changes)
 
 ### Guest token flow (verified in code + browser)
 - Frontend guest identity: `frontend/src/context/AuthContext.tsx` creates `awork_guest_user` in `localStorage` when Firebase is not configured.
@@ -19,7 +31,7 @@
 
 ### Guest-mode risks / notes
 - Dev-local auth is intentionally local/non-production. Production still forbids dev tokens.
-- “Reset guest workspace” rotates the guest identity; old backend dev-store records remain on disk under that UID (expected for local dev and documented in `docs/GUEST_MODE_GUIDE.md`).
+- “Reset guest workspace” rotates the guest identity. Since the 2026-12-19 hardening pass it also calls `DELETE /api/v1/workspace/reset` to delete backend dev-store records owned by the current UID when reachable; the landing page copy (frozen by `LandingPage.test.tsx`) still reflects the older behavior and was not changed.
 - Firebase adapters kept modular.
 
 ## 2. Routing & navigation audit
@@ -32,7 +44,7 @@
 - Current storage: guest identity/preferences/search history (`localStorage`), backend dev JSON store (projects/papers/notes/reports/etc. when Firebase unconfigured), AI sessions (`localStorage`).
 - IndexedDB guest workspace stores (`frontend/src/services/guestDb.ts`) cover projects/papers/notes/reports/preferences/activity/datasets; API-first read/write with local fallback (`guestWorkspace.ts`).
 - Dashboard, Projects, Library, Notes, Reports, and Discover (save paper) use this repository; Phase 3 also migrated saved-paper loading in Compare, Citations, and AI Assistant to the guest repository so offline/IndexedDB fallback stays consistent.
-- Settings offers export (backend + browser-local JSON) and a confirmed **Reset Guest Workspace** action that clears IndexedDB stores and rotates guest identity.
+- Settings offers export (backend via `GET /workspace/export` + browser-local JSON) and a confirmed **Reset Workspace** action that calls backend reset for the current identity, clears IndexedDB stores and workspace local keys, and rotates the guest identity (theme preserved).
 - Phase 3 added explicit load-error/retry states for Paper Analysis and Compare, fixed Reports retry to avoid full-page reload, and kept the Reports header visible during loading/error states.
 - Remaining: PDF analyses and AI chat sessions are still outside the shared IndexedDB repository. Saved-paper selectors in Citations/AI Assistant fall back silently to empty if both API and IndexedDB fail.
 
@@ -57,8 +69,8 @@
 - Responsive checks passed at 375×812, 390×844, 768×1024, 1366×768, 1440×900 for dashboard, projects, project modal, PDF workspace and mobile navigation.
 - Remaining accessibility gaps: no axe-core/contrast/screen-reader pass; unused Tabs `aria-controls` targets depend on future consumer panel IDs.
 
-## 6. Test status (Phase 3 final runs)
-- Backend pytest: **20 passed, 7 warnings** (deprecation/config warnings only).
+## 6. Test status (Phase 3 historical)
+- Backend pytest: **20 passed, 7 warnings** (deprecation/config warnings only); current count is 28 passed after the hardening pass.
 - Frontend Vitest: **6 passed, 0 failed** in 2 files.
 - TypeScript: **passed**.
 - ESLint: **0 errors, 3 warnings** (same pre-existing React-refresh warnings in `AuthContext`, `ThemeContext`, `ToastContext`; no new warnings).
@@ -113,3 +125,10 @@ Documentation:
 - `docs/SYSTEM_ARCHITECTURE.md`
 
 No backend source changes were made in Phase 3. Browser QA script/fixtures were kept in temporary tooling outside the repository.
+
+## 10. Hardening pass files changed (2026-12-19, uncommitted)
+
+- Frontend: `src/services/guestIdentity.ts` (new), `guestDb.ts`, `guestWorkspace.ts`, `api.ts`; `src/context/AuthContext.tsx`; `src/features/settings/SettingsPage.tsx`, `notes/NotesPage.tsx`, `discovery/DiscoverPage.tsx`, `pdf-reader/PdfWorkspacePage.tsx`, `dashboard/DashboardPage.tsx`, `reports/ReportsPage.tsx`, `profile/ProfilePage.tsx`, `ai-assistant/AIAssistantPage.tsx`; `src/components/layout/AppLayout.tsx`, `src/components/ui/SourceCard.tsx`, `Badge.tsx`; `src/types/index.ts`; `src/styles/index.css`; tests `guestWorkspace.test.ts`, `guestIdentity.test.ts` (new), `notesAutosave.test.tsx` (new).
+- Backend: `app/api/v1/workspace.py` (new), `app/api/router.py`, `app/repositories/store.py`, `app/schemas/paper.py`, `app/services/research/service.py`, `app/services/source_retrieval/service.py`, `app/services/evidence/service.py`; `tests/test_hardening.py` (new).
+- Docs: `TEST_REPORT.md`, `CODE_AUDIT_REPORT.md`, `docs/GUEST_MODE_GUIDE.md`, `docs/SYSTEM_ARCHITECTURE.md`, `docs/FEATURE_IMPLEMENTATION_STATUS.md`.
+- Landing page files and `LandingPage.test.tsx` were not modified.

@@ -94,6 +94,7 @@ export function AIAssistantPage() {
   const [lastSources, setLastSources] = useState<SourceCardProps[]>([]);
   const [insufficientEvidence, setInsufficientEvidence] = useState(false);
   const [insufficientMessage, setInsufficientMessage] = useState<string | undefined>();
+  const [conflictingSourceIds, setConflictingSourceIds] = useState<string[]>([]);
 
   useEffect(() => {
     api.get('/ai/status').then((r) => setAiStatus(r.data)).catch(() => {});
@@ -107,7 +108,11 @@ export function AIAssistantPage() {
       ...sessions.filter((s) => s.id !== activeId),
     ].slice(0, 12);
     setSessions(next);
-    localStorage.setItem('awork_ai_sessions', JSON.stringify(next));
+    try {
+      localStorage.setItem('awork_ai_sessions', JSON.stringify(next));
+    } catch {
+      /* ignore storage quota errors */
+    }
   };
 
   const startNewSession = () => {
@@ -209,6 +214,7 @@ export function AIAssistantPage() {
         setLastSources(mappedSources);
         setInsufficientEvidence(!!res.data.insufficient_evidence);
         setInsufficientMessage(res.data.insufficient_message);
+        setConflictingSourceIds(res.data.conflicting_sources || []);
 
         const replyContent = res.data.insufficient_evidence
           ? `**Insufficient Evidence:** ${res.data.insufficient_message || 'No reliable supporting sources were found for this query.'}`
@@ -245,6 +251,9 @@ export function AIAssistantPage() {
 
   const copySourceCitation = async (citation: string) => {
     try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error('Clipboard API unavailable');
+      }
       await navigator.clipboard.writeText(citation);
       showToast('Citation copied to clipboard', 'success');
     } catch {
@@ -381,6 +390,7 @@ export function AIAssistantPage() {
                   insufficientMessage ||
                   'No reliable supporting sources were found for this query. Please refine your search or try another topic.'
                 }
+                conflictingSourceIds={conflictingSourceIds}
                 onOpenSource={openSourceUrl}
                 onCopyCitation={copySourceCitation}
               />

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Download, LogOut, Moon, Sun, Trash2 } from 'lucide-react';
-import { api } from '../../services/api';
+import { api, extractApiError } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useToast } from '../../context/ToastContext';
@@ -18,12 +18,35 @@ interface ServiceHealthItem {
   details: string | null;
 }
 
+const EXPORT_LOCAL_STORES: GuestStoreName[] = [
+  'projects',
+  'papers',
+  'notes',
+  'reports',
+  'preferences',
+  'activity',
+  'datasets',
+];
+
+function readJsonArray(key: string): unknown[] {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 export function SettingsPage() {
   const { signOut } = useAuth();
   const { theme, setTheme } = useTheme();
   const { showToast } = useToast();
   const [services, setServices] = useState<ServiceHealthItem[]>([]);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [resetting, setResetting] = useState(false);
 
   useEffect(() => {
     api
@@ -33,59 +56,109 @@ export function SettingsPage() {
   }, []);
 
   const handleExportData = async () => {
+    setExporting(true);
     try {
-      const collections: GuestStoreName[] = ['projects', 'papers', 'notes', 'reports', 'datasets'];
       const localEntries = await Promise.all(
-        collections.map(async (store) => [store, await guestGetAll(store)] as const)
+        EXPORT_LOCAL_STORES.map(async (store) => [store, await guestGetAll(store)] as const)
       );
-      const localBundle = Object.fromEntries(localEntries);
-      let remoteBundle: Record<string, unknown> = {};
+      const localBundle: Record<string, unknown> = Object.fromEntries(localEntries);
+      localBundle.aiSessions = readJsonArray('awork_ai_sessions');
+      localBundle.searchHistory = readJsonArray('awork_search_history');
+
+      let remoteBundle: Record<string, unknown> | null = null;
       try {
-        const [projects, papers, notes, reports] = await Promise.all([
-          api.get('/projects'),
-          api.get('/papers'),
-          api.get('/notes'),
-          api.get('/reports'),
-        ]);
-        remoteBundle = {
-          projects: projects.data,
-          papers: papers.data,
-          notes: notes.data,
-          reports: reports.data,
-        };
+        const res = await api.get<Record<string, unknown>>('/workspace/export');
+        if (res.data && typeof res.data === 'object') {
+          remoteBundle = res.data;
+        }
       } catch {
-        // Backend unavailable: export browser-local guest copy.
+        // Backend unavailable: export the browser-local guest copy only.
       }
+
+      // Local mirror is the fallback for each collection when the backend
+      // copy is unavailable or empty. Always include browser-local additions.
+      const backendKeys = ['projects', 'papers', 'notes', 'reports', 'analyses', 'activity'];
+      const merged: Record<string, unknown> = { ...localBundle };
+      if (remoteBundle) {
+        for (const key of backendKeys) {
+          const remoteValue = remoteBundle[key];
+          if (Array.isArray(remoteValue)) merged[key] = remoteValue;
+        }
+      }
+
       const bundle = {
         exportedAt: new Date().toISOString(),
-        source: Object.keys(remoteBundle).length > 0 ? 'backend + browser-local' : 'browser-local',
-        ...localBundle,
-        ...remoteBundle,
+        source: remoteBundle
+          ? 'backend + browser-local'
+          : 'browser-local (backend unavailable)',
+        ...merged,
       };
       const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
+      a.href = url;
       a.download = 'awork-re-guest-export.json';
+      document.body.appendChild(a);
       a.click();
-      showToast('Guest workspace data exported as JSON', 'success');
-    } catch {
-      showToast('Unable to export workspace data', 'error');
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast(
+        remoteBundle
+          ? 'Workspace data exported as JSON'
+          : 'Browser-local workspace data exported as JSON (backend unavailable)',
+        remoteBundle ? 'success' : 'info'
+      );
+    } catch (err) {
+      showToast(extractApiError(err, 'Unable to export workspace data'), 'error');
+    } finally {
+      setExporting(false);
     }
   };
 
   const handleResetGuestWorkspace = async () => {
+    setResetting(true);
+    let backendCleared = false;
+    try {
+      await api.delete('/workspace/reset');
+      backendCleared = true;
+    } catch {
+      // Continue clearing the browser-local copy if the backend is unreachable.
+    }
+
     try {
       await guestClearAll();
     } catch {
       // Continue clearing auth/session keys even if IndexedDB is unavailable.
     }
-    ['awork_guest_user', 'awork_dev_user', 'awork_ai_sessions'].forEach((key) => localStorage.removeItem(key));
-    Object.keys(localStorage)
-      .filter((key) => key.startsWith('awork_profile_prefs_'))
-      .forEach((key) => localStorage.removeItem(key));
+    try {
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const key = localStorage.key(i);
+        // Preserve the visual theme preference; remove all workspace data,
+        // identity, caches, drafts, sessions, history and pending sync markers.
+        if (key && key.startsWith('awork_') && key !== 'awork_theme') {
+          keysToRemove.push(key);
+        }
+      }
+      keysToRemove.forEach((key) => localStorage.removeItem(key));
+    } catch {
+      /* ignore storage access errors */
+    }
+    try {
+      await signOut();
+    } catch {
+      /* a fresh guest identity is still created on next load */
+    }
     setDeleteConfirm(false);
-    await signOut();
-    showToast('Guest workspace reset. Local research data was removed from this browser.', 'success');
+    setResetting(false);
+    if (backendCleared) {
+      showToast('Workspace reset. Local and backend records for the previous guest identity were removed.', 'success');
+    } else {
+      showToast(
+        'Local workspace reset. Backend records could not be cleared because the backend is unavailable.',
+        'info'
+      );
+    }
   };
 
   return (
@@ -149,10 +222,10 @@ export function SettingsPage() {
             <CardTitle>Data &amp; Account</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-3">
-            <Button variant="outline" icon={<Download className="h-4 w-4" />} onClick={handleExportData}>
+            <Button variant="outline" loading={exporting} icon={<Download className="h-4 w-4" />} onClick={handleExportData}>
               Export My Data (JSON)
             </Button>
-            <Button variant="outline" icon={<LogOut className="h-4 w-4" />} onClick={signOut}>
+            <Button variant="outline" icon={<LogOut className="h-4 w-4" />} onClick={() => { void signOut(); }}>
               Switch Guest Identity
             </Button>
             <Button variant="danger" icon={<Trash2 className="h-4 w-4" />} onClick={() => setDeleteConfirm(true)}>
@@ -166,11 +239,11 @@ export function SettingsPage() {
         open={deleteConfirm}
         onClose={() => setDeleteConfirm(false)}
         onConfirm={handleResetGuestWorkspace}
+        loading={resetting}
         title="Reset guest workspace?"
-        description="This permanently deletes locally saved guest workspace data in this browser (projects, notes, saved papers, reports, preferences, research history and drafts). Backend dev-store records under the old guest identity are not auto-deleted. This cannot be undone."
+        description="Deletes workspace data owned by the current identity: projects, notes, saved papers, reports, analyses, activity, preferences, sessions and search history. Browser-local workspace data for local identities stored in this browser is cleared, and matching backend records for the current identity are removed when the backend is reachable. The selected theme is not affected. This cannot be undone."
         confirmLabel="Reset workspace"
       />
     </div>
   );
 }
-

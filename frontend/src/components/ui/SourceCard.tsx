@@ -34,9 +34,9 @@ export interface SourceCardProps {
 }
 
 const VERIFICATION_BADGE: Record<'verified' | 'partial' | 'unverified', { label: string; variant: BadgeProps['variant'] }> = {
-  verified: { label: 'Verified', variant: 'green' },
-  partial: { label: 'Partial', variant: 'amber' },
-  unverified: { label: 'Unverified', variant: 'neutral' },
+  verified: { label: 'DOI and link validated', variant: 'green' },
+  partial: { label: 'Partial metadata', variant: 'amber' },
+  unverified: { label: 'Unverified metadata', variant: 'neutral' },
 };
 
 const TYPE_LABEL: Record<string, string> = {
@@ -59,6 +59,7 @@ export function SourceCard({
   verification_status,
   metadata,
   evidence,
+  claims,
   onOpenSource,
   onCopyCitation,
 }: SourceCardProps) {
@@ -87,8 +88,8 @@ export function SourceCard({
             </p>
           </div>
         </div>
-        <Badge variant={verification.variant} className="text-xs">
-          {verification.label} source
+        <Badge variant={verification.variant} className="text-xs" title="Verification reflects metadata validation only, not full-text checking">
+          {verification.label}
         </Badge>
       </div>
 
@@ -159,9 +160,30 @@ export function SourceCard({
                 <span className="text-[10px] font-medium text-slate-400">
                   relevance: {(Math.round(e.relevance * 100))}%
                 </span>
+                {e.supported_claim_ids?.length > 0 && (
+                  <span className="text-[10px] font-medium text-slate-400">
+                    supports {e.supported_claim_ids.length} claim{e.supported_claim_ids.length === 1 ? '' : 's'}
+                  </span>
+                )}
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {claims.length > 0 && (
+        <div className="mb-4 border-t border-slate-100 pt-3 dark:border-slate-800/50">
+          <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2 uppercase tracking-wider">
+            Mapped Claims
+          </p>
+          <ul className="space-y-1.5">
+            {claims.map((claim) => (
+              <li key={claim.id} className="text-xs text-slate-700 dark:text-slate-300">
+                <span className="font-medium">{claim.claim_type}</span> ({Math.round(claim.confidence * 100)}%):{' '}
+                {claim.claim_text}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 
