@@ -1,7 +1,14 @@
 from typing import Any, Dict, List, Optional
-import httpx
+
 from app.core.config import get_settings
-from app.integrations.academic.base import AcademicProvider, SearchFilters
+from app.integrations.academic.base import (
+    AcademicProvider,
+    ProviderRequestError,
+    ProviderStates,
+    SearchFilters,
+    normalize_doi,
+    normalize_title_key,
+)
 from app.schemas.paper import NormalizedPaper
 
 
@@ -20,36 +27,85 @@ def _reconstruct_inverted_abstract(inverted_index: Optional[Dict[str, List[int]]
 
 class OpenAlexProvider(AcademicProvider):
     name = "openalex"
+    display_name = "OpenAlex"
+    description = "Open scholarly metadata, authors, citations, references and open-access links"
+    docs_url = "https://docs.openalex.org/"
+    api_key_env = "OPENALEX_API_KEY"
+    supports_full_text = True
+    full_text_note = (
+        "Provides open-access location metadata. Full text is only retrieved when an "
+        "open-access PDF/text URL is exposed and accessible."
+    )
     base_url = "https://api.openalex.org"
 
     def _normalize(self, work: Dict[str, Any]) -> NormalizedPaper:
         raw_id = work.get("id", "")
         short_id = raw_id.split("/")[-1] if raw_id else ""
-        doi_raw = work.get("doi")
-        doi = doi_raw.replace("https://doi.org/", "") if isinstance(doi_raw, str) else None
+        doi = normalize_doi(work.get("doi"))
+        ids = work.get("ids") or {}
 
         authors: List[str] = []
         for authorship in work.get("authorships", []) or []:
-            author_obj = authorship.get("author") or {}
+            author_obj = (authorship or {}).get("author") or {}
             name = author_obj.get("display_name")
             if name:
                 authors.append(name)
 
         primary_loc = work.get("primary_location") or {}
+        best_oa = work.get("best_oa_location") or {}
         source_obj = primary_loc.get("source") or {}
         journal = source_obj.get("display_name")
-        pdf_url = primary_loc.get("pdf_url") or (work.get("open_access") or {}).get("oa_url")
         oa_info = work.get("open_access") or {}
+        oa_url = oa_info.get("oa_url")
+        pdf_candidates = [
+            primary_loc.get("pdf_url"),
+            best_oa.get("pdf_url"),
+            oa_url,
+        ]
+        pdf_url = next((u for u in pdf_candidates if isinstance(u, str) and u), None)
         is_oa = oa_info.get("is_oa")
+        if is_oa is None:
+            is_oa = bool(best_oa.get("is_oa"))
 
         topics = [
             t.get("display_name")
             for t in (work.get("topics") or [])[:5]
             if isinstance(t, dict) and t.get("display_name")
         ]
+        if not topics:
+            topics = [
+                c.get("display_name")
+                for c in (work.get("concepts") or [])[:5]
+                if isinstance(c, dict) and c.get("display_name")
+            ]
+
+        full_text_urls: List[str] = []
+        for candidate in (best_oa.get("pdf_url"), primary_loc.get("pdf_url"), pdf_url):
+            if isinstance(candidate, str) and candidate and candidate not in full_text_urls:
+                full_text_urls.append(candidate)
+
+        external_ids: Dict[str, str] = {}
+        if short_id:
+            external_ids["openalex"] = short_id
+        for key in ("pmid", "pmcid"):
+            raw = ids.get(key)
+            if isinstance(raw, str) and raw:
+                external_ids[key] = raw.rsplit("/", 1)[-1]
+
+        refs = [
+            r if isinstance(r, str) else str(r)
+            for r in (work.get("referenced_works") or [])[:50]
+        ]
+
+        landing = primary_loc.get("landing_page_url")
+        canonical = (
+            f"https://doi.org/{doi}"
+            if doi
+            else landing or raw_id or None
+        )
 
         return NormalizedPaper(
-            id=f"openalex:{short_id}" if short_id else f"openalex:{doi or work.get('title', '')[:24]}",
+            id=f"openalex:{short_id}" if short_id else f"openalex:{doi or normalize_title_key(work.get('title'))[:24]}",
             title=work.get("title") or "Untitled Work",
             abstract=_reconstruct_inverted_abstract(work.get("abstract_inverted_index")),
             authors=authors,
@@ -58,17 +114,19 @@ class OpenAlexProvider(AcademicProvider):
             source="OpenAlex",
             journal=journal,
             citation_count=work.get("cited_by_count"),
-            url=raw_id or (f"https://doi.org/{doi}" if doi else None),
+            url=canonical,
             pdf_url=pdf_url,
             is_open_access=is_oa,
             topics=topics,
+            external_ids=external_ids,
+            full_text_urls=full_text_urls,
+            references=refs,
+            providers=["openalex"],
+            metadata={"type": work.get("type"), "language": work.get("language")},
         )
 
-    async def search(
-        self, query: str, filters: Optional[SearchFilters] = None
-    ) -> List[NormalizedPaper]:
+    async def _search(self, query: str, filters: SearchFilters) -> List[NormalizedPaper]:
         settings = get_settings()
-        filters = filters or SearchFilters()
         params: Dict[str, Any] = {
             "search": query,
             "page": filters.page,
@@ -94,27 +152,28 @@ class OpenAlexProvider(AcademicProvider):
         elif filters.sort == "citations_desc":
             params["sort"] = "cited_by_count:desc"
 
-        headers = {"User-Agent": "AWORK.RE/1.0 (mailto:research@awork.re)"}
-        async with httpx.AsyncClient(timeout=15.0, headers=headers) as client:
-            resp = await client.get(f"{self.base_url}/works", params=params)
-            resp.raise_for_status()
-            data = resp.json()
+        data = await self._get_json(f"{self.base_url}/works", params=params)
+        return [self._normalize(w) for w in (data.get("results") or []) if isinstance(w, dict)]
 
-        return [self._normalize(w) for w in (data.get("results") or [])]
-
-    async def get_paper(self, identifier: str) -> Optional[NormalizedPaper]:
-        clean_id = identifier.replace("openalex:", "")
-        if clean_id.startswith("10."):
-            clean_id = f"https://doi.org/{clean_id}"
+    async def _get_paper(self, identifier: str) -> Optional[NormalizedPaper]:
+        clean_id = identifier.replace("openalex:", "").strip()
+        if clean_id.startswith("https://openalex.org/"):
+            clean_id = clean_id.rsplit("/", 1)[-1]
+        doi = normalize_doi(clean_id)
+        if doi:
+            clean_id = f"https://doi.org/{doi}"
         settings = get_settings()
         params: Dict[str, Any] = {}
         if settings.OPENALEX_API_KEY:
             params["api_key"] = settings.OPENALEX_API_KEY
-
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            resp = await client.get(f"{self.base_url}/works/{clean_id}", params=params)
-            if resp.status_code == 404:
-                return None
-            resp.raise_for_status()
-            return self._normalize(resp.json())
-
+        response = await self._request(
+            "GET", f"{self.base_url}/works/{clean_id}", params=params
+        )
+        if response.status_code == 404:
+            return None
+        try:
+            return self._normalize(response.json())
+        except ValueError as exc:
+            raise ProviderRequestError(
+                ProviderStates.REQUEST_FAILED, "OpenAlex returned invalid JSON."
+            ) from exc

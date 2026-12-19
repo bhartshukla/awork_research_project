@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
 
@@ -18,6 +18,13 @@ class NormalizedPaper(BaseModel):
     pdf_url: Optional[str] = None
     is_open_access: Optional[bool] = None
     topics: List[str] = Field(default_factory=list)
+    # Optional additive fields used by full-text retrieval and Gap Explorer.
+    # Defaults keep the existing discovery/library contract backwards compatible.
+    external_ids: Dict[str, str] = Field(default_factory=dict)
+    full_text_urls: List[str] = Field(default_factory=list)
+    references: List[str] = Field(default_factory=list)
+    providers: List[str] = Field(default_factory=list)
+    metadata: Dict[str, Any] = Field(default_factory=dict)
 
 
 class ProviderError(BaseModel):

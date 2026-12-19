@@ -12,6 +12,7 @@ import {
   FolderKanban,
   GitCompareArrows,
   LayoutDashboard,
+  Lightbulb,
   Menu,
   Moon,
   Quote,
@@ -39,6 +40,7 @@ const NAV_ITEMS = [
   { to: '/ai-assistant', label: 'AI Assistant', icon: Bot },
   { to: '/citations', label: 'Citations', icon: Quote },
   { to: '/notes', label: 'Research Notes', icon: StickyNote },
+  { to: '/gap-explorer', label: 'Gap Explorer', icon: Lightbulb },
   { to: '/reports', label: 'Reports', icon: FileSpreadsheet },
 ];
 

@@ -22,7 +22,7 @@ def test_evidence_insufficient_when_no_sources(monkeypatch):
     async def run():
         return await pipeline.process(query="quantum entanglement applications")
 
-    answer = asyncio.get_event_loop().run_until_complete(run())
+    answer = asyncio.run(run())
 
     assert answer.insufficient_evidence is True
     assert answer.answer == ""

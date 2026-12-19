@@ -79,6 +79,14 @@ service cloud.firestore {
       allow delete: if isOwner(resource.data.userId);
     }
 
+    // Research Gap Explorer persisted analyses (evidence-backed sessions)
+    match /gap_analyses/{analysisId} {
+      allow read: if isOwner(resource.data.userId);
+      allow create: if hasValidCreateOwnership();
+      allow update: if hasValidUpdateOwnership();
+      allow delete: if isOwner(resource.data.userId);
+    }
+
     // AI research sessions
     match /research_sessions/{sessionId} {
       allow read: if isOwner(resource.data.userId);

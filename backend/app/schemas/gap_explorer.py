@@ -1,0 +1,359 @@
+from typing import Any, Dict, List, Optional
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.schemas.note import NoteResponse
+from app.schemas.report import ReportResponse
+
+GAP_LABEL = "Potential gap in the retrieved literature"
+AI_GAP_SUGGESTION_LABEL = (
+    "Potential gap in the retrieved literature (AI-assisted synthesis; verify against cited evidence)"
+)
+EVIDENCE_DISCLAIMER = (
+    "Coverage, themes and gaps reflect only the retrieved corpus for this analysis, "
+    "not the global literature. A potential gap is not proof that research is absent."
+)
+
+
+class GapAnalysisRequest(BaseModel):
+    topic: str = Field(..., min_length=3, max_length=300)
+    research_question: Optional[str] = Field(default=None, max_length=1000)
+    keywords: List[str] = Field(default_factory=list, max_length=20)
+    domain: Optional[str] = Field(default=None, max_length=120)
+    year_from: Optional[int] = Field(default=None, ge=1800, le=2100)
+    year_to: Optional[int] = Field(default=None, ge=1800, le=2100)
+    max_papers: int = Field(default=12, ge=1, le=25)
+    providers: Optional[List[str]] = Field(default=None, max_length=10)
+    include_full_text: bool = True
+    use_ai: bool = True
+    project_id: Optional[str] = None
+
+    @field_validator("topic")
+    @classmethod
+    def _strip_topic(cls, value: str) -> str:
+        cleaned = " ".join((value or "").split()).strip()
+        if not cleaned:
+            raise ValueError("topic must not be blank")
+        return cleaned
+
+    @field_validator("domain")
+    @classmethod
+    def _strip_domain(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        cleaned = " ".join(value.split()).strip()
+        return cleaned or None
+
+    @field_validator("research_question")
+    @classmethod
+    def _strip_question(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        cleaned = " ".join(value.split()).strip()
+        return cleaned or None
+
+    @field_validator("keywords")
+    @classmethod
+    def _clean_keywords(cls, value: List[str]) -> List[str]:
+        cleaned: List[str] = []
+        seen = set()
+        for raw in value:
+            if not isinstance(raw, str):
+                continue
+            item = " ".join(raw.split()).strip()[:120]
+            key = item.lower()
+            if item and key not in seen:
+                seen.add(key)
+                cleaned.append(item)
+        return cleaned[:20]
+
+    @field_validator("providers")
+    @classmethod
+    def _clean_providers(cls, value: Optional[List[str]]) -> Optional[List[str]]:
+        if value is None:
+            return None
+        cleaned: List[str] = []
+        for raw in value:
+            if not isinstance(raw, str):
+                continue
+            item = raw.strip().lower()
+            if item and item not in cleaned:
+                cleaned.append(item)
+        return cleaned or None
+
+    @model_validator(mode="after")
+    def _validate_year_range(self) -> "GapAnalysisRequest":
+        if self.year_from and self.year_to and self.year_from > self.year_to:
+            raise ValueError("year_from must be less than or equal to year_to")
+        return self
+
+
+class GapEvidenceExcerpt(BaseModel):
+    """A verbatim excerpt with complete provenance. Page numbers are never inferred."""
+
+    id: str
+    paper_id: str
+    paper_title: str
+    doi: Optional[str] = None
+    provider: str
+    providers: List[str] = Field(default_factory=list)
+    canonical_url: Optional[str] = None
+    year: Optional[int] = None
+    section: str
+    excerpt: str
+    access_level: str  # full_text | abstract | metadata
+    extracted_at: str
+    extraction_method: str
+    truncated: bool = False
+
+
+class GapPaperRecord(BaseModel):
+    id: str
+    title: str
+    abstract: Optional[str] = None
+    authors: List[str] = Field(default_factory=list)
+    publication_year: Optional[int] = None
+    doi: Optional[str] = None
+    source: str
+    journal: Optional[str] = None
+    citation_count: Optional[int] = None
+    url: Optional[str] = None
+    pdf_url: Optional[str] = None
+    is_open_access: Optional[bool] = None
+    topics: List[str] = Field(default_factory=list)
+    providers: List[str] = Field(default_factory=list)
+    external_ids: Dict[str, str] = Field(default_factory=dict)
+    first_provider: str = ""
+    retrieved_at: str
+    abstract_available: bool = False
+    full_text_attempted: bool = False
+    full_text_status: str = "not_attempted"
+    full_text_source: Optional[str] = None
+    full_text_format: Optional[str] = None
+    full_text_chars: int = 0
+    full_text_error: Optional[str] = None
+    analysis_level: str = "metadata"  # full_text | abstract | metadata
+    evidence_count: int = 0
+    limitation_count: int = 0
+    future_work_count: int = 0
+    reference_count: int = 0
+    metadata: Dict[str, Any] = Field(default_factory=dict)
+
+
+class GapTheme(BaseModel):
+    id: str
+    label: str
+    paper_count: int
+    paper_ids: List[str] = Field(default_factory=list)
+    terms: List[str] = Field(default_factory=list)
+    basis: str
+
+
+class GapCoverage(BaseModel):
+    scope: str = "observed_retrieved_corpus_only"
+    note: str = EVIDENCE_DISCLAIMER
+    corpus_size: int = 0
+    papers_with_abstract: int = 0
+    papers_full_text_retrieved: int = 0
+    papers_abstract_only: int = 0
+    papers_metadata_only: int = 0
+    full_text_requested: bool = False
+    full_text_attempted: int = 0
+    full_text_failed: int = 0
+    full_text_not_available: int = 0
+    full_text_too_large: int = 0
+    full_text_unsupported: int = 0
+    open_access_papers: int = 0
+    providers_requested: List[str] = Field(default_factory=list)
+    providers_available: int = 0
+    providers_failed: int = 0
+    providers_not_configured: int = 0
+    years_min: Optional[int] = None
+    years_max: Optional[int] = None
+    evidence_total: int = 0
+    evidence_full_text: int = 0
+    evidence_abstract: int = 0
+    evidence_metadata: int = 0
+    limitation_excerpts: int = 0
+    future_work_excerpts: int = 0
+    papers_with_limitations_or_future_work: int = 0
+    gaps_supported: int = 0
+    ai_assisted_gaps: int = 0
+    questions_total: int = 0
+    ai_assisted_questions: int = 0
+
+
+class GapFinding(BaseModel):
+    id: str
+    title: str
+    description: str
+    label: str = GAP_LABEL
+    kind: str = "limitation"  # limitation | future_work | mixed | ai_synthesis
+    origin: str = "deterministic_evidence_analysis"
+    ai_assisted: bool = False
+    support_count: int = 0
+    evidence_strength: str = "limited"  # limited | moderate
+    terms: List[str] = Field(default_factory=list)
+    paper_ids: List[str] = Field(default_factory=list)
+    evidence: List[GapEvidenceExcerpt] = Field(default_factory=list)
+    disclaimer: str = EVIDENCE_DISCLAIMER
+
+
+class GapQuestion(BaseModel):
+    id: str
+    question: str
+    label: str = "Suggested research question (evidence-derived)"
+    rationale: str = ""
+    origin: str = "deterministic_evidence_analysis"
+    ai_assisted: bool = False
+    paper_ids: List[str] = Field(default_factory=list)
+    evidence: List[GapEvidenceExcerpt] = Field(default_factory=list)
+    disclaimer: str = (
+        "Suggestions for further investigation, not findings. Verify against the cited excerpts."
+    )
+
+
+class GapAIRejectedClaim(BaseModel):
+    claim: str
+    reason: str
+
+
+class GapAIStatus(BaseModel):
+    requested: bool = False
+    checked: bool = False
+    available: Optional[bool] = None
+    used: bool = False
+    model: str = ""
+    status: str = "not_requested"  # not_requested | unavailable | skipped_no_evidence | used | no_valid_suggestions | invalid_response | request_failed
+    details: str = ""
+    error: Optional[str] = None
+    suggestion_count: int = 0
+    question_count: int = 0
+    rejected_claims: List[GapAIRejectedClaim] = Field(default_factory=list)
+
+
+class GapTimelineStep(BaseModel):
+    stage: str
+    label: str
+    timestamp: str
+    percent: int = 0
+
+
+class GapProgress(BaseModel):
+    stage: str = "pending"
+    percent: int = 0
+    message: str = ""
+    timeline: List[GapTimelineStep] = Field(default_factory=list)
+
+
+class GapAnalysisResponse(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    id: str
+    userId: str
+    createdAt: str
+    updatedAt: str
+    request: GapAnalysisRequest
+    status: str = "completed"  # completed | partial | no_results | failed
+    gap_status: str = "insufficient_evidence"  # supported | insufficient_evidence
+    evidence_status_message: str = ""
+    overview: str = ""
+    corpus_note: str = EVIDENCE_DISCLAIMER
+    progress: GapProgress = Field(default_factory=GapProgress)
+    analysis_version: int = 1
+    retrieved_at: Optional[str] = None
+    completed_at: Optional[str] = None
+    providers_requested: List[str] = Field(default_factory=list)
+    provider_statuses: List[Dict[str, Any]] = Field(default_factory=list)
+    provider_errors: List[Dict[str, str]] = Field(default_factory=list)
+    papers: List[GapPaperRecord] = Field(default_factory=list)
+    themes: List[GapTheme] = Field(default_factory=list)
+    coverage: GapCoverage = Field(default_factory=GapCoverage)
+    evidence: List[GapEvidenceExcerpt] = Field(default_factory=list)
+    limitations: List[GapEvidenceExcerpt] = Field(default_factory=list)
+    future_work: List[GapEvidenceExcerpt] = Field(default_factory=list)
+    gaps: List[GapFinding] = Field(default_factory=list)
+    questions: List[GapQuestion] = Field(default_factory=list)
+    ai: GapAIStatus = Field(default_factory=GapAIStatus)
+    saved_note_ids: List[str] = Field(default_factory=list)
+    created_report_ids: List[str] = Field(default_factory=list)
+    refresh_count: int = 0
+
+
+class GapAnalysisSummary(BaseModel):
+    id: str
+    topic: str
+    research_question: Optional[str] = None
+    status: str
+    gap_status: str
+    papers_count: int = 0
+    gaps_count: int = 0
+    questions_count: int = 0
+    evidence_count: int = 0
+    analysis_version: int = 1
+    retrieved_at: Optional[str] = None
+    createdAt: str
+    updatedAt: str
+    ai_status: str = "not_requested"
+
+
+class GapAnalysisStatusResponse(BaseModel):
+    id: str
+    status: str
+    gap_status: str
+    progress: GapProgress
+    stage: str
+    percent: int
+    message: str
+    analysis_version: int = 1
+    retrieved_at: Optional[str] = None
+    completed_at: Optional[str] = None
+    updated_at: str
+    papers_count: int = 0
+    evidence_count: int = 0
+    gaps_count: int = 0
+    questions_count: int = 0
+    providers_requested: List[str] = Field(default_factory=list)
+    provider_statuses: List[Dict[str, Any]] = Field(default_factory=list)
+    provider_errors: List[Dict[str, str]] = Field(default_factory=list)
+    ai: GapAIStatus
+    evidence_status_message: str = ""
+
+
+class SupportingEvidenceResponse(BaseModel):
+    analysis_id: str
+    topic: str
+    retrieved_at: Optional[str] = None
+    coverage: GapCoverage
+    evidence: List[GapEvidenceExcerpt] = Field(default_factory=list)
+    limitations: List[GapEvidenceExcerpt] = Field(default_factory=list)
+    future_work: List[GapEvidenceExcerpt] = Field(default_factory=list)
+    papers: List[GapPaperRecord] = Field(default_factory=list)
+    disclaimer: str = EVIDENCE_DISCLAIMER
+
+
+class SaveFindingsRequest(BaseModel):
+    finding_ids: Optional[List[str]] = None
+    include_questions: bool = True
+    title: Optional[str] = Field(default=None, max_length=300)
+    project_id: Optional[str] = None
+
+
+class SaveFindingsResponse(BaseModel):
+    analysis_id: str
+    note: NoteResponse
+    saved_finding_ids: List[str] = Field(default_factory=list)
+    saved_question_count: int = 0
+
+
+class CreateReportRequest(BaseModel):
+    finding_ids: Optional[List[str]] = None
+    include_questions: bool = True
+    title: Optional[str] = Field(default=None, max_length=400)
+    project_id: Optional[str] = None
+
+
+class CreateReportResponse(BaseModel):
+    analysis_id: str
+    report: ReportResponse
+    cited_paper_ids: List[str] = Field(default_factory=list)
+    supported_finding_ids: List[str] = Field(default_factory=list)

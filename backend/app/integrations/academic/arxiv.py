@@ -1,8 +1,14 @@
 import re
 import xml.etree.ElementTree as ET
 from typing import List, Optional
-import httpx
-from app.integrations.academic.base import AcademicProvider, SearchFilters
+
+from app.integrations.academic.base import (
+    AcademicProvider,
+    ProviderRequestError,
+    ProviderStates,
+    SearchFilters,
+    normalize_doi,
+)
 from app.schemas.paper import NormalizedPaper
 
 _ATOM_NS = {"atom": "http://www.w3.org/2005/Atom", "arxiv": "http://arxiv.org/schemas/atom"}
@@ -10,7 +16,13 @@ _ATOM_NS = {"atom": "http://www.w3.org/2005/Atom", "arxiv": "http://arxiv.org/sc
 
 class ArxivProvider(AcademicProvider):
     name = "arxiv"
+    display_name = "arXiv"
+    description = "Open-access scientific preprints with PDF full text and Atom metadata"
+    docs_url = "https://info.arxiv.org/help/api/"
+    supports_full_text = True
+    full_text_note = "All arXiv records expose an open-access PDF; full text is retrieved from PDFs."
     base_url = "https://export.arxiv.org/api/query"
+    min_request_interval = 3.0
 
     def _parse_entry(self, entry: ET.Element) -> NormalizedPaper:
         raw_id = entry.findtext("atom:id", default="", namespaces=_ATOM_NS)
@@ -33,7 +45,7 @@ class ArxivProvider(AcademicProvider):
             year = int(published[:4])
 
         doi_el = entry.find("arxiv:doi", _ATOM_NS)
-        doi = doi_el.text.strip() if doi_el is not None and doi_el.text else None
+        doi = normalize_doi(doi_el.text.strip()) if doi_el is not None and doi_el.text else None
 
         pdf_url: Optional[str] = None
         for link in entry.findall("atom:link", _ATOM_NS):
@@ -63,12 +75,13 @@ class ArxivProvider(AcademicProvider):
             pdf_url=pdf_url,
             is_open_access=True,
             topics=categories[:5],
+            external_ids={"arxiv": arxiv_id} if arxiv_id else {},
+            full_text_urls=[pdf_url] if pdf_url else [],
+            providers=["arxiv"],
+            metadata={"published": published},
         )
 
-    async def search(
-        self, query: str, filters: Optional[SearchFilters] = None
-    ) -> List[NormalizedPaper]:
-        filters = filters or SearchFilters()
+    async def _search(self, query: str, filters: SearchFilters) -> List[NormalizedPaper]:
         start = max(0, (filters.page - 1) * filters.page_size)
         params = {
             "search_query": f"all:{query}",
@@ -77,12 +90,13 @@ class ArxivProvider(AcademicProvider):
             "sortBy": "submittedDate" if filters.sort == "year_desc" else "relevance",
             "sortOrder": "descending",
         }
-
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            resp = await client.get(self.base_url, params=params)
-            resp.raise_for_status()
-
-        root = ET.fromstring(resp.text)
+        response = await self._request("GET", self.base_url, params=params)
+        try:
+            root = ET.fromstring(response.text)
+        except ET.ParseError as exc:
+            raise ProviderRequestError(
+                ProviderStates.REQUEST_FAILED, "arXiv returned invalid XML."
+            ) from exc
         entries = root.findall("atom:entry", _ATOM_NS)
         papers = [self._parse_entry(e) for e in entries]
 
@@ -92,12 +106,20 @@ class ArxivProvider(AcademicProvider):
             papers = [p for p in papers if p.publication_year and p.publication_year <= filters.year_to]
         return papers
 
-    async def get_paper(self, identifier: str) -> Optional[NormalizedPaper]:
+    async def _get_paper(self, identifier: str) -> Optional[NormalizedPaper]:
         clean_id = identifier.replace("arxiv:", "").strip()
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            resp = await client.get(self.base_url, params={"id_list": clean_id})
-            resp.raise_for_status()
-        root = ET.fromstring(resp.text)
+        response = await self._request("GET", self.base_url, params={"id_list": clean_id})
+        try:
+            root = ET.fromstring(response.text)
+        except ET.ParseError as exc:
+            raise ProviderRequestError(
+                ProviderStates.REQUEST_FAILED, "arXiv returned invalid XML."
+            ) from exc
         entry = root.find("atom:entry", _ATOM_NS)
-        return self._parse_entry(entry) if entry is not None else None
-
+        if entry is None:
+            return None
+        # arXiv returns an Atom entry containing an error title for unknown IDs.
+        title = entry.findtext("atom:title", default="", namespaces=_ATOM_NS)
+        if "Error" in title and not entry.findall("atom:author", _ATOM_NS):
+            return None
+        return self._parse_entry(entry)

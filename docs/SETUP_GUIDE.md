@@ -35,12 +35,18 @@ Open `http://localhost:5173`. In local development mode (without Firebase keys),
    ```
 3. Ensure Ollama is running on `http://localhost:11434`.
 
-## 4. Post-Coding Firebase & API Credentials
+## 4. Optional Academic Provider Configuration (Phase 6A)
+
+No paid keys are required. OpenAlex, Semantic Scholar, Crossref, arXiv, Europe PMC, and PubMed work with public endpoints (optional keys raise rate limits). Unpaywall full-text lookup requires a contact email per Unpaywall policy (`UNPAYWALL_EMAIL`); CORE requires `CORE_API_KEY`; NCBI optionally uses `NCBI_API_KEY` and `NCBI_EMAIL`. Missing optional keys are reported as `not_configured` and skipped gracefully.
+
+Additional tunables (defaults in `backend/.env.example`): `PROVIDER_TIMEOUT_SECONDS`, `PROVIDER_MAX_RETRIES`, `PROVIDER_RETRY_BASE_SECONDS`, `PROVIDER_RETRY_MAX_SECONDS`, `PROVIDER_CACHE_TTL_SECONDS`, `FULLTEXT_TIMEOUT_SECONDS`, `FULLTEXT_MAX_CONCURRENT_DOWNLOADS`, `GAP_MAX_PAPERS`.
+
+## 5. Post-Coding Firebase & API Credentials
 
 When ready to connect real Firebase & optional academic keys:
 1. Create a Firebase project on the **Spark (Free)** plan.
 2. Enable **Authentication → Google Sign-In** and **Cloud Firestore**.
 3. Copy your Firebase Web SDK keys into `frontend/.env` (`VITE_FIREBASE_*`).
 4. Download a Firebase Admin service account JSON (keep it out of Git) and set `FIREBASE_PROJECT_ID` and `FIREBASE_SERVICE_ACCOUNT_PATH` in `backend/.env`.
-5. Optionally add `OPENALEX_API_KEY`, `SEMANTIC_SCHOLAR_API_KEY`, and `UNPAYWALL_EMAIL` in `backend/.env`.
+5. Optionally add `OPENALEX_API_KEY`, `SEMANTIC_SCHOLAR_API_KEY`, `UNPAYWALL_EMAIL`, `CORE_API_KEY`, `NCBI_API_KEY`, and `NCBI_EMAIL` in `backend/.env`.
 

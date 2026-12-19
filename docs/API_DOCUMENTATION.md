@@ -8,7 +8,7 @@ All endpoints except `/health` and `/health/services` require `Authorization: Be
 
 ### Health & Auth
 - `GET /health` — Application health check.
-- `GET /health/services` — Status of Firebase Admin, Ollama AI, OpenAlex, Semantic Scholar, Crossref, and arXiv.
+- `GET /health/services` — Status of Firebase Admin, Ollama AI, OpenAlex, Semantic Scholar, Crossref, arXiv, Europe PMC, PubMed, CORE (optional), and Unpaywall (optional).
 - `GET /auth/me` — Returns authenticated user identity.
 
 ### Projects
@@ -51,4 +51,21 @@ All endpoints except `/health` and `/health/services` require `Authorization: Be
 - `GET /notes`, `POST /notes`, `PATCH /notes/{id}`, `DELETE /notes/{id}`
 - `GET /reports`, `POST /reports`, `POST /reports/draft`, `GET /reports/{id}`, `PATCH /reports/{id}`, `DELETE /reports/{id}`
 - `GET /activity` — Recent user activity feed.
+- `GET /workspace/export` — Export all records owned by the active identity, including `gap_analyses`.
+- `DELETE /workspace/reset` — Delete all records owned by the active identity, including `gap_analyses`.
+
+### Research Gap Explorer (Phase 6A)
+All endpoints require authentication (guest dev token in local development) and enforce per-user ownership. Analysis IDs owned by another user return 403.
+
+- `POST /gap-explorer/analyses` — Run a research gap analysis. Body fields: `topic` (required, 3–300 chars), `research_question`, `keywords` (max 20), `domain`, `year_from`, `year_to`, `max_papers` (1–25, default 12), `providers` (subset of `openalex`, `semantic_scholar`, `crossref`, `arxiv`, `europe_pmc`, `pubmed`, `core`; default all), `include_full_text` (default true), `use_ai` (default true; optional local Ollama only), `project_id` (must be owned). Returns the persisted analysis with status `completed | partial | no_results | failed`, progress/timeline, provider statuses/errors, deduplicated papers, observed themes, corpus coverage, verbatim evidence excerpts with provenance, deterministic gap findings, suggested research questions, and AI status. Synchronous completion response; progress/timeline are persisted for status polling/UI display.
+- `GET /gap-explorer/analyses` — List the active user's saved analyses (summaries).
+- `GET /gap-explorer/analyses/{analysis_id}` — Full persisted analysis.
+- `GET /gap-explorer/analyses/{analysis_id}/status` — Analysis status/progress snapshot.
+- `GET /gap-explorer/analyses/{analysis_id}/evidence` — Supporting evidence: coverage, all excerpts, limitations, future work, and paper records with provenance.
+- `POST /gap-explorer/analyses/{analysis_id}/refresh` — Re-run retrieval and analysis for the saved request; increments `analysis_version` and preserves saved note/report IDs and ownership.
+- `POST /gap-explorer/analyses/{analysis_id}/save-notes` — Save supported findings (and optionally suggested questions) to Research Notes. Optional body: `finding_ids`, `include_questions` (default true), `title`, `project_id`. Returns 400 when no evidence-backed findings exist or selected IDs are invalid.
+- `POST /gap-explorer/analyses/{analysis_id}/create-report` — Create a Research Report from supported findings with real references generated from retrieved paper metadata. Optional body: `finding_ids`, `include_questions`, `title`, `project_id`. Returns 400 when no supported findings exist.
+- `GET /gap-explorer/providers/health?probe=true|false` — Provider health/status states for OpenAlex, Semantic Scholar, Crossref, arXiv, Europe PMC, PubMed, CORE, and Unpaywall, plus local Ollama availability. `probe=true` sends a lightweight live request to each configured provider.
+
+Gap findings are labeled **“Potential gap in the retrieved literature”** and evidence excerpts retain `paper_id`, DOI (if available), provider(s), canonical URL, year, section, verbatim excerpt, access level, extraction timestamp, and extraction method; page numbers are never inferred. AI-assisted items are labeled as suggestions and are only retained after validation against cited evidence. Coverage reflects only the observed retrieved corpus, not global literature coverage.
 

@@ -1,9 +1,38 @@
 # AWORK.RE — Test Report
 
-**Last updated:** 2026-12-19 (production hardening pass)  
-**Scope:** Frontend (Vitest + TypeScript + Vite build + ESLint), Backend (pytest), local backend load smoke. Phase 3 browser QA results are kept below as a historical snapshot.
+**Last updated:** 2026-12-19 (Phase 6A Research Gap Explorer)`n**Scope:** Frontend (Vitest + TypeScript + Vite build + ESLint), Backend (pytest), controlled live provider/full-text probe, and Ollama-availability check. Phase 3 browser QA and the earlier hardening pass are kept below as historical snapshots.
 
-## Current hardening run (2026-12-19)
+## Phase 6A Research Gap Explorer run (2026-12-19)
+
+### Automated tests (mocked/isolated — not live validation)
+- **Backend pytest:** `backend\.venv\Scripts\python.exe -m pytest backend\tests -q` → **53 passed, 6 warnings** (6.71 s). Warnings are existing pytest-asyncio/Swig deprecation warnings; PowerShell may report exit code 1 due to stderr warnings while pytest summary shows 0 failures.
+  - New `tests/test_gap_explorer.py` (14 tests): JATS XML parsing, section splitting, bounded PDF/HTML/full-text states, verbatim excerpt provenance/no page numbers, deterministic themes/coverage/gaps/questions, dedupe by DOI, insufficient-evidence behavior, partial/no-results/failed provider states, AI unavailable/invalid JSON/request failed/unsupported claim rejection/validated AI suggestions, API lifecycle/auth/ownership/validation, save-to-notes, create-report, refresh, provider health (mock `probe=true`), and workspace export/reset scoping.
+  - New `tests/test_academic_resilience.py` (11 tests): timeout, bounded exponential-backoff retry, Retry-After/429 state, cache hit/state, cache bypass, provider status normalization, dedupe alias handling, registry/provider doubles.
+  - Existing suites: 28 tests, including updated `test_evidence_pipeline.py` (async invocation) and compatibility fixes.
+- **Frontend Vitest:** `npm test -- --run` → **34 passed, 0 failed** across 6 files. New `src/test/GapExplorerPage.test.tsx` adds 12 mocked tests: initial form/provider health/empty state, submit + full result rendering (overview, coverage, themes, gaps label, questions, tabs), loading progress, evidence inspector provenance/no page numbers, save Notes + create Report, refresh/version, AI unavailable state, validated AI suggestions + rejected claims, insufficient-evidence disabled actions, partial/no-results/failed states, request error + retry, saved-analysis load + live provider probe. Existing tests: `LandingPage.test.tsx` 8, `App.test.tsx` 2, `guestWorkspace.test.ts` 7, `guestIdentity.test.ts` 3, `notesAutosave.test.tsx` 2. `LandingPage.test.tsx` and landing feature files were not modified.
+- **TypeScript/build:** `npm run build` → passed (tsc -b + Vite build, 18.58 s). New lazy chunk `GapExplorerPage-*.js` ~39.90 kB (gzip ~10.28 kB); main `index-*.js` 717.28 kB (gzip 189.07 kB); pre-existing chunk-size warning remains.
+- **ESLint:** `npm run lint` → **0 errors, 3 pre-existing warnings** (`AuthContext.tsx`, `ThemeContext.tsx`, `ToastContext.tsx`); no new warnings from Gap Explorer files.
+
+### Controlled live provider/full-text probe (real network, 2026-12-19)
+Executed from `backend` with the project venv using a temporary in-memory repository (no workspace/dev-store data modified). Script was a temporary file outside the repository.
+- **Provider health probe (`probe=true`, 11.53 s):** OpenAlex available, Semantic Scholar available, Crossref available, arXiv available, Europe PMC available, PubMed available; CORE `not_configured` (optional key unset); Unpaywall `not_configured` (optional email unset); local AI available=`false` (`qwen2.5:1.5b`, `Ollama is not reachable at http://localhost:11434`). `ollama` CLI not installed; no Ollama process; direct HTTP check timed out.
+- **Real Gap Explorer analysis** (`topic="retrieval augmented generation evaluation"`, `max_papers=6`, `include_full_text=true`, `use_ai=true`, 25.66 s):
+  - Status `partial`, `gap_status=supported`, 6 papers (2024–2026) retrieved, 5 contributed evidence.
+  - Provider statuses: openalex available (papers), semantic_scholar `rate_limited` (HTTP 429), crossref available, arxiv available, europe_pmc available, pubmed `no_results`, core `not_configured`, unpaywall `not_configured`.
+  - Full text: 6/6 papers had open-access PDF full text retrieved and parsed (50,702–160,000 chars; one hit the 160,000-char cap); 0 full-text failures.
+  - Evidence: 44 verbatim excerpts (43 full-text, 1 abstract; 41 limitation statements, 3 future-work statements); 44/44 had complete provenance fields and no `page` field.
+  - Output: 12 deterministic potential-gap findings labeled **“Potential gap in the retrieved literature”**, 6 suggested research questions; themes derived from retrieved metadata.
+  - AI: status `unavailable`; deterministic analysis retained; 0 AI-assisted findings/questions.
+  - Services against in-memory repos: save-to-notes saved 12 findings + 6 questions into a note; create-report produced 5 cited papers, 5 references, and 6 sections.
+- **Observations/limitations:** PDF extraction produced some short/fragmentary excerpts and replacement characters (verbatim artifacts preserved, not corrected); Semantic Scholar 429 caused partial status by design; CORE and Unpaywall OA lookup were not live-validated because optional credentials are unset; no live Ollama model output was generated.
+
+### Not executed in Phase 6A
+- No Playwright/Cypress/browser E2E or real-device/responsive screenshot run exists in the repository; Gap Explorer UI verification is jsdom/RTL + build + lint only. Responsive Tailwind layouts were implemented but not browser-tested.
+- No paid API, external LLM API, or new dependency was added.
+
+---
+
+## Earlier hardening run (2026-12-19)
 
 - Frontend Vitest: **22 passed, 0 failed** (5 files):
   - `src/test/guestWorkspace.test.ts` — 7 tests (transport vs 4xx errors, IndexedDB mirror/prune, pending offline records, delete safety)

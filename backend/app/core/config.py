@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     OPENALEX_API_KEY: str = ""
     SEMANTIC_SCHOLAR_API_KEY: str = ""
     UNPAYWALL_EMAIL: str = ""
+    CORE_API_KEY: str = ""
+    NCBI_API_KEY: str = ""
+    NCBI_EMAIL: str = ""
 
     OLLAMA_BASE_URL: str = "http://localhost:11434"
     OLLAMA_MODEL: str = "qwen2.5:1.5b"
@@ -33,6 +36,16 @@ class Settings(BaseSettings):
     MAX_UPLOAD_SIZE_MB: int = 20
     AI_MAX_CONCURRENT_REQUESTS: int = 1
     AI_TIMEOUT_SECONDS: int = 60
+
+    # Academic provider resilience (bounded retries/backoff, caching, timeouts)
+    PROVIDER_TIMEOUT_SECONDS: float = 15.0
+    PROVIDER_MAX_RETRIES: int = 2
+    PROVIDER_RETRY_BASE_SECONDS: float = 0.75
+    PROVIDER_RETRY_MAX_SECONDS: float = 6.0
+    PROVIDER_CACHE_TTL_SECONDS: float = 300.0
+    FULLTEXT_TIMEOUT_SECONDS: float = 20.0
+    FULLTEXT_MAX_CONCURRENT_DOWNLOADS: int = 3
+    GAP_MAX_PAPERS: int = 25
 
     @field_validator("APP_ENV")
     @classmethod

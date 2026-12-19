@@ -1,6 +1,6 @@
 # Feature Implementation Status (AWORK.RE)
 
-**Updated:** 2026-12-19 (post landing page content & UX redesign; functional module status below remains from Phase 3 QA)
+**Updated:** 2026-12-19 (Phase 6A Research Gap Explorer added; earlier Phase 3/landing sections remain historical)
 
 Implementation legend: **Implemented**, **Partially implemented**, **Demo-only**, **Requires live provider/config**, **Planned/Future**.
 QA status legend: **PASS** = tested and working, **PARTIAL** = some workflows work/others remain unverified, **FAIL** = tested and broken, **NOT TESTED** = not actually tested.
@@ -76,7 +76,7 @@ Full evidence:
 | Research Topic Finder | Planned/Future — **NOT TESTED** | No dedicated route/page in existing UI |
 | Trending Research Topics | Planned/Future — **NOT TESTED** | No dedicated implementation |
 | Highly Rated Research Topics | Planned/Future — **NOT TESTED** | No dedicated implementation |
-| Research Gap Explorer | Planned/Future — **NOT TESTED** | Not implemented as described |
+| Research Gap Explorer | Implemented (Phase 6A) — **see Phase 6A section below** | No browser E2E run; Vitest + live backend probe | Implemented as `/gap-explorer` with `backend/app/services/gap_explorer/*`, `/api/v1/gap-explorer/*`; mocked tests, live provider/full-text probe, and Ollama-unavailable handling verified (live AI output unavailable) |
 | Literature Review Assistant | Planned/Future — **NOT TESTED** | Only related capability exists via notes/reports/AI, not a dedicated module |
 | Dataset Discovery & Matching | Planned/Future — **NOT TESTED** | No dedicated module (`datasets` IndexedDB store is reserved only) |
 | Research Methodology Assistant | Planned/Future — **NOT TESTED** | No dedicated module |
@@ -114,3 +114,15 @@ Full evidence:
 - Live AI output (Evidence Mode synthesis, General Mode replies, AI-assisted comparison) remains **NOT TESTED** because Ollama was offline; unavailable/insufficient-evidence states are verified.
 - Not verified in the landing redesign pass: axe-core, screen-reader, physical-device, Firefox/Safari browser checks.
 - See `TEST_REPORT.md`, `CODE_AUDIT_REPORT.md`, `docs/PHASE_3_BROWSER_QA_REPORT.md`, `docs/PHASE_4_LANDING_PAGE_REPORT.md`, `docs/GLOBAL_DESIGN_REFINEMENT_REPORT.md`, `docs/LANDING_PAGE_CONTENT_AND_UX_REDESIGN_REPORT.md`, and `docs/design/ANTI_AI_UI_DESIGN_RULES.md`.
+
+## Phase 6A — Research Gap Explorer (2026-12-19)
+
+| Area | Status | Verification | Notes |
+|------|--------|--------------|-------|
+| Provider resilience layer | Implemented | Mocked pytest | Timeout, bounded exponential-backoff retry, Retry-After/429, GET cache, cache-bypass refresh, status states, dedupe by DOI/title aliases; Europe PMC, PubMed, CORE adapters added; Unpaywall OA lookup enrichment optional |
+| Gap Explorer backend | Implemented | Mocked pytest + live provider probe | Deterministic evidence mining, themes, coverage, limitations, future work, gaps, suggested questions; scoped persistence in `gap_analyses`; refresh; save to Notes; create Report; provider health; workspace export/reset includes analyses |
+| Evidence integrity | Implemented | Unit + mocked API + live probe | Every excerpt carries paper ID, DOI if available, provider(s), canonical URL, year, section, verbatim excerpt, access level, retrieval/extraction timestamp, extraction method; no page numbers; metadata-only papers produce no excerpts |
+| Optional local AI | Implemented (optional) | Mocked AI tests + live unavailable check | Availability/model inspected first; JSON parsed/validated against cited excerpts; unsupported/unknown claims rejected; deterministic analysis retained on unavailable/invalid/failed responses. Live Ollama was unreachable, so live model-generated synthesis was **NOT TESTED** |
+| Gap Explorer frontend | Implemented | Vitest (mocked) + build + lint | New `/gap-explorer` page and nav entry: full form, loading/progress, provider health, overview, themes, coverage, gaps, questions, author limitations, future work, evidence inspector, papers, refresh, save Notes, create Report, verified states |
+| Live provider/full-text validation | Implemented | Controlled live probe (2026-12-19) | 6 real OA PDFs parsed, 44 excerpts with complete provenance, 12 deterministic gap findings; Semantic Scholar rate limited (429) handled as partial; CORE/Unpaywall not configured (optional); see `docs/API_PROVIDER_STATUS.md` |
+| Browser/responsive E2E | **NOT TESTED** | — | Repository has no Playwright/Cypress suite; responsive classes implemented with Tailwind breakpoints, but no headless-browser run was executed for this page in Phase 6A |

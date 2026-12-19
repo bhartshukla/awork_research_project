@@ -34,6 +34,11 @@ const CitationsPage = lazy(() =>
 const NotesPage = lazy(() =>
   import('../features/notes/NotesPage').then((m) => ({ default: m.NotesPage }))
 );
+const GapExplorerPage = lazy(() =>
+  import('../features/gap-explorer/GapExplorerPage').then((m) => ({
+    default: m.GapExplorerPage,
+  }))
+);
 const ReportsPage = lazy(() =>
   import('../features/reports/ReportsPage').then((m) => ({ default: m.ReportsPage }))
 );
@@ -73,6 +78,7 @@ export function AppRouter() {
           <Route path="/ai-assistant" element={<LazyWrap><AIAssistantPage /></LazyWrap>} />
           <Route path="/citations" element={<LazyWrap><CitationsPage /></LazyWrap>} />
           <Route path="/notes" element={<LazyWrap><NotesPage /></LazyWrap>} />
+          <Route path="/gap-explorer" element={<LazyWrap><GapExplorerPage /></LazyWrap>} />
           <Route path="/reports" element={<LazyWrap><ReportsPage /></LazyWrap>} />
           <Route path="/profile" element={<LazyWrap><ProfilePage /></LazyWrap>} />
           <Route path="/settings" element={<LazyWrap><SettingsPage /></LazyWrap>} />

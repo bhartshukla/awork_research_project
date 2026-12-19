@@ -58,6 +58,36 @@ async def services_health(settings: Settings = Depends(get_settings)) -> Service
             available=True,
             details="Public Atom API",
         ),
+        ServiceStatus(
+            name="europe_pmc",
+            configured=True,
+            available=True,
+            details="Public Europe PMC REST API (metadata, abstracts and OA JATS XML)",
+        ),
+        ServiceStatus(
+            name="pubmed",
+            configured=True,
+            available=True,
+            details="NCBI E-utilities with optional NCBI_API_KEY"
+            if settings.NCBI_API_KEY
+            else "NCBI E-utilities public endpoint (optional NCBI_API_KEY not configured)",
+        ),
+        ServiceStatus(
+            name="core",
+            configured=bool(settings.CORE_API_KEY),
+            available=bool(settings.CORE_API_KEY),
+            details="CORE API key configured"
+            if settings.CORE_API_KEY
+            else "Optional CORE_API_KEY not configured (provider reported as not_configured)",
+        ),
+        ServiceStatus(
+            name="unpaywall",
+            configured=bool(settings.UNPAYWALL_EMAIL),
+            available=bool(settings.UNPAYWALL_EMAIL),
+            details="Optional UNPAYWALL_EMAIL configured for open-access lookup"
+            if settings.UNPAYWALL_EMAIL
+            else "Optional UNPAYWALL_EMAIL not configured (OA full-text lookup skipped)",
+        ),
     ]
     return ServicesHealthResponse(status="ok", services=services)
 

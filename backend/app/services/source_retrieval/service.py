@@ -7,11 +7,8 @@ from typing import Any, Dict, List, Optional, Tuple
 from app.core.config import get_settings
 from app.core.exceptions import ServiceUnavailableException, BadRequestException
 from app.core.logging import get_logger
-from app.integrations.academic.arxiv import ArxivProvider
-from app.integrations.academic.base import AcademicProvider, SearchFilters
-from app.integrations.academic.crossref import CrossrefProvider
-from app.integrations.academic.openalex import OpenAlexProvider
-from app.integrations.academic.semantic_scholar import SemanticScholarProvider
+from app.integrations.academic.base import AcademicProvider, SearchFilters, normalize_doi
+from app.integrations.academic.registry import build_academic_providers
 from app.integrations.academic.unpaywall import UnpaywallClient
 from app.schemas.paper import NormalizedPaper
 from app.schemas.source import ResearchSource, ResearchEvidence, ResearchClaim
@@ -23,6 +20,9 @@ SOURCE_TYPE_MAP: Dict[str, str] = {
     "semantic_scholar": "academic_paper",
     "crossref": "academic_paper",
     "arxiv": "academic_paper",
+    "europe_pmc": "academic_paper",
+    "pubmed": "academic_paper",
+    "core": "academic_paper",
     "unpaywall": "academic_paper",
 }
 
@@ -36,28 +36,24 @@ class SourceRetrievalService:
     """
 
     def __init__(self) -> None:
-        self.providers: Dict[str, AcademicProvider] = {
-            "openalex": OpenAlexProvider(),
-            "semantic_scholar": SemanticScholarProvider(),
-            "crossref": CrossrefProvider(),
-            "arxiv": ArxivProvider(),
-        }
+        self.providers: Dict[str, AcademicProvider] = build_academic_providers()
         self.unpaywall = UnpaywallClient()
         self._cache: Dict[str, Tuple[float, Any]] = {}
         self._cache_ttl_seconds = 300.0
         self.last_errors: List[Dict[str, str]] = []
 
     def list_providers(self) -> List[Dict[str, str]]:
-        return [
-            {"id": "openalex", "name": "OpenAlex", "type": "academic_paper",
-             "description": "Open scholarly metadata, authors, citations, and OA locations"},
-            {"id": "semantic_scholar", "name": "Semantic Scholar", "type": "academic_paper",
-             "description": "AI-indexed research papers, abstracts, and citation counts"},
-            {"id": "crossref", "name": "Crossref", "type": "academic_paper",
-             "description": "DOI registry and publisher publication metadata"},
-            {"id": "arxiv", "name": "arXiv", "type": "academic_paper",
-             "description": "Open-access scientific preprints"},
-        ]
+        items: List[Dict[str, str]] = []
+        for pid, provider in self.providers.items():
+            items.append(
+                {
+                    "id": pid,
+                    "name": getattr(provider, "display_name", pid),
+                    "type": SOURCE_TYPE_MAP.get(pid, "academic_paper"),
+                    "description": getattr(provider, "description", ""),
+                }
+            )
+        return items
 
     async def search_sources(
         self,
@@ -124,20 +120,27 @@ class SourceRetrievalService:
                 "s2": "semantic_scholar",
                 "crossref": "crossref",
                 "arxiv": "arxiv",
+                "europe_pmc": "europe_pmc",
+                "pubmed": "pubmed",
+                "core": "core",
             }
             pid = prefix_map.get(prefix)
             if pid and pid in self.providers:
                 paper = await self.providers[pid].get_paper(source_id)
                 if paper:
                     return self._paper_to_source(paper, pid)
-        # Fallback: treat as DOI via Crossref then OpenAlex
-        if source_id.startswith("10."):
-            paper = await self.providers["crossref"].get_paper(source_id)
-            if paper:
-                return self._paper_to_source(paper, "crossref")
-            paper = await self.providers["openalex"].get_paper(source_id)
-            if paper:
-                return self._paper_to_source(paper, "openalex")
+        # Fallback: treat as DOI via configured providers.
+        doi = normalize_doi(source_id)
+        if doi:
+            for pid in ("crossref", "openalex", "europe_pmc", "pubmed", "semantic_scholar"):
+                if pid not in self.providers:
+                    continue
+                try:
+                    paper = await self.providers[pid].get_paper(doi)
+                except Exception:
+                    paper = None
+                if paper:
+                    return self._paper_to_source(paper, pid)
         return None
 
     async def enrich_with_unpaywall(self, source: ResearchSource) -> ResearchSource:
@@ -146,14 +149,20 @@ class SourceRetrievalService:
         if not settings.UNPAYWALL_EMAIL or not source.doi:
             return source
         try:
-            pdf_url = await self.unpaywall.lookup_oa_pdf(source.doi)
-            if pdf_url and self.validate_source_url(pdf_url):
-                if not source.original_url:
-                    source.original_url = pdf_url
-                source.metadata["unpaywall_pdf_url"] = pdf_url
-                source.verification_status = self._verification_status(source.doi, source.original_url)
+            location = await self.unpaywall.lookup_oa_location(source.doi)
+            if location:
+                pdf_url = location.get("pdf_url") or location.get("landing_url")
+                if pdf_url and self.validate_source_url(pdf_url):
+                    source.metadata["unpaywall_oa"] = location
+                    if location.get("pdf_url"):
+                        source.metadata["unpaywall_pdf_url"] = location["pdf_url"]
+                    if not source.metadata.get("pdf_url") and location.get("pdf_url"):
+                        source.metadata["pdf_url"] = location["pdf_url"]
+                    if not source.original_url:
+                        source.original_url = pdf_url
+                    source.verification_status = self._verification_status(source.doi, source.original_url)
         except Exception as exc:
-            logger.warning("Unpaywall enrichment failed for %s: %s", source.doi, exc)
+            logger.warning("Unpaywall enrichment failed for %s: %s", source.doi, type(exc).__name__)
         return source
 
     def _paper_to_source(self, paper: NormalizedPaper, provider_id: str) -> ResearchSource:

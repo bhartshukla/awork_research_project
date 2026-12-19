@@ -1,6 +1,18 @@
 import axios from 'axios';
 import { auth, isFirebaseConfigured } from '../integrations/firebase/config';
 import { DEV_USER_KEY, GUEST_USER_KEY, getActiveScope } from './guestIdentity';
+import type {
+  CreateGapReportPayload,
+  CreateReportResponse,
+  GapAnalysisRequest,
+  GapAnalysisResponse,
+  GapAnalysisStatus,
+  GapAnalysisSummary,
+  GapProviderHealth,
+  GapSupportingEvidence,
+  SaveFindingsResponse,
+  SaveGapFindingsPayload,
+} from '../types';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1';
 
@@ -100,4 +112,77 @@ export function extractApiError(error: unknown, fallback = 'An unexpected error 
   }
   if (error instanceof Error && error.message) return error.message;
   return fallback;
+}
+
+// ---------------------------------------------------------------------------
+// Phase 6A: Research Gap Explorer API
+// ---------------------------------------------------------------------------
+
+export async function getGapProviderHealth(probe = false): Promise<GapProviderHealth> {
+  const response = await api.get<GapProviderHealth>('/gap-explorer/providers/health', {
+    params: probe ? { probe: true } : undefined,
+  });
+  return response.data;
+}
+
+export async function startGapAnalysis(
+  payload: GapAnalysisRequest
+): Promise<GapAnalysisResponse> {
+  const response = await api.post<GapAnalysisResponse>('/gap-explorer/analyses', payload);
+  return response.data;
+}
+
+export async function listGapAnalyses(): Promise<GapAnalysisSummary[]> {
+  const response = await api.get<GapAnalysisSummary[]>('/gap-explorer/analyses');
+  return response.data;
+}
+
+export async function getGapAnalysis(analysisId: string): Promise<GapAnalysisResponse> {
+  const response = await api.get<GapAnalysisResponse>(`/gap-explorer/analyses/${analysisId}`);
+  return response.data;
+}
+
+export async function getGapAnalysisStatus(analysisId: string): Promise<GapAnalysisStatus> {
+  const response = await api.get<GapAnalysisStatus>(
+    `/gap-explorer/analyses/${analysisId}/status`
+  );
+  return response.data;
+}
+
+export async function getGapSupportingEvidence(
+  analysisId: string
+): Promise<GapSupportingEvidence> {
+  const response = await api.get<GapSupportingEvidence>(
+    `/gap-explorer/analyses/${analysisId}/evidence`
+  );
+  return response.data;
+}
+
+export async function refreshGapAnalysis(analysisId: string): Promise<GapAnalysisResponse> {
+  const response = await api.post<GapAnalysisResponse>(
+    `/gap-explorer/analyses/${analysisId}/refresh`
+  );
+  return response.data;
+}
+
+export async function saveGapFindingsToNotes(
+  analysisId: string,
+  payload: SaveGapFindingsPayload = {}
+): Promise<SaveFindingsResponse> {
+  const response = await api.post<SaveFindingsResponse>(
+    `/gap-explorer/analyses/${analysisId}/save-notes`,
+    payload
+  );
+  return response.data;
+}
+
+export async function createGapReport(
+  analysisId: string,
+  payload: CreateGapReportPayload = {}
+): Promise<CreateReportResponse> {
+  const response = await api.post<CreateReportResponse>(
+    `/gap-explorer/analyses/${analysisId}/create-report`,
+    payload
+  );
+  return response.data;
 }
