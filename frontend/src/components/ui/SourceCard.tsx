@@ -100,7 +100,7 @@ export function SourceCard({
         )}
         {doi && (
           <p className="text-xs text-slate-600 dark:text-slate-400">
-            DOI: <span className="font-mono text-slate-900 dark:text-slate-200">{doi}</span>
+            DOI: <span className="font-medium text-slate-900 dark:text-slate-200">{doi}</span>
           </p>
         )}
         {original_url && hasUrl && (

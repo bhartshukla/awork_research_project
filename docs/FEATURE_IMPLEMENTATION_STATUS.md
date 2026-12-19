@@ -1,33 +1,48 @@
 # Feature Implementation Status (AWORK.RE)
 
-**Updated:** 2026-12-17 (Phase 4 public landing page; functional module status below remains from Phase 3 QA)
+**Updated:** 2026-12-19 (post landing page content & UX redesign; functional module status below remains from Phase 3 QA)
 
 Implementation legend: **Implemented**, **Partially implemented**, **Demo-only**, **Requires live provider/config**, **Planned/Future**.
 QA status legend: **PASS** = tested and working, **PARTIAL** = some workflows work/others remain unverified, **FAIL** = tested and broken, **NOT TESTED** = not actually tested.
 
 Full evidence:
-- Landing page redesign and Phase 4 browser QA: `docs/PHASE_4_LANDING_PAGE_REPORT.md`
+- Landing page content & UX redesign (current) and 69-check browser QA: `docs/LANDING_PAGE_CONTENT_AND_UX_REDESIGN_REPORT.md`
+- Anti-AI UI design rules: `docs/design/ANTI_AI_UI_DESIGN_RULES.md`
+- Global design refinement, Arimo typography, icon audit, and refinement QA (historical): `docs/GLOBAL_DESIGN_REFINEMENT_REPORT.md`
+- Phase 4 landing page redesign and browser QA (historical): `docs/PHASE_4_LANDING_PAGE_REPORT.md`
 - Existing feature modules, guest mode, and source-first QA: `docs/PHASE_3_BROWSER_QA_REPORT.md`
 
 ## Core platform
 | Area | Implementation status | Phase 3 QA | Notes |
 |------|-----------------------|------------|-------|
-| Public landing page | Implemented | **PASS** (Phase 4: 47/47) | Redesigned Phase 4 (see dedicated section below): full product-led landing page, 11 verified features with plain status labels, 5 workflow stages, source/AI/guest-data transparency, limitations, 13-item FAQ, 21 labelled illustrative previews; CTAs enter `/dashboard` for guests/signed-in users; no login/signup CTA; heading levels and anchor navigation verified |
+| Public landing page | Implemented | **PASS** (landing redesign: 69/69) | Simplified public page rebuilt 2026-12-19 (see current landing section below and `docs/LANDING_PAGE_CONTENT_AND_UX_REDESIGN_REPORT.md`): centered typography-led hero with exact new copy, four capabilities, three labelled illustrative previews, four-stage workflow, concise sources/AI/audiences/guest-privacy content, eight-question FAQ, exact final CTA, compact footer; `Open Workspace` enters `/dashboard`; no login/signup CTA; zero overflow, console, page, or request errors at five required viewports; earlier Phase 4 47/47 and refinement 87/87 results are historical |
 | App shell (sidebar/header) | Partially implemented | **PASS** (existing shell) | Existing routes available on desktop and mobile nav; many prompt-specified future modules are still absent (see Planned/Future rows) |
 | Theme (light/dark) | Implemented | **PASS** | Settings and header toggle verified dark/light |
 | Toasts/errors | Implemented | **PASS** | Toast cap/mobile positioning improved; error boundaries present; success/error feedback verified in tested flows |
 
-## Public landing page (Phase 4)
-| Area | Implementation status | Phase 4 QA | Notes |
-|------|-----------------------|------------|-------|
-| Landing page (`/`) | Implemented | **PASS** | Replaced with complete public landing page: sticky navigation, hero, platform overview, problem/solution, product previews, complete feature directory, connected workflows, 5-stage research workflow, academic source ecosystem, source-first/AI/guest-data transparency, audience, limitations, FAQ, final CTA, footer |
-| Landing navigation & mobile menu | Implemented | **PASS** | Exact labels Platform, Features, Workflow, For Researchers, FAQ; sticky header; mobile dialog with focus trap, Escape dismissal, scroll lock, and focus restoration verified at 375, 390, and 768 widths; no login/signup links |
-| Landing feature claims | Implemented | **PASS** (truthfulness); live AI **NOT TESTED** | 11 existing features across DISCOVER, ANALYZE, ORGANIZE, CREATE, RESEARCH INTELLIGENCE with honest labels (Available; Available with limits; Available · metadata-based; Optional local AI). Planned/unimplemented modules excluded from the directory and named only as unavailable. Live AI output status remains **NOT TESTED** (Ollama offline) |
-| Illustrative UI previews | Implemented | **PASS** | 21 static DOM/CSS previews (20 unique labels): hero, 4 product previews, 11 feature mini previews, 3 showcases, 2 AI-mode previews; all labelled “Illustrative UI preview” and exposed as `role="img"`; no sample papers, citations, or search results; contained at all five viewports |
-| FAQ accordion | Implemented | **PASS** | 13 required topics; single-open accessible accordion with `aria-expanded`/`aria-controls`, answer regions, mouse and Enter/Space keyboard operation verified |
-| SEO / social metadata | Implemented | **PASS** | Exact title and meta description; Open Graph/Twitter tags; `theme-color`; no canonical, `og:url`, `og:image`, or unsupported structured data added because no production domain/social asset is confirmed |
-| Landing accessibility & reduced motion | Implemented | **PASS** (scoped checks) | One `h1`, semantic section headings, labelled sections/navigation, skip link, focus-visible outline, accessible preview labels, reduced-motion CSS verified (76/76 reveals visible with no transforms/transitions); no axe-core, screen-reader, or physical-device audit performed |
-| Landing browser QA | Implemented | **PASS** | **47/47** headless Chromium checks passed at 375×812, 390×844, 768×1024, 1366×768, 1440×900; 0 overflow, 0 console errors, 0 page errors, 0 failed requests; hero CTA enters guest `/dashboard`; `/projects`, `/discover`, `/library`, `/reports`, `/settings` regression loaded |
+## Public landing page (current — content & UX redesign, 2026-12-19)
+| Area | Implementation status | QA | Notes |
+|------|-----------------------|----|-------|
+| Landing page (`/`) | Implemented | **PASS** | Simplified public architecture (navigation + 10 main sections + footer): sticky navigation, centered typography-led hero (no preview), what you can do (4 capabilities), product experience (3 previews), 4-stage research workflow, academic sources & evidence, concise AI section, 4 audience groups, guest access & privacy summary, 8-question FAQ, final CTA, compact footer |
+| Landing navigation & mobile menu | Implemented | **PASS** | Labels Platform, Product, Workflow, Sources, FAQ; header `Open Workspace` → `/dashboard`; mobile dialog with focus trap, Escape dismissal, focus restoration, and anchor navigation verified at 375, 390, 768, 1366, 1440 widths; no login/signup links |
+| Landing content claims | Implemented | **PASS** (truthfulness); live AI **NOT TESTED** | Hero eyebrow/headline/supporting text/CTAs/note, final CTA headline/note, providers (OpenAlex, Semantic Scholar, Crossref, arXiv, optional Unpaywall), AI boundaries (Evidence Mode, General Mode, Ollama availability), audiences, guest storage/reset summary, and FAQ all verified against `docs/` and existing implementation; planned modules removed from public copy; live AI output remains **NOT TESTED** (Ollama offline) |
+| Illustrative UI previews | Implemented | **PASS** | Exactly 3 static DOM/CSS previews (Academic Paper Discovery, Paper Library, Research Reports), all labelled “Illustrative UI preview” / “Static representation”, exposed as `role="img"` with unique descriptive labels, showing only empty or instructional states; no fabricated papers/citations/results; linked to real routes; contained at all five viewports |
+| FAQ accordion | Implemented | **PASS** | Exactly 8 questions; single-open accessible accordion with `aria-expanded`/`aria-controls`, answer regions, mouse and Enter/Space keyboard operation verified |
+| SEO / social metadata | Implemented | **PASS** | Title `AWORK.RE — Academic Research Workspace`; matching meta/Open Graph/Twitter description using the new positioning; `theme-color`; Arimo font link preserved; no canonical, `og:url`, `og:image`, or unsupported structured data added because no production domain/social asset is confirmed |
+| Landing accessibility & reduced motion | Implemented | **PASS** (scoped checks) | One `h1`, 0 skipped heading levels, labelled sections/navigation, skip link (hidden until focused; moves focus to `main#main-content`), focus-visible outlines, accessible preview labels, 44px mobile menu target; static content with no reveal animations; reduced-motion CSS verified; 0 contrast-heuristic failures; no axe-core, screen-reader, or physical-device audit performed |
+| Landing browser QA & tests | Implemented | **PASS** | Landing redesign browser QA: **69/69** headless Chromium checks at 375×812, 390×844, 768×1024, 1366×768, 1440×900; 0 overflow, 0 console errors, 0 page errors, 0 failed requests; hero centered with 0 px deltas and 0 hero visuals; Arimo/Lucide hygiene; hero CTA enters guest `/dashboard`; skip link and reduced motion verified; all 13 internal routes loaded at 1440 and 375 (26/26). Frontend Vitest: **14 passed** across 3 files (LandingPage 8, App 2, guestWorkspace 4) |
+
+## Global design refinement (post-Phase 4, historical)
+
+> Landing-specific copy, preview counts, hero labels, and QA numbers in this section describe the 2026-12-17 refinement pass and are superseded by the 2026-12-19 landing content & UX redesign above. Typography, icon hygiene, and internal consistency work remains in the working tree.
+
+| Area | Implementation status | Refinement QA | Notes |
+|------|-----------------------|---------------|-------|
+| Centered hero (no preview) | Implemented | **PASS** | Single centered column with exact eyebrow, two-line desktop H1, supporting text, `Open Workspace` / `Explore Features` CTAs, guest note, and plain-text trust items; `HeroWorkspacePreview` removed; hero has 0 previews/images/SVGs; center deltas 0 px at all five viewports |
+| Global typography (Arimo) | Implemented | **PASS** | Exact Arimo Google Fonts link in `frontend/index.html`; global `html`/landing font `'Arimo', sans-serif`; form controls inherit font; no Inter/Manrope or competing font remains; monospace removed from DOI display, notes editor, and landing previews; Arimo computed on landing and all 13 internal routes at desktop and mobile |
+| Icons & generic-pattern cleanup | Implemented | **PASS** (static + browser checks) | Lucide only; landing renders 141 Lucide icons, 0 non-Lucide, 0 Sparkles, 0 emoji, 0 unnamed icon-only buttons; `Terminal`→`Wrench` (Login), `LogOut`→`RotateCcw` (guest reset); collapsed sidebar controls named; landing gradient/rounded-2xl/backdrop-blur/Sparkles/font-mono occurrences 0; reveal animations removed; icon-tile/card-nesting reductions across sections. No axe-core or manual a11y audit |
+| Internal app consistency | Implemented | **PASS** | Header/modal blur removed; collapsed sidebar accessible labels/titles added; mobile overflow fixed in `AITransparency` and `AIAssistantPage`; no redesign of internal pages, routes, auth/guest, persistence, APIs, or backend |
+| Refinement browser QA & tests | Implemented | **PASS** | Browser QA **87/87** (0 console/page/request errors); includes skip-link focus test, reduced-motion pass, 26 internal-route loads, 4 guest workflow checks. Live AI remains unverified (Ollama offline) |
 
 ## Authentication / guest mode
 | Area | Implementation status | Phase 3 QA | Notes |
@@ -89,9 +104,13 @@ Full evidence:
 | Ollama (local AI) | Optional, requires local runtime | **NOT TESTED** (available state) | Not running during Phase 3; unavailable handling verified |
 
 ## Testing
-- Backend pytest: **20 passed, 7 warnings** (Phase 3; backend unchanged and pytest not re-run in Phase 4; `/api/v1/health` returned 200 during Phase 4 browser QA).
-- Frontend Vitest: **13 passed, 0 failed** across 3 files (Phase 4: `guestWorkspace.test.ts` 4, `App.test.tsx` 2, `LandingPage.test.tsx` 7).
-- TypeScript: passed (`tsc --noEmit -p tsconfig.app.json`). ESLint: 0 errors, 3 pre-existing warnings. Production build: passed with pre-existing chunk-size warnings (main `index` 812.39 kB gzip 209.15 kB, `DashboardPage` 396.94 kB, `PdfWorkspacePage` 371.54 kB).
-- Browser QA, Phase 3 existing modules: **46/46 passed** (headless Chromium; 5 required viewports; accessibility, offline fallback, source-first and guest reset checks).
-- Browser QA, Phase 4 landing page: **47/47 passed** (headless Chromium; 5 required viewports; anchor/CTA verification, mobile menu focus trap/Escape/scroll lock, FAQ keyboard/mouse, contrast heuristic, preview containment/labels, skip link, guest dashboard entry, internal-route regression, reduced motion, zero console/page/request errors).
-- See `TEST_REPORT.md`, `CODE_AUDIT_REPORT.md`, `docs/PHASE_3_BROWSER_QA_REPORT.md`, and `docs/PHASE_4_LANDING_PAGE_REPORT.md`.
+- Backend pytest: **20 passed, 7 warnings** (Phase 3; backend files unchanged in Phase 4, the refinement pass, and the landing redesign; pytest was not re-run; `/api/v1/health` returned 200 during browser QA).
+- Frontend Vitest (final, 2026-12-19): **14 passed, 0 failed** across 3 files (`LandingPage.test.tsx` 8, `App.test.tsx` 2, `guestWorkspace.test.ts` 4).
+- TypeScript: passed (`npx tsc --noEmit -p tsconfig.app.json`, exit 0). ESLint: 0 errors, 3 pre-existing warnings (`AuthContext.tsx`, `ThemeContext.tsx`, `ToastContext.tsx`). Production build: passed (Vite 6.4.6, 2385 modules, built in 11.71 s, exit 0) with pre-existing chunk-size warnings (`index` 713.43 kB / gzip 188.04 kB, `DashboardPage` 396.94 kB, `PdfWorkspacePage` 371.58 kB).
+- Browser QA, landing page content & UX redesign (final code, 2026-12-19): **69/69 passed** (headless Chromium; 5 required viewports; exact hero/section/FAQ copy and counts, centered hero with 0 hero visuals, Arimo/Lucide hygiene, 3 previews contained, 0 overflow, contrast heuristic, navigation/focus trap/Escape/anchor, FAQ mouse/keyboard, skip link, reduced motion, hero CTA to guest `/dashboard`, 13 internal routes at 1440 and 375; 0 console errors, 0 page errors, 0 failed requests).
+- Browser QA, Phase 3 existing modules: **46/46 passed** (historical; headless Chromium; 5 required viewports; accessibility, offline fallback, source-first and guest reset checks).
+- Browser QA, Phase 4 landing page: **47/47 passed** (historical; see `docs/PHASE_4_LANDING_PAGE_REPORT.md`).
+- Browser QA, global design refinement: **87/87 passed** (historical; see `docs/GLOBAL_DESIGN_REFINEMENT_REPORT.md`; landing-specific counts superseded by the 2026-12-19 redesign).
+- Live AI output (Evidence Mode synthesis, General Mode replies, AI-assisted comparison) remains **NOT TESTED** because Ollama was offline; unavailable/insufficient-evidence states are verified.
+- Not verified in the landing redesign pass: axe-core, screen-reader, physical-device, Firefox/Safari browser checks.
+- See `TEST_REPORT.md`, `CODE_AUDIT_REPORT.md`, `docs/PHASE_3_BROWSER_QA_REPORT.md`, `docs/PHASE_4_LANDING_PAGE_REPORT.md`, `docs/GLOBAL_DESIGN_REFINEMENT_REPORT.md`, `docs/LANDING_PAGE_CONTENT_AND_UX_REDESIGN_REPORT.md`, and `docs/design/ANTI_AI_UI_DESIGN_RULES.md`.

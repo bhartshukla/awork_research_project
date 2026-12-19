@@ -286,7 +286,7 @@ export function NotesPage() {
                         setSaveStatus('unsaved');
                       }}
                       placeholder="Write your research notes in Markdown..."
-                      className="w-full rounded-lg border border-slate-300 bg-white p-3 font-mono text-sm dark:border-slate-700 dark:bg-slate-900"
+                      className="w-full rounded-lg border border-slate-300 bg-white p-3 text-sm leading-relaxed dark:border-slate-700 dark:bg-slate-900"
                     />
                   )}
                 </CardContent>

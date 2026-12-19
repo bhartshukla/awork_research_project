@@ -1,16 +1,12 @@
 import { AITransparency } from './components/AITransparency';
 import { AudienceSection } from './components/AudienceSection';
 import { FAQSection } from './components/FAQSection';
-import { FeatureDirectory } from './components/FeatureDirectory';
-import { FeatureShowcase } from './components/FeatureShowcase';
 import { FinalCTA } from './components/FinalCTA';
 import { HeroSection } from './components/HeroSection';
 import { LandingFooter } from './components/LandingFooter';
 import { LandingNavbar } from './components/LandingNavbar';
-import { LimitationsSection } from './components/LimitationsSection';
 import { PlatformOverview } from './components/PlatformOverview';
 import { PrivacySection } from './components/PrivacySection';
-import { ProblemSolutionSection } from './components/ProblemSolutionSection';
 import { ProductPreview } from './components/ProductPreview';
 import { ResearchWorkflow } from './components/ResearchWorkflow';
 import { SourceTransparency } from './components/SourceTransparency';
@@ -23,19 +19,15 @@ export function LandingPage() {
         Skip to main content
       </a>
       <LandingNavbar />
-      <main id="main-content">
+      <main id="main-content" tabIndex={-1} className="scroll-mt-[72px] outline-none">
         <HeroSection />
         <PlatformOverview />
-        <ProblemSolutionSection />
         <ProductPreview />
-        <FeatureDirectory />
-        <FeatureShowcase />
         <ResearchWorkflow />
         <SourceTransparency />
         <AITransparency />
         <AudienceSection />
         <PrivacySection />
-        <LimitationsSection />
         <FAQSection />
         <FinalCTA />
       </main>

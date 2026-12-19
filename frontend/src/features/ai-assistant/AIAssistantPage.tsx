@@ -287,7 +287,7 @@ export function AIAssistantPage() {
         </div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         {/* Left Sidebar: Research History */}
         <Card className="lg:col-span-3">
           <CardHeader>
@@ -410,7 +410,7 @@ export function AIAssistantPage() {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Ask about methodology, findings, terminology, or literature..."
-              className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+              className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
             />
             <Button type="submit" loading={sending} icon={<Send className="h-4 w-4" />}>
               Send

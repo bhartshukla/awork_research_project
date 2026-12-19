@@ -2,10 +2,10 @@ import { Link } from 'react-router-dom';
 import { ArrowUp } from 'lucide-react';
 
 const platformLinks = [
-  { label: 'Platform', href: '#platform' },
-  { label: 'Features', href: '#features' },
+  { label: 'What you can do', href: '#platform' },
+  { label: 'Product', href: '#product' },
   { label: 'Workflow', href: '#workflow' },
-  { label: 'For Researchers', href: '#researchers' },
+  { label: 'Sources', href: '#sources' },
   { label: 'FAQ', href: '#faq' },
 ];
 
@@ -14,31 +14,26 @@ const workspaceLinks = [
   { label: 'Discover Papers', to: '/discover' },
   { label: 'Paper Library', to: '/library' },
   { label: 'Research Reports', to: '/reports' },
-  { label: 'Settings', to: '/settings' },
 ];
 
 const transparencyLinks = [
-  { label: 'Source transparency', href: '#sources' },
-  { label: 'AI transparency', href: '#ai' },
-  { label: 'Guest workspace & data', href: '#privacy' },
-  { label: 'Product limitations', href: '#limitations' },
-  { label: 'Product previews', href: '#preview' },
+  { label: 'Academic sources', href: '#sources' },
+  { label: 'AI assistance', href: '#ai' },
+  { label: 'Guest access & privacy', href: '#privacy' },
 ];
 
 export function LandingFooter() {
   return (
     <footer className="border-t border-[#E5EAF2] bg-white">
       <div className="mx-auto w-full max-w-[1200px] px-5 pb-8 pt-14 sm:px-8 lg:px-10">
-        <div className="grid gap-10 lg:grid-cols-[1.35fr_0.8fr_0.8fr_1fr]">
+        <div className="grid gap-10 lg:grid-cols-[1.4fr_0.85fr_0.85fr_1fr]">
           <div className="max-w-sm">
             <Link
               to="/"
               aria-label="AWORK.RE home"
               className="inline-flex min-h-11 items-center gap-2.5 rounded-md"
             >
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#DCE4F0] bg-[#F6F8FC]">
-                <img src="/awork-logo.svg" alt="" className="h-5 w-5" aria-hidden="true" />
-              </span>
+              <img src="/awork-logo.svg" alt="" className="h-7 w-7" aria-hidden="true" />
               <span className="text-[18px] font-bold tracking-[-0.035em] text-[#101B35]">
                 AWORK<span className="text-[#3867F5]">.RE</span>
               </span>
@@ -47,8 +42,8 @@ export function LandingFooter() {
               Research Smarter. Discover Deeper. Create Better.
             </p>
             <p className="mt-2 text-xs leading-relaxed text-[#566277]">
-              AI-Powered Academic Research &amp; Intelligence Workspace. Source-first by design,
-              with honest limits and optional local AI.
+              An academic research workspace for discovering literature, understanding papers,
+              organizing sources and preparing structured drafts.
             </p>
           </div>
 

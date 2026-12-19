@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Menu, X } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
 
 const NAV_ITEMS = [
   { label: 'Platform', href: '#platform' },
-  { label: 'Features', href: '#features' },
+  { label: 'Product', href: '#product' },
   { label: 'Workflow', href: '#workflow' },
-  { label: 'For Researchers', href: '#researchers' },
+  { label: 'Sources', href: '#sources' },
   { label: 'FAQ', href: '#faq' },
 ];
 
 const workspaceCta =
-  'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#3867F5] font-semibold text-white shadow-[0_8px_20px_-12px_rgba(56,103,245,0.85)] transition-colors hover:bg-[#2F5AD9]';
+  'inline-flex min-h-11 items-center justify-center rounded-lg bg-[#3867F5] font-semibold text-white transition-colors hover:bg-[#2F5AD9]';
 
 export function LandingNavbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -64,16 +64,14 @@ export function LandingNavbar() {
 
   return (
     <>
-      <header className="sticky top-0 z-50 border-b border-[#E5EAF2]/90 bg-white/90 backdrop-blur-xl">
+      <header className="sticky top-0 z-50 border-b border-[#E5EAF2] bg-white">
         <div className="mx-auto flex h-[72px] w-full max-w-[1200px] items-center justify-between gap-6 px-5 sm:px-8 lg:px-10">
           <Link
             to="/"
             aria-label="AWORK.RE home"
             className="inline-flex min-h-11 items-center gap-2.5 rounded-md"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#DCE4F0] bg-[#F6F8FC]">
-              <img src="/awork-logo.svg" alt="" className="h-5 w-5" aria-hidden="true" />
-            </span>
+            <img src="/awork-logo.svg" alt="" className="h-7 w-7" aria-hidden="true" />
             <span className="text-[17px] font-bold tracking-[-0.035em] text-[#101B35]">
               AWORK<span className="text-[#3867F5]">.RE</span>
             </span>
@@ -84,7 +82,7 @@ export function LandingNavbar() {
               <a
                 key={item.href}
                 href={item.href}
-                className="rounded-md py-2 text-[13px] font-medium text-[#566277] transition-colors hover:text-[#172033]"
+                className="rounded-md py-2 text-[13.5px] font-medium text-[#566277] transition-colors hover:text-[#172033]"
               >
                 {item.label}
               </a>
@@ -97,7 +95,6 @@ export function LandingNavbar() {
               className={`${workspaceCta} px-3 text-xs sm:px-4 sm:text-sm`}
             >
               Open Workspace
-              <ArrowRight className="hidden h-4 w-4 sm:block" aria-hidden="true" />
             </Link>
             <button
               ref={triggerRef}
@@ -130,9 +127,7 @@ export function LandingNavbar() {
               onClick={() => setMobileOpen(false)}
               className="inline-flex min-h-11 items-center gap-2.5 rounded-md"
             >
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#DCE4F0] bg-[#F6F8FC]">
-                <img src="/awork-logo.svg" alt="" className="h-5 w-5" aria-hidden="true" />
-              </span>
+              <img src="/awork-logo.svg" alt="" className="h-7 w-7" aria-hidden="true" />
               <span className="text-[17px] font-bold tracking-[-0.035em] text-[#101B35]">
                 AWORK<span className="text-[#3867F5]">.RE</span>
               </span>
@@ -155,10 +150,9 @@ export function LandingNavbar() {
                   key={item.href}
                   href={item.href}
                   onClick={() => setMobileOpen(false)}
-                  className="flex min-h-12 items-center justify-between rounded-lg px-3 text-[17px] font-semibold text-[#172033] transition-colors hover:bg-[#F6F8FC]"
+                  className="flex min-h-12 items-center rounded-lg px-3 text-[17px] font-semibold text-[#172033] transition-colors hover:bg-[#F6F8FC]"
                 >
                   {item.label}
-                  <ArrowRight className="h-4 w-4 text-[#68748A]" aria-hidden="true" />
                 </a>
               ))}
             </div>
@@ -170,7 +164,6 @@ export function LandingNavbar() {
                 className={`${workspaceCta} w-full px-4 text-sm`}
               >
                 Open Workspace
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
               <p className="mt-3 text-center text-xs leading-relaxed text-[#566277]">
                 Start exploring without mandatory registration.

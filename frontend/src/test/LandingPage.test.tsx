@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import { LandingPage } from '../features/landing/LandingPage';
-import { FEATURES } from '../features/landing/content';
+import { CAPABILITIES, FAQ_ITEMS, WORKFLOW_STEPS } from '../features/landing/content';
 
 function renderLanding() {
   return render(
@@ -14,17 +14,20 @@ function renderLanding() {
 }
 
 describe('AWORK.RE landing page', () => {
-  it('presents the exact hero positioning, CTAs, and guest note', () => {
+  it('presents the exact centered hero positioning, CTAs, and guest note', () => {
     renderLanding();
 
-    expect(
-      screen.getByText('ACADEMIC RESEARCH & INTELLIGENCE WORKSPACE')
-    ).toBeInTheDocument();
+    expect(screen.getByText('ACADEMIC RESEARCH WORKSPACE')).toBeInTheDocument();
     expect(
       screen.getByRole('heading', {
         level: 1,
-        name: 'Your Research Journey, Organized in One Workspace.',
+        name: 'Research, from discovery to a structured draft.',
       })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Find academic literature, understand research papers, organize projects, manage citations and prepare structured reports in one focused workspace.'
+      )
     ).toBeInTheDocument();
     expect(screen.getByText('Start exploring without mandatory registration.')).toBeInTheDocument();
 
@@ -32,11 +35,13 @@ describe('AWORK.RE landing page', () => {
     expect(workspaceLinks.length).toBeGreaterThanOrEqual(4);
     workspaceLinks.forEach((link) => expect(link).toHaveAttribute('href', '/dashboard'));
 
-    const exploreLink = screen.getByRole('link', { name: /Explore Features/i });
-    expect(exploreLink).toHaveAttribute('href', '#features');
+    expect(screen.getByRole('link', { name: 'Explore Platform' })).toHaveAttribute(
+      'href',
+      '#platform'
+    );
   });
 
-  it('exposes the required navigation labels and only guest workspace entry points', () => {
+  it('exposes the simplified navigation labels and only guest workspace entry points', () => {
     const { container } = renderLanding();
     const primaryNav = screen.getByRole('navigation', { name: 'Main navigation' });
 
@@ -44,17 +49,17 @@ describe('AWORK.RE landing page', () => {
       'href',
       '#platform'
     );
-    expect(within(primaryNav).getByRole('link', { name: 'Features' })).toHaveAttribute(
+    expect(within(primaryNav).getByRole('link', { name: 'Product' })).toHaveAttribute(
       'href',
-      '#features'
+      '#product'
     );
     expect(within(primaryNav).getByRole('link', { name: 'Workflow' })).toHaveAttribute(
       'href',
       '#workflow'
     );
-    expect(within(primaryNav).getByRole('link', { name: 'For Researchers' })).toHaveAttribute(
+    expect(within(primaryNav).getByRole('link', { name: 'Sources' })).toHaveAttribute(
       'href',
-      '#researchers'
+      '#sources'
     );
     expect(within(primaryNav).getByRole('link', { name: 'FAQ' })).toHaveAttribute('href', '#faq');
 
@@ -97,75 +102,85 @@ describe('AWORK.RE landing page', () => {
     });
   });
 
-  it('lists the verified feature categories, features, and plain status labels', () => {
+  it('shows the four capabilities and the four-stage research workflow', () => {
     renderLanding();
 
-    ['DISCOVER', 'ANALYZE', 'ORGANIZE', 'CREATE', 'RESEARCH INTELLIGENCE'].forEach(
-      (category) => {
-        expect(screen.getAllByText(category).length).toBeGreaterThanOrEqual(1);
-      }
-    );
-
-    expect(FEATURES).toHaveLength(11);
-    FEATURES.forEach((feature) => {
-      expect(screen.getByRole('heading', { level: 4, name: feature.name })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'One workspace for your research.' })).toBeInTheDocument();
+    CAPABILITIES.forEach((capability) => {
+      expect(screen.getByRole('heading', { level: 3, name: capability.title })).toBeInTheDocument();
+      expect(screen.getByText(capability.description)).toBeInTheDocument();
     });
 
-    const directory = document.querySelector('#features');
-    expect(directory).not.toBeNull();
-    if (directory) {
-      expect(
-        within(directory as HTMLElement).getAllByText('Available').length
-      ).toBeGreaterThanOrEqual(4);
-      expect(
-        within(directory as HTMLElement).getAllByText('Available with limits').length
-      ).toBeGreaterThanOrEqual(3);
-      expect(
-        within(directory as HTMLElement).getAllByText('Available · metadata-based').length
-      ).toBeGreaterThanOrEqual(2);
-      expect(
-        within(directory as HTMLElement).getAllByText('Optional local AI').length
-      ).toBeGreaterThanOrEqual(1);
-    }
+    expect(
+      screen.getByRole('heading', { name: 'A connected way to work through research.' })
+    ).toBeInTheDocument();
+    expect(WORKFLOW_STEPS).toHaveLength(4);
+    WORKFLOW_STEPS.forEach((stage) => {
+      expect(screen.getByText(stage.label)).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 3, name: stage.title })).toBeInTheDocument();
+    });
   });
 
-  it('shows the five workflow stages and source/trust guardrails', () => {
+  it('shows three illustrative product previews with route links', () => {
     renderLanding();
 
-    ['01 DISCOVER', '02 UNDERSTAND', '03 EXPLORE', '04 ORGANIZE', '05 CREATE'].forEach(
-      (stage) => {
-        expect(screen.getByText(stage)).toBeInTheDocument();
-      }
-    );
+    expect(screen.getByRole('heading', { name: 'A closer look at the workspace.' })).toBeInTheDocument();
+    expect(screen.getAllByRole('img')).toHaveLength(3);
+    expect(screen.getAllByText('Illustrative UI preview')).toHaveLength(3);
 
-    expect(screen.getByText('Every Research Claim Should Have a Source.')).toBeInTheDocument();
-    expect(screen.getAllByText('NO SOURCE. NO UNSUPPORTED FACTUAL CLAIM.').length).toBeGreaterThanOrEqual(
-      1
+    expect(screen.getByRole('link', { name: 'Open Discovery' })).toHaveAttribute('href', '/discover');
+    expect(screen.getByRole('link', { name: 'Open Paper Library' })).toHaveAttribute(
+      'href',
+      '/library'
     );
-    expect(
-      screen.getByRole('heading', { name: 'Give Your Research a More Organized Starting Point.' })
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText('Explore the guest workspace without mandatory registration.')
-    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open Research Reports' })).toHaveAttribute(
+      'href',
+      '/reports'
+    );
+  });
 
+  it('states academic sources, AI boundaries, audiences, guest privacy, and the final CTA', () => {
+    renderLanding();
+
+    expect(screen.getByRole('heading', { name: 'Built around academic sources.' })).toBeInTheDocument();
     ['OpenAlex', 'Semantic Scholar', 'Crossref', 'arXiv', 'Unpaywall'].forEach((provider) => {
-      expect(screen.getAllByText(provider).length).toBeGreaterThanOrEqual(1);
+      expect(screen.getByRole('heading', { level: 3, name: provider })).toBeInTheDocument();
     });
-
+    expect(screen.getAllByText('No source. No unsupported factual claim.').length).toBeGreaterThanOrEqual(1);
     expect(
-      screen.getByText(/does not automatically purge backend development-store records/i)
+      screen.getByRole('heading', { name: 'AI assistance with clear boundaries.' })
     ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Evidence Mode' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'General Mode' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'AI availability' })
+    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'For people working on research.' })).toBeInTheDocument();
+    ['Students', 'Postgraduate researchers', 'PhD scholars', 'Academic and independent researchers'].forEach(
+      (audience) => {
+        expect(screen.getByRole('heading', { level: 3, name: audience })).toBeInTheDocument();
+      }
+    );
+    expect(
+      screen.getByRole('heading', { name: 'Start exploring without creating an account.' })
+    ).toBeInTheDocument();
+    expect(screen.getByText(/does not purge backend development-store records/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Start organizing your research.' })).toBeInTheDocument();
+    expect(screen.getByText('No mandatory registration to begin.')).toBeInTheDocument();
   });
 
-  it('behaves as an accessible single-open FAQ accordion', async () => {
+  it('reduces the FAQ to eight questions and behaves as an accessible single-open accordion', async () => {
     const user = userEvent.setup();
     renderLanding();
 
+    expect(FAQ_ITEMS).toHaveLength(8);
+    expect(screen.getAllByRole('button', { expanded: false }).length).toBeGreaterThanOrEqual(7);
+    expect(
+      document.querySelectorAll('#faq h3 > button[aria-controls]')
+    ).toHaveLength(8);
+
     const firstQuestion = screen.getByRole('button', { name: 'What is AWORK.RE?' });
-    const secondQuestion = screen.getByRole('button', {
-      name: 'Do I need an account to use the workspace?',
-    });
+    const secondQuestion = screen.getByRole('button', { name: 'Who can use it?' });
 
     expect(firstQuestion).toHaveAttribute('aria-expanded', 'true');
     expect(secondQuestion).toHaveAttribute('aria-expanded', 'false');
@@ -183,7 +198,7 @@ describe('AWORK.RE landing page', () => {
 
     await user.click(secondQuestion);
     expect(secondQuestion).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByRole('region', { name: /Do I need an account/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: /Who can use it/ })).not.toBeInTheDocument();
   });
 
   it('opens and closes the mobile navigation with Escape and restores focus', async () => {

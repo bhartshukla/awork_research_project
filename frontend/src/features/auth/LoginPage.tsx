@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, ShieldCheck, Terminal } from 'lucide-react';
+import { ArrowLeft, ShieldCheck, Wrench } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
@@ -61,7 +61,7 @@ export function LoginPage() {
             {!isFirebaseConfigured && (
               <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-900/60 dark:bg-amber-950/30">
                 <div className="flex items-center gap-2 text-xs font-semibold text-amber-900 dark:text-amber-300">
-                  <Terminal className="h-4 w-4" />
+                  <Wrench className="h-4 w-4" aria-hidden="true" />
                   Local Development Mode
                 </div>
                 <p className="mt-1 text-xs text-amber-800 dark:text-amber-200/80">

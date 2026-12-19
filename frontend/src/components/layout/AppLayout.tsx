@@ -12,10 +12,10 @@ import {
   FolderKanban,
   GitCompareArrows,
   LayoutDashboard,
-  LogOut,
   Menu,
   Moon,
   Quote,
+  RotateCcw,
   Settings,
   StickyNote,
   Sun,
@@ -99,6 +99,7 @@ export function AppLayout() {
                   }`
                 }
                 title={collapsed ? item.label : undefined}
+                aria-label={collapsed ? item.label : undefined}
               >
                 <Icon className="h-4 w-4 shrink-0" />
                 {!collapsed && <span className="truncate">{item.label}</span>}
@@ -112,6 +113,8 @@ export function AppLayout() {
         <NavLink
           to="/profile"
           onClick={() => setMobileOpen(false)}
+          title={collapsed ? 'Profile' : undefined}
+          aria-label={collapsed ? 'Profile' : undefined}
           className={({ isActive }) =>
             `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
               isActive
@@ -126,6 +129,8 @@ export function AppLayout() {
         <NavLink
           to="/settings"
           onClick={() => setMobileOpen(false)}
+          title={collapsed ? 'Settings' : undefined}
+          aria-label={collapsed ? 'Settings' : undefined}
           className={({ isActive }) =>
             `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
               isActive
@@ -140,9 +145,11 @@ export function AppLayout() {
         <button
           type="button"
           onClick={handleResetWorkspace}
+          title={collapsed ? 'Reset guest workspace' : undefined}
+          aria-label={collapsed ? 'Reset guest workspace' : undefined}
           className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40 cursor-pointer"
         >
-          <LogOut className="h-4 w-4 shrink-0" />
+          <RotateCcw className="h-4 w-4 shrink-0" />
           {!collapsed && <span>Reset guest workspace</span>}
         </button>
       </div>
@@ -169,7 +176,7 @@ export function AppLayout() {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur-xs sm:px-6 dark:border-slate-800 dark:bg-slate-900/95">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200 bg-white px-4 sm:px-6 dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -196,6 +203,7 @@ export function AppLayout() {
             </button>
             <NavLink
               to="/profile"
+              aria-label={`Profile: ${user?.displayName || 'Guest Researcher'}`}
               className="flex items-center gap-2 rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
             >
               <div className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-700 text-xs font-semibold text-white">

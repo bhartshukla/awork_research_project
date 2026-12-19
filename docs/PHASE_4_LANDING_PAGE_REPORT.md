@@ -6,6 +6,8 @@
 
 Phase 4 replaced the previous AWORK.RE public landing page with a product-led, source-first landing experience built around the verified existing feature inventory. No backend files, routes, authentication behaviour, app shell, or internal dashboard pages were changed, no dependencies were added, and Phase 5 was not started.
 
+> **Post-Phase-4 refinement note (2026-12-17):** The landing page and selected shared surfaces were visually refined after Phase 4. This report remains the historical Phase 4 baseline (Inter font, 21 previews / 20 unique labels, hero workspace preview, reveal animations, 47/47 Phase 4 QA). Current values superseded by the refinement: global typeface is **Arimo**; the hero is a centered single column with the workspace preview removed; there are **20 labelled illustrative previews (19 unique labels)**; scroll-reveal animation was removed; final browser QA is **87/87** with 0 console/page/request errors, and Vitest is 13/13. See `docs/GLOBAL_DESIGN_REFINEMENT_REPORT.md` for the full refinement record and exact files changed.
+
 ---
 
 ## 1. Product positioning
