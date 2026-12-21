@@ -1,8 +1,6 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
 import { ChevronDown } from 'lucide-react';
 import { FAQ_ITEMS } from '../content';
-import { SectionHeading } from './SectionHeading';
 
 export function FAQSection() {
   const [openIndex, setOpenIndex] = useState<number | null>(0);
@@ -11,31 +9,32 @@ export function FAQSection() {
     <section
       id="faq"
       aria-labelledby="faq-heading"
-      className="scroll-mt-24 border-y border-[#E5EAF2] bg-[#F6F8FC] py-20 sm:py-24"
+      className="scroll-mt-24 bg-white py-20 sm:py-24"
     >
       <div className="mx-auto grid w-full max-w-[1200px] gap-10 px-5 sm:px-8 lg:grid-cols-[0.72fr_1.28fr] lg:gap-14 lg:px-10">
         <div>
-          <SectionHeading
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#2F5AD9]">
+            FAQ
+          </p>
+          <h2
             id="faq-heading"
-            eyebrow="FAQ"
-            title="Straight answers before you begin."
-            description="What AWORK.RE is, how it handles sources and AI, and what to know about guest data and citations."
-          />
+            className="mt-4 text-balance text-3xl font-semibold leading-[1.1] tracking-[-0.035em] text-[#101B35] sm:text-4xl lg:text-[2.65rem]"
+          >
+            Questions before you start.
+          </h2>
+          <p className="mt-4 max-w-xl text-base leading-relaxed text-[#566277] sm:text-[17px]">
+            What AWORK.RE is, how it handles sources and AI, and what to know about evidence, guest
+            data and research gaps.
+          </p>
 
           <div className="mt-8 border-l-2 border-[#DCE4F0] pl-4">
             <p className="text-[13px] leading-relaxed text-[#475467]">
               Take labels like{' '}
-              <span className="font-semibold text-[#172033]">unavailable</span>,{' '}
-              <span className="font-semibold text-[#172033]">insufficient evidence</span> and{' '}
+              <span className="font-semibold text-[#172033]">insufficient evidence</span>,{' '}
+              <span className="font-semibold text-[#172033]">partial results</span> and{' '}
               <span className="font-semibold text-[#172033]">metadata-derived</span> seriously. They
-              tell you what still needs checking.
+              show where a claim still needs checking.
             </p>
-            <Link
-              to="/dashboard"
-              className="mt-4 inline-flex min-h-10 items-center text-[13px] font-semibold text-[#2F5AD9] transition-colors hover:text-[#1F44B6]"
-            >
-              Open Workspace
-            </Link>
           </div>
         </div>
 

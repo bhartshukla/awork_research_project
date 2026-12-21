@@ -62,7 +62,7 @@ Use the existing AWORK.RE navy/blue/white/neutral system. Do not introduce a com
 - Prefer divisions, rules, borders, alignment, and spacing over cards nested inside cards.
 - Avoid `backdrop-blur`, translucent sticky headers, floating pill clusters, and decorative browser-window frames around everything.
 - Use at most one subtle shared surface shift per section (white to `#F6F8FC`), not alternating gradients.
-- No carousels, marquee text, fake dashboards in heroes, floating notification chips, or "scroll to explore" mouse animations.
+- No carousels, marquee text, unlabelled fake dashboards in heroes, floating notification chips, or "scroll to explore" mouse animations.
 
 ### 2.5 Motion
 
@@ -87,7 +87,7 @@ Do not invent, stage, or imply:
 - pricing, plans, or enterprise features that do not exist;
 - fake browser previews that show results as if they came from live data.
 
-Illustrative UI previews must be labelled as illustrative/static, exposed as `role="img"` with a descriptive `aria-label`, and show honest empty or instructional states. They must not contain invented sample papers or citations.
+Illustrative UI previews must be labelled as illustrative/static — with a visible caption or badge, and either `role="img"` with a descriptive `aria-label` or a semantic figure with a visible caption — and show honest empty, placeholder, or instructional states. They must not contain invented sample papers, citations, counts, findings, or metrics.
 
 ### 3.2 No fake trust signals
 
@@ -120,33 +120,37 @@ Prefer specific verbs and nouns: find, read, compare, organize, cite, draft, exp
 
 ### 3.5 Landing page information architecture
 
-The public landing page keeps this order and scope:
+The public landing page positions AWORK.RE as an **Academic Research Intelligence Platform**, with **Research Gap Explorer** as the flagship capability and all other workspace tools as supporting capabilities. It keeps this order and scope:
 
 1. Navigation
-2. Hero
-3. What you can do
-4. Product experience
-5. Research workflow
-6. Academic sources and evidence
-7. Who it is for
-8. Guest access and privacy
-9. FAQ (eight concise questions)
-10. Final CTA
-11. Footer
+2. Hero with illustrative research-intelligence preview
+3. The Problem
+4. Flagship Research Gap Explorer
+5. How AWORK.RE Works
+6. Supporting Workspace
+7. Academic Sources and Evidence
+8. AI Assistance
+9. Who It Is For
+10. Guest Access and Privacy
+11. FAQ (ten concise questions)
+12. Final CTA
+13. Footer
 
 Section rules:
 
-- **Hero:** centered, typography-led, no right-side preview or illustration. Use the exact eyebrow `ACADEMIC RESEARCH WORKSPACE`, headline `Research, from discovery to a structured draft.`, supporting text, primary CTA `Open Workspace` to `/dashboard`, secondary CTA `Explore Platform` to `#platform`, and note `Start exploring without mandatory registration.`
-- **What you can do:** exactly four activities: Discover, Understand, Organize, Create.
-- **Product experience:** exactly three labelled illustrative previews: Academic Paper Discovery, Paper Library, Research Reports; each links to its real route.
-- **Workflow:** four stages: Discover, Understand, Organize, Create; describe a suggested rhythm, not an automated pipeline.
-- **Sources and evidence:** OpenAlex, Semantic Scholar, Crossref, arXiv, plus Unpaywall clearly marked optional; state source-first boundaries without an essay.
-- **AI:** concise; cover Evidence Mode, General Mode, and Ollama availability/limits.
-- **Audience:** four groups: Students, Postgraduate researchers, PhD scholars, Academic and independent researchers.
-- **Guest access and privacy:** concise summary of localStorage identity, IndexedDB workspace data, backend mirror when available, JSON export, and reset behaviour (reset does not purge backend dev-store records).
-- **FAQ:** exactly eight questions, accessible single-open accordion.
-- **Final CTA:** exact headline `Start organizing your research.`, `Open Workspace` to `/dashboard`, note `No mandatory registration to begin.`
-- **Footer:** compact platform, workspace, and transparency links; no dead links, no login/signup CTAs.
+- **Navigation:** sticky, minimal; original logo + `AWORK.RE`; links `Platform` (`#platform`), `Research Intelligence` (`#research-intelligence`), `How It Works` (`#how-it-works`), `Academic Sources` (`#sources`), `FAQ` (`#faq`); right-side `Open Workspace` → `/dashboard`; `Sign In` only when the application actually supports a routed sign-in flow (currently it does not, so it is omitted); accessible mobile dialog.
+- **Hero:** eyebrow `ACADEMIC RESEARCH INTELLIGENCE PLATFORM`; headline `Don't just find research. Discover what research is missing.`; supporting copy `AWORK.RE helps you explore academic literature, understand existing studies, identify potential research gaps and develop evidence-backed research questions.`; primary CTA `Explore Research Intelligence` → `#research-intelligence`; secondary CTA `Open Workspace` → `/dashboard`; illustrative preview containing `Research topic` with placeholder `Enter a research topic, e.g. AI in early mental health detection...`, CTA `Explore Research Gaps` → `/gap-explorer`, and labelled panels `Literature overview`, `Research themes`, `Reported limitations`, `Potential research gaps`, `Evidence references`. The preview must be visibly labelled illustrative and contain no fabricated papers, counts, citations, or findings. The topic input is read-only because no workspace route consumes a prefilled topic.
+- **The Problem:** headline `Finding papers is easy. Knowing what to research is harder.`; three numbered challenges (Too much literature; Scattered research evidence; Unclear research direction); conclusion `AWORK.RE connects literature discovery with evidence-based research direction.`
+- **Flagship Research Gap Explorer:** strongest visual emphasis after the hero (navy band). Headline `Discover the opportunities hidden in existing research.`; description; five connected stages (01 Literature Landscape, 02 Research Limitations, 03 Potential Research Gaps, 04 Research Questions, 05 Evidence Trail); CTA `Explore Research Gap Intelligence` → `/gap-explorer`; integrity copy using `Potential gap in the retrieved literature`, never claiming global unexplored status, separating author-reported limitations from system-generated observations, never fabricating references, and never treating AI confidence as proof.
+- **How AWORK.RE Works:** headline `From a research topic to a research direction.`; four stages Discover, Understand, Analyze (visually highlighted as the core intelligence stage), Create.
+- **Supporting Workspace:** headline `Everything you need to continue your research.`; eight tools (Academic Paper Discovery, Paper Library, PDF Reader and Analysis, AI Research Assistant, Research Projects, Notes and Knowledge Organization, Citation Management, Structured Research Reports) linked to real routes; framed as supporting the research intelligence workflow and visually quieter than the flagship section.
+- **Academic Sources and Evidence:** headline `Research intelligence built on academic sources.`; actual providers OpenAlex, Semantic Scholar, Crossref, arXiv, and Unpaywall marked optional open-access enrichment, not a primary Discovery provider; principle `NO SOURCE. NO UNSUPPORTED FACTUAL CLAIM.`; supporting copy distinguishing retrieved metadata, accessible content and generated suggestions, with coverage/availability limits.
+- **AI Assistance:** headline `AI assistance, grounded in research context.`; Evidence Mode, General Mode, and optional local Ollama runtime; clearly not the product identity; suggestions are not automatically verified academic evidence.
+- **Who It Is For:** four groups: Undergraduate and postgraduate students, Research scholars, PhD researchers, Academic and independent researchers; no promises of grades, publication or guaranteed outcomes.
+- **Guest Access and Privacy:** guest-first access, browser storage (localStorage identity, IndexedDB workspace), backend development-store mirroring where reachable, JSON export, accurate reset behaviour (confirmation required; backend reset for the active identity when reachable, local clear and guest UID rotation; warns when backend records could not be cleared), and no guaranteed cross-device synchronization.
+- **FAQ:** exactly ten questions listed in `frontend/src/features/landing/content.ts`; accessible single-open accordion.
+- **Final CTA:** headline `Your next research idea starts with better understanding.`; supporting copy; primary `Open AWORK.RE` → `/dashboard`; secondary `Explore the Platform` → `#platform`.
+- **Footer:** brand `AWORK.RE`, description, links Platform, Research Intelligence, Academic Sources, FAQ, Open Workspace, principle `No source. No unsupported factual claim.`; no dead links, no login/signup CTAs.
 
 Do not add extra landing sections, technical appendices, QA notes, or repeated feature directories without an explicit request.
 

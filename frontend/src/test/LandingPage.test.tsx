@@ -4,11 +4,16 @@ import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import { LandingPage } from '../features/landing/LandingPage';
 import {
+  ACADEMIC_PROVIDERS,
+  AI_MODES,
+  AUDIENCE_PROFILES,
   FAQ_ITEMS,
   GAP_EXPLORER_STAGES,
+  GUEST_FACTS,
   NAV_LINKS,
   RESEARCH_CHALLENGES,
   WORKFLOW_STAGES,
+  WORKSPACE_FEATURES,
 } from '../features/landing/content';
 
 function renderLanding() {
@@ -57,11 +62,15 @@ describe('AWORK.RE landing page', () => {
       'href',
       '/gap-explorer'
     );
-    ['Literature overview', 'Research themes', 'Reported limitations', 'Potential research gaps', 'Evidence references'].forEach(
-      (label) => {
-        expect(screen.getByText(label)).toBeInTheDocument();
-      }
-    );
+    [
+      'Literature overview',
+      'Research themes',
+      'Reported limitations',
+      'Potential research gaps',
+      'Evidence references',
+    ].forEach((label) => {
+      expect(screen.getByText(label)).toBeInTheDocument();
+    });
     expect(
       screen.getByText(/no real papers, counts, findings, or citations are shown/i)
     ).toBeInTheDocument();
@@ -78,7 +87,9 @@ describe('AWORK.RE landing page', () => {
         item.href
       );
     });
-    expect(within(primaryNav).queryByRole('link', { name: /sign in|log in|login/i })).not.toBeInTheDocument();
+    expect(
+      within(primaryNav).queryByRole('link', { name: /sign in|log in|login/i })
+    ).not.toBeInTheDocument();
 
     const hrefs = Array.from(container.querySelectorAll<HTMLAnchorElement>('a[href]')).map(
       (link) => link.getAttribute('href') ?? ''
@@ -120,6 +131,19 @@ describe('AWORK.RE landing page', () => {
     });
   });
 
+  it('uses one h1 and never skips heading levels', () => {
+    const { container } = renderLanding();
+    const headings = Array.from(container.querySelectorAll<HTMLHeadingElement>('h1, h2, h3, h4, h5, h6'));
+
+    expect(container.querySelectorAll('h1')).toHaveLength(1);
+    let previousLevel = 0;
+    headings.forEach((heading) => {
+      const level = Number(heading.tagName.slice(1));
+      expect(level).toBeLessThanOrEqual(previousLevel + 1);
+      previousLevel = level;
+    });
+  });
+
   it('explains the research problem and positions Research Gap Explorer as the flagship capability', () => {
     renderLanding();
 
@@ -157,13 +181,17 @@ describe('AWORK.RE landing page', () => {
     });
     GAP_EXPLORER_STAGES.forEach((stage) => {
       expect(within(stageList).getByText(stage.step)).toBeInTheDocument();
-      expect(within(stageList).getByRole('heading', { level: 3, name: stage.title })).toBeInTheDocument();
+      expect(
+        within(stageList).getByRole('heading', { level: 3, name: stage.title })
+      ).toBeInTheDocument();
       stage.points.forEach((point) => {
         expect(within(stageList).getByText(point)).toBeInTheDocument();
       });
     });
 
-    expect(screen.getAllByText('Potential gap in the retrieved literature.').length).toBeGreaterThanOrEqual(1);
+    expect(
+      screen.getAllByText('Potential gap in the retrieved literature.').length
+    ).toBeGreaterThanOrEqual(1);
     expect(
       within(flagship).getByText(
         'Absence from retrieved results is never treated as proof that a topic is globally unexplored.'
@@ -196,63 +224,151 @@ describe('AWORK.RE landing page', () => {
     expect(within(workflowSection).getAllByText('Core intelligence stage')).toHaveLength(1);
   });
 
-  // Legacy sections below remain until the next redesign milestone replaces them.
-  it('shows three illustrative product previews with route links', () => {
+  it('lists the eight supporting workspace tools with working route links', () => {
     renderLanding();
 
-    expect(screen.getByRole('heading', { name: 'A closer look at the workspace.' })).toBeInTheDocument();
-    expect(screen.getAllByRole('img')).toHaveLength(3);
-    expect(screen.getAllByText('Illustrative UI preview')).toHaveLength(3);
-
-    expect(screen.getByRole('link', { name: 'Open Discovery' })).toHaveAttribute('href', '/discover');
-    expect(screen.getByRole('link', { name: 'Open Paper Library' })).toHaveAttribute(
-      'href',
-      '/library'
-    );
-    expect(screen.getByRole('link', { name: 'Open Research Reports' })).toHaveAttribute(
-      'href',
-      '/reports'
-    );
-  });
-
-  it('states academic sources, AI boundaries, audiences, guest privacy, and the final CTA', () => {
-    renderLanding();
-
-    expect(screen.getByRole('heading', { name: 'Built around academic sources.' })).toBeInTheDocument();
-    ['OpenAlex', 'Semantic Scholar', 'Crossref', 'arXiv', 'Unpaywall'].forEach((provider) => {
-      expect(screen.getByRole('heading', { level: 3, name: provider })).toBeInTheDocument();
+    const workspaceSection = screen.getByRole('region', {
+      name: 'Everything you need to continue your research.',
     });
-    expect(screen.getAllByText('No source. No unsupported factual claim.').length).toBeGreaterThanOrEqual(1);
+    expect(WORKSPACE_FEATURES).toHaveLength(8);
+    WORKSPACE_FEATURES.forEach((feature) => {
+      expect(
+        within(workspaceSection).getByRole('heading', { level: 3, name: feature.title })
+      ).toBeInTheDocument();
+      expect(within(workspaceSection).getByText(feature.description)).toBeInTheDocument();
+      feature.links.forEach((link) => {
+        expect(within(workspaceSection).getByRole('link', { name: link.label })).toHaveAttribute(
+          'href',
+          link.to
+        );
+      });
+    });
     expect(
-      screen.getByRole('heading', { name: 'AI assistance with clear boundaries.' })
+      within(workspaceSection).getByText(/Research Gap\s+Explorer is where the evidence comes together\./)
     ).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 3, name: 'Evidence Mode' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 3, name: 'General Mode' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 3, name: 'AI availability' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'For people working on research.' })).toBeInTheDocument();
-    ['Students', 'Postgraduate researchers', 'PhD scholars', 'Academic and independent researchers'].forEach(
-      (audience) => {
-        expect(screen.getByRole('heading', { level: 3, name: audience })).toBeInTheDocument();
-      }
-    );
-    expect(
-      screen.getByRole('heading', { name: 'Start exploring without creating an account.' })
-    ).toBeInTheDocument();
-    expect(screen.getByText(/does not purge backend development-store records/i)).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Start organizing your research.' })).toBeInTheDocument();
-    expect(screen.getByText('No mandatory registration to begin.')).toBeInTheDocument();
   });
 
-  it('reduces the FAQ to eight questions and behaves as an accessible single-open accordion', async () => {
+  it('states the academic sources, source-first principle, and evidence limitations', () => {
+    renderLanding();
+
+    const sourcesSection = screen.getByRole('region', {
+      name: 'Research intelligence built on academic sources.',
+    });
+    expect(ACADEMIC_PROVIDERS).toHaveLength(5);
+    ACADEMIC_PROVIDERS.forEach((provider) => {
+      expect(
+        within(sourcesSection).getByRole('heading', { level: 3, name: provider.name })
+      ).toBeInTheDocument();
+      expect(within(sourcesSection).getByText(provider.role)).toBeInTheDocument();
+      expect(within(sourcesSection).getByText(provider.tag)).toBeInTheDocument();
+    });
+    expect(
+      within(sourcesSection).getByText('NO SOURCE. NO UNSUPPORTED FACTUAL CLAIM.')
+    ).toBeInTheDocument();
+    expect(
+      within(sourcesSection).getByText(
+        'AWORK.RE distinguishes retrieved metadata, accessible paper content and generated suggestions. Evidence availability and coverage depend on the sources retrieved.'
+      )
+    ).toBeInTheDocument();
+    expect(
+      within(sourcesSection).getByText(/Unpaywall is optional open-access enrichment, not a primary Discovery search provider\./)
+    ).toBeInTheDocument();
+    expect(
+      within(sourcesSection).getByText(/Retrieval is not verification\./)
+    ).toBeInTheDocument();
+  });
+
+  it('separates AI modes and describes the optional local Ollama runtime', () => {
+    renderLanding();
+
+    const aiSection = screen.getByRole('region', {
+      name: 'AI assistance, grounded in research context.',
+    });
+    expect(AI_MODES).toHaveLength(2);
+    AI_MODES.forEach((mode) => {
+      expect(
+        within(aiSection).getByRole('heading', { level: 3, name: mode.label })
+      ).toBeInTheDocument();
+      expect(within(aiSection).getByText(mode.description)).toBeInTheDocument();
+    });
+    expect(
+      within(aiSection).getByRole('heading', { level: 3, name: 'Optional local runtime' })
+    ).toBeInTheDocument();
+    expect(
+      within(aiSection).getByText(/AI responses require a locally configured and running Ollama runtime\./)
+    ).toBeInTheDocument();
+    expect(
+      within(aiSection).getByText(/remain usable without Ollama/)
+    ).toBeInTheDocument();
+  });
+
+  it('describes the audience without promising grades, publication, or outcomes', () => {
+    renderLanding();
+
+    const audienceSection = screen.getByRole('region', {
+      name: 'For students and researchers shaping a research direction.',
+    });
+    expect(AUDIENCE_PROFILES).toHaveLength(4);
+    AUDIENCE_PROFILES.forEach((profile) => {
+      expect(
+        within(audienceSection).getByRole('heading', { level: 3, name: profile.title })
+      ).toBeInTheDocument();
+      expect(within(audienceSection).getByText(profile.description)).toBeInTheDocument();
+    });
+    expect(
+      within(audienceSection).getByText(/It does not promise grades, publication or guaranteed\s+research outcomes\./)
+    ).toBeInTheDocument();
+  });
+
+  it('explains guest storage, export, and the actual reset behaviour', () => {
+    renderLanding();
+
+    const privacySection = screen.getByRole('region', {
+      name: 'Start researching without mandatory registration.',
+    });
+    GUEST_FACTS.forEach((fact) => {
+      expect(
+        within(privacySection).getByRole('heading', { level: 3, name: fact.label })
+      ).toBeInTheDocument();
+      expect(within(privacySection).getByText(fact.text)).toBeInTheDocument();
+    });
+    expect(
+      within(privacySection).getByText(/Reset Guest Workspace requires confirmation\./)
+    ).toBeInTheDocument();
+    expect(
+      within(privacySection).getByText(/deletes\s+backend records for the active identity/)
+    ).toBeInTheDocument();
+    expect(
+      within(privacySection).getByText(/interface reports\s+that backend records could not be cleared\./)
+    ).toBeInTheDocument();
+    expect(
+      within(privacySection).getByText(/does not guarantee cross-device synchronization/)
+    ).toBeInTheDocument();
+  });
+
+  it('reduces the FAQ to ten questions and behaves as an accessible single-open accordion', async () => {
     const user = userEvent.setup();
     renderLanding();
 
-    expect(FAQ_ITEMS).toHaveLength(8);
-    expect(screen.getAllByRole('button', { expanded: false }).length).toBeGreaterThanOrEqual(7);
-    expect(document.querySelectorAll('#faq h3 > button[aria-controls]')).toHaveLength(8);
+    expect(FAQ_ITEMS).toHaveLength(10);
+    expect(FAQ_ITEMS.map((item) => item.question)).toEqual([
+      'What is AWORK.RE?',
+      'How is it different from academic paper search engines?',
+      'What is Research Gap Explorer?',
+      'Which academic sources are supported?',
+      'How are potential research gaps identified?',
+      'Does AWORK.RE provide verified research evidence?',
+      'Do I need an account?',
+      'Does AI require Ollama?',
+      'Can I use it without AI?',
+      'Where is my guest workspace data stored?',
+    ]);
+    expect(document.querySelectorAll('#faq h3 > button[aria-controls]')).toHaveLength(10);
 
     const firstQuestion = screen.getByRole('button', { name: 'What is AWORK.RE?' });
-    const secondQuestion = screen.getByRole('button', { name: 'Who can use it?' });
+    const secondQuestion = screen.getByRole('button', {
+      name: 'How is it different from academic paper search engines?',
+    });
 
     expect(firstQuestion).toHaveAttribute('aria-expanded', 'true');
     expect(secondQuestion).toHaveAttribute('aria-expanded', 'false');
@@ -270,7 +386,59 @@ describe('AWORK.RE landing page', () => {
 
     await user.click(secondQuestion);
     expect(secondQuestion).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByRole('region', { name: /Who can use it/ })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('region', {
+        name: 'How is it different from academic paper search engines?',
+      })
+    ).not.toBeInTheDocument();
+  });
+
+  it('closes with the final CTA and a footer with required links and principle', () => {
+    renderLanding();
+
+    const finalCta = screen.getByRole('region', {
+      name: 'Your next research idea starts with better understanding.',
+    });
+    expect(
+      within(finalCta).getByText(
+        'Explore existing research, examine its limitations and develop your next research direction with evidence.'
+      )
+    ).toBeInTheDocument();
+    expect(within(finalCta).getByRole('link', { name: 'Open AWORK.RE' })).toHaveAttribute(
+      'href',
+      '/dashboard'
+    );
+    expect(within(finalCta).getByRole('link', { name: 'Explore the Platform' })).toHaveAttribute(
+      'href',
+      '#platform'
+    );
+
+    const footer = screen.getByRole('contentinfo');
+    expect(
+      within(footer).getByText(
+        'An academic research intelligence platform for discovering literature, understanding evidence and developing research directions.'
+      )
+    ).toBeInTheDocument();
+    expect(
+      within(footer).getByText('No source. No unsupported factual claim.')
+    ).toBeInTheDocument();
+    expect(within(footer).getByRole('link', { name: 'Platform' })).toHaveAttribute(
+      'href',
+      '#platform'
+    );
+    expect(within(footer).getByRole('link', { name: 'Research Intelligence' })).toHaveAttribute(
+      'href',
+      '#research-intelligence'
+    );
+    expect(within(footer).getByRole('link', { name: 'Academic Sources' })).toHaveAttribute(
+      'href',
+      '#sources'
+    );
+    expect(within(footer).getByRole('link', { name: 'FAQ' })).toHaveAttribute('href', '#faq');
+    expect(within(footer).getByRole('link', { name: 'Open Workspace' })).toHaveAttribute(
+      'href',
+      '/dashboard'
+    );
   });
 
   it('opens and closes the mobile navigation with Escape and restores focus', async () => {
@@ -284,7 +452,10 @@ describe('AWORK.RE landing page', () => {
     expect(dialog).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Close navigation' })).toHaveFocus();
     NAV_LINKS.forEach((item) => {
-      expect(within(dialog).getByRole('link', { name: item.label })).toHaveAttribute('href', item.href);
+      expect(within(dialog).getByRole('link', { name: item.label })).toHaveAttribute(
+        'href',
+        item.href
+      );
     });
 
     await user.keyboard('{Escape}');

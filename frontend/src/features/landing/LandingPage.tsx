@@ -1,16 +1,16 @@
-import { AITransparency } from './components/AITransparency';
+import { AIAssistanceSection } from './components/AIAssistanceSection';
+import { AcademicSourcesSection } from './components/AcademicSourcesSection';
 import { AudienceSection } from './components/AudienceSection';
 import { FAQSection } from './components/FAQSection';
 import { FinalCTA } from './components/FinalCTA';
 import { GapExplorerShowcase } from './components/GapExplorerShowcase';
+import { GuestPrivacySection } from './components/GuestPrivacySection';
 import { HeroSection } from './components/HeroSection';
 import { HowItWorksSection } from './components/HowItWorksSection';
 import { LandingFooter } from './components/LandingFooter';
 import { LandingNavbar } from './components/LandingNavbar';
-import { PrivacySection } from './components/PrivacySection';
-import { ProductPreview } from './components/ProductPreview';
 import { ResearchProblemSection } from './components/ResearchProblemSection';
-import { SourceTransparency } from './components/SourceTransparency';
+import { SupportingWorkspaceSection } from './components/SupportingWorkspaceSection';
 import './landing.css';
 
 export function LandingPage() {
@@ -25,11 +25,11 @@ export function LandingPage() {
         <ResearchProblemSection />
         <GapExplorerShowcase />
         <HowItWorksSection />
-        <ProductPreview />
-        <SourceTransparency />
-        <AITransparency />
+        <SupportingWorkspaceSection />
+        <AcademicSourcesSection />
+        <AIAssistanceSection />
         <AudienceSection />
-        <PrivacySection />
+        <GuestPrivacySection />
         <FAQSection />
         <FinalCTA />
       </main>

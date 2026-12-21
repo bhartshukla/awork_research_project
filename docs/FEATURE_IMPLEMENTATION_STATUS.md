@@ -1,13 +1,15 @@
 # Feature Implementation Status (AWORK.RE)
 
-**Updated:** 2026-12-21 (Phase 6A Research Gap Explorer incremental work; earlier Phase 3/landing sections remain historical)
+**Updated:** 2026-12-21 (homepage strategic redesign; Phase 6A Research Gap Explorer incremental work; earlier Phase 3/landing sections remain historical)
 
 Implementation legend: **Implemented**, **Partially implemented**, **Demo-only**, **Requires live provider/config**, **Planned/Future**.
 QA status legend: **PASS** = tested and working, **PARTIAL** = some workflows work/others remain unverified, **FAIL** = tested and broken, **NOT TESTED** = not actually tested.
 
 - Phase 6A final report (sections A-N): `docs/PHASE_6A_FINAL_REPORT.md`
 Full evidence:
-- Landing page content & UX redesign (current) and 69-check browser QA: `docs/LANDING_PAGE_CONTENT_AND_UX_REDESIGN_REPORT.md`
+- Homepage strategic redesign (current) and browser QA: `docs/HOMEPAGE_STRATEGIC_REDESIGN_REPORT.md`
+- Homepage redesign plan: `docs/HOMEPAGE_STRATEGIC_REDESIGN_PLAN.md`
+- Landing page content & UX redesign, 2026-12-19 (historical, superseded): `docs/LANDING_PAGE_CONTENT_AND_UX_REDESIGN_REPORT.md`
 - Anti-AI UI design rules: `docs/design/ANTI_AI_UI_DESIGN_RULES.md`
 - Global design refinement, Arimo typography, icon audit, and refinement QA (historical): `docs/GLOBAL_DESIGN_REFINEMENT_REPORT.md`
 - Phase 4 landing page redesign and browser QA (historical): `docs/PHASE_4_LANDING_PAGE_REPORT.md`
@@ -16,12 +18,28 @@ Full evidence:
 ## Core platform
 | Area | Implementation status | Phase 3 QA | Notes |
 |------|-----------------------|------------|-------|
-| Public landing page | Implemented | **PASS** (landing redesign: 69/69) | Simplified public page rebuilt 2026-12-19 (see current landing section below and `docs/LANDING_PAGE_CONTENT_AND_UX_REDESIGN_REPORT.md`): centered typography-led hero with exact new copy, four capabilities, three labelled illustrative previews, four-stage workflow, concise sources/AI/audiences/guest-privacy content, eight-question FAQ, exact final CTA, compact footer; `Open Workspace` enters `/dashboard`; no login/signup CTA; zero overflow, console, page, or request errors at five required viewports; earlier Phase 4 47/47 and refinement 87/87 results are historical |
+| Public landing page | Implemented | **PASS** (homepage redesign; see current section below) | Repositioned 2026-12-21 as an Academic Research Intelligence Platform with Research Gap Explorer as the flagship (`docs/HOMEPAGE_STRATEGIC_REDESIGN_REPORT.md`): 13-section architecture (nav, two-column hero with labelled illustrative research-intelligence preview, problem, navy flagship Gap Explorer with 5 stages, 4-stage workflow with Analyze highlighted, 8 supporting tools, sources, AI, audiences, guest privacy, 10-question FAQ, final CTA, footer); `Open Workspace` → `/dashboard`; no login/signup CTA; 0 overflow/console/page errors on landing at five viewports; earlier landing redesign 69/69 and Phase 4 47/47 results are historical |
 | App shell (sidebar/header) | Partially implemented | **PASS** (existing shell) | Existing routes available on desktop and mobile nav; many prompt-specified future modules are still absent (see Planned/Future rows) |
 | Theme (light/dark) | Implemented | **PASS** | Settings and header toggle verified dark/light |
 | Toasts/errors | Implemented | **PASS** | Toast cap/mobile positioning improved; error boundaries present; success/error feedback verified in tested flows |
 
-## Public landing page (current — content & UX redesign, 2026-12-19)
+## Public landing page (current — strategic homepage redesign, 2026-12-21)
+
+| Area | Implementation status | QA | Notes |
+|------|-----------------------|----|-------|
+| Landing page (`/`) | Implemented | **PASS** | Academic Research Intelligence Platform positioning; 13 sections: sticky navigation, two-column hero with labelled illustrative research-intelligence preview, problem, navy flagship Research Gap Explorer (5 connected stages + integrity panel), 4-stage workflow (Analyze highlighted), 8-tool supporting workspace directory, sources/evidence, AI assistance, audiences, guest privacy, 10-question FAQ, final CTA, footer |
+| Landing navigation & mobile menu | Implemented | **PASS** | Labels Platform, Research Intelligence, How It Works, Academic Sources, FAQ; `Open Workspace` → `/dashboard`; `Sign In` intentionally omitted because no routed sign-in flow exists; mobile dialog focus trap, Escape dismissal, focus restoration, scroll lock, and anchor navigation verified |
+| Hero preview & topic input | Implemented | **PASS** | Clearly labelled "Illustrative preview" figure with read-only `Research topic` input (required placeholder), `Explore Research Gaps` → live `/gap-explorer`, and labelled panels (Literature overview with em-dash placeholders, Research themes, Reported limitations, Potential research gaps, Evidence references); no fabricated papers, counts, citations, or findings |
+| Landing content claims | Implemented | **PASS** (truthfulness); live AI **NOT TESTED** | Hero, problem, flagship stages, workflow, supporting tools, providers (OpenAlex, Semantic Scholar, Crossref, arXiv, optional Unpaywall), AI modes/Ollama runtime, audiences, guest storage/export/reset, 10 FAQs, final CTA and footer verified against current implementation and `docs/`; reset copy now matches actual backend-aware reset behaviour |
+| FAQ accordion | Implemented | **PASS** | Exactly 10 required questions; single-open accessible accordion with `aria-expanded`/`aria-controls`, answer regions, mouse and keyboard operation verified |
+| SEO / social metadata | Implemented | **PASS** | Title `AWORK.RE — Academic Research Intelligence Platform`; matching meta/Open Graph/Twitter description using the new positioning; `theme-color`; Arimo font link preserved; no canonical, `og:url`, `og:image`, or unsupported structured data added because no production domain/social asset is confirmed |
+| Landing accessibility & reduced motion | Implemented | **PASS** (scoped checks) | One `h1`, 0 skipped heading levels, labelled sections/navigation, skip link, focus-visible outlines, 44px touch targets, keyboard-operable nav/FAQ, single subtle hero-preview entrance animation disabled under `prefers-reduced-motion`; no axe-core, screen-reader, or physical-device audit performed |
+| Landing browser QA & tests | Implemented | **PASS** | Headless Chromium at 375×812, 390×844, 768×1024, 1366×768, 1440×900: 0 overflow, 0 missing anchors, 0 login/signup links, 1 `h1`, 0 skipped heading levels, 0 console/page/failed requests on `/`, CTA routes `/gap-explorer` and `/dashboard` render, all five nav anchors land 96 px below the sticky header, mobile dialog + focus trap + Escape/focus restore, FAQ accordion, reduced motion, Arimo computed. Frontend Vitest: **44 passed** across 6 files (LandingPage 14, App 2, GapExplorerPage 16, guestWorkspace 7, guestIdentity 3, notesAutosave 2) |
+
+## Public landing page (historical — content & UX redesign, 2026-12-19)
+
+> Superseded by the 2026-12-21 strategic homepage redesign above. Retained for historical reference.
+
 | Area | Implementation status | QA | Notes |
 |------|-----------------------|----|-------|
 | Landing page (`/`) | Implemented | **PASS** | Simplified public architecture (navigation + 10 main sections + footer): sticky navigation, centered typography-led hero (no preview), what you can do (4 capabilities), product experience (3 previews), 4-stage research workflow, academic sources & evidence, concise AI section, 4 audience groups, guest access & privacy summary, 8-question FAQ, final CTA, compact footer |
@@ -52,7 +70,7 @@ Full evidence:
 | Local dev sign-in | Implemented | **PASS** (via guest flow) | Dev-local token flow used when Firebase is unconfigured and not production |
 | Mandatory auth removal (guest access) | Implemented | **PASS** | No `ProtectedRoute` wrapper and no `/login` redirect; all 13 existing routes load directly as guest |
 | Guest local workspace | Implemented (core data) | **PASS** | Guest identity + dev-local token; API-first with IndexedDB fallback verified with API aborted; structured data persists after refresh |
-| Guest Workspace reset | Implemented | **PASS** | Confirmation required; cancel safe; confirm calls backend reset for active identity when reachable, clears workspace IndexedDB/local keys (theme preserved) and rotates guest UID; backend records for current identity deleted when reachable; frozen landing copy still states older behavior |
+| Guest Workspace reset | Implemented | **PASS** | Confirmation required; cancel safe; confirm calls backend reset for active identity when reachable, clears workspace IndexedDB/local keys (theme preserved) and rotates guest UID; backend records for current identity deleted when reachable; landing copy updated 2026-12-21 to describe current behavior |
 | Guest profile/preferences | Implemented | **PASS** | Save + refresh persistence verified |
 
 ## Existing research modules
@@ -106,15 +124,16 @@ Full evidence:
 
 ## Testing
 - Backend pytest: **20 passed, 7 warnings** (Phase 3; backend files unchanged in Phase 4, the refinement pass, and the landing redesign; pytest was not re-run; `/api/v1/health` returned 200 during browser QA).
-- Frontend Vitest (final, 2026-12-19): **14 passed, 0 failed** across 3 files (`LandingPage.test.tsx` 8, `App.test.tsx` 2, `guestWorkspace.test.ts` 4).
-- TypeScript: passed (`npx tsc --noEmit -p tsconfig.app.json`, exit 0). ESLint: 0 errors, 3 pre-existing warnings (`AuthContext.tsx`, `ThemeContext.tsx`, `ToastContext.tsx`). Production build: passed (Vite 6.4.6, 2385 modules, built in 11.71 s, exit 0) with pre-existing chunk-size warnings (`index` 713.43 kB / gzip 188.04 kB, `DashboardPage` 396.94 kB, `PdfWorkspacePage` 371.58 kB).
-- Browser QA, landing page content & UX redesign (final code, 2026-12-19): **69/69 passed** (headless Chromium; 5 required viewports; exact hero/section/FAQ copy and counts, centered hero with 0 hero visuals, Arimo/Lucide hygiene, 3 previews contained, 0 overflow, contrast heuristic, navigation/focus trap/Escape/anchor, FAQ mouse/keyboard, skip link, reduced motion, hero CTA to guest `/dashboard`, 13 internal routes at 1440 and 375; 0 console errors, 0 page errors, 0 failed requests).
+- Frontend Vitest (2026-12-21 homepage redesign): **44 passed, 0 failed** across 6 files (`LandingPage.test.tsx` 14, `App.test.tsx` 2, `GapExplorerPage.test.tsx` 16, `guestWorkspace.test.ts` 7, `guestIdentity.test.ts` 3, `notesAutosave.test.tsx` 2).
+- TypeScript (2026-12-21): passed (`npx tsc --noEmit -p tsconfig.app.json`, exit 0). ESLint: 0 errors, 3 pre-existing warnings (`AuthContext.tsx`, `ThemeContext.tsx`, `ToastContext.tsx`). Production build: passed (Vite 6.4.6, 2390 modules, built in 13.58 s, exit 0) with pre-existing chunk-size warnings.
+- Browser QA, homepage strategic redesign (2026-12-21, headless Chromium 159, Vite dev server): 5 viewports (375×812, 390×844, 768×1024, 1366×768, 1440×900) — 0 horizontal overflow, 1 `h1`, 0 skipped heading levels, 0 missing anchor targets, 0 login/signup links, 0 console/page/failed requests on `/`, all 5 nav anchors + hero/final CTAs land at 96 px, `Explore Research Gaps` → `/gap-explorer` and `Open Workspace` → `/dashboard` render, mobile dialog focus trap/Escape/focus restore, 10-question FAQ accordion, reduced-motion animation disabled, Arimo computed. Backend was not running, so workspace API calls failed at network layer during route checks; live AI remains **NOT TESTED**.
+- Browser QA, landing page content & UX redesign (2026-12-19, historical): **69/69 passed** (headless Chromium; 5 required viewports; exact hero/section/FAQ copy and counts, centered hero with 0 hero visuals, Arimo/Lucide hygiene, 3 previews contained, 0 overflow, contrast heuristic, navigation/focus trap/Escape/anchor, FAQ mouse/keyboard, skip link, reduced motion, hero CTA to guest `/dashboard`, 13 internal routes at 1440 and 375; 0 console errors, 0 page errors, 0 failed requests).
 - Browser QA, Phase 3 existing modules: **46/46 passed** (historical; headless Chromium; 5 required viewports; accessibility, offline fallback, source-first and guest reset checks).
 - Browser QA, Phase 4 landing page: **47/47 passed** (historical; see `docs/PHASE_4_LANDING_PAGE_REPORT.md`).
-- Browser QA, global design refinement: **87/87 passed** (historical; see `docs/GLOBAL_DESIGN_REFINEMENT_REPORT.md`; landing-specific counts superseded by the 2026-12-19 redesign).
+- Browser QA, global design refinement: **87/87 passed** (historical; see `docs/GLOBAL_DESIGN_REFINEMENT_REPORT.md`; landing-specific counts superseded by the 2026-12-19 and 2026-12-21 redesigns).
 - Live AI output (Evidence Mode synthesis, General Mode replies, AI-assisted comparison) remains **NOT TESTED** because Ollama was offline; unavailable/insufficient-evidence states are verified.
-- Not verified in the landing redesign pass: axe-core, screen-reader, physical-device, Firefox/Safari browser checks.
-- See `TEST_REPORT.md`, `CODE_AUDIT_REPORT.md`, `docs/PHASE_3_BROWSER_QA_REPORT.md`, `docs/PHASE_4_LANDING_PAGE_REPORT.md`, `docs/GLOBAL_DESIGN_REFINEMENT_REPORT.md`, `docs/LANDING_PAGE_CONTENT_AND_UX_REDESIGN_REPORT.md`, and `docs/design/ANTI_AI_UI_DESIGN_RULES.md`.
+- Not verified in the homepage redesign pass: axe-core, screen-reader, physical-device, Firefox/Safari browser checks.
+- See `TEST_REPORT.md`, `CODE_AUDIT_REPORT.md`, `docs/PHASE_3_BROWSER_QA_REPORT.md`, `docs/PHASE_4_LANDING_PAGE_REPORT.md`, `docs/GLOBAL_DESIGN_REFINEMENT_REPORT.md`, `docs/LANDING_PAGE_CONTENT_AND_UX_REDESIGN_REPORT.md`, `docs/HOMEPAGE_STRATEGIC_REDESIGN_REPORT.md`, and `docs/design/ANTI_AI_UI_DESIGN_RULES.md`.
 
 ## Phase 6A — Research Gap Explorer (updated 2026-12-21)
 
