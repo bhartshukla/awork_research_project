@@ -221,6 +221,12 @@ def test_live_gap_analysis_retrieval_full_text_and_provenance() -> None:
             g.get("label") == "Potential gap in the retrieved literature" for g in gaps
         ),
         "question_count": len(questions),
+        "ai_theme_interpretation_count": len(
+            result.get("ai_theme_interpretations") or []
+        ),
+        "ai_future_work_interpretation_count": len(
+            result.get("ai_future_work_interpretations") or []
+        ),
         "coverage_analysis": {
             key: len(result["coverage_analysis"].get(key, []))
             for key in (
@@ -303,6 +309,35 @@ def test_live_gap_analysis_retrieval_full_text_and_provenance() -> None:
         assert question["evidence"], f"Question {question['id']} has no supporting evidence"
         for ev in question["evidence"]:
             _validate_excerpt(ev, papers_by_id)
+
+    ai_themes = result.get("ai_theme_interpretations") or []
+    ai_future = result.get("ai_future_work_interpretations") or []
+    assert result["ai"]["theme_interpretation_count"] == len(ai_themes)
+    assert result["ai"]["future_work_interpretation_count"] == len(ai_future)
+    if not use_ai:
+        assert ai_themes == []
+        assert ai_future == []
+        assert result["ai"]["status"] == "not_requested"
+    themes_by_id = {t["id"]: t for t in result.get("themes", [])}
+    for item in ai_themes:
+        assert item["theme_id"] in themes_by_id
+        assert item["theme_label"] == themes_by_id[item["theme_id"]]["label"]
+        assert item["paper_ids"]
+        assert set(item["paper_ids"]) <= set(themes_by_id[item["theme_id"]]["paper_ids"])
+        assert item["interpretation"]
+        assert item["ai_assisted"] is True
+        assert item["origin"] == "ai_assisted_interpretation"
+        assert item["disclaimer"]
+    for item in ai_future:
+        assert item["interpretation"]
+        assert item["paper_ids"]
+        assert set(item["paper_ids"]) <= set(papers_by_id)
+        assert item["evidence"], "AI future-work interpretation has no cited excerpts"
+        for ev in item["evidence"]:
+            _validate_excerpt(ev, papers_by_id)
+        assert item["ai_assisted"] is True
+        assert item["origin"] == "ai_assisted_interpretation"
+        assert item["disclaimer"]
 
     coverage_analysis = result["coverage_analysis"]
     assert coverage_analysis["scope"] == "observed_retrieved_corpus_only"

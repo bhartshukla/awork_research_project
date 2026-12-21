@@ -1,6 +1,6 @@
 # API / Provider Status
 
-**Last updated:** 2026-12-21 (Phase 6A — Research Gap Explorer; DOAJ adapter, Shodhganga evaluation, and opt-in live validation harness)
+**Last updated:** 2026-12-21 (Phase 6A - Research Gap Explorer; DOAJ adapter, Shodhganga evaluation, opt-in live validation harness, validated optional AI theme/future-work interpretations)
 
 This document describes provider states, configuration requirements, and observed status. Provider health is indicative, not a guarantee of future availability.
 
@@ -69,7 +69,7 @@ Observed on 2026-12-21 with a plain HTTP client (`AWORK.RE/1.0` user agent, redi
 
 | Service | Status | Notes |
 |---|---|---|
-| Ollama (local) | **unavailable** on this machine (2026-12-21 health probe: `http://localhost:11434` unreachable; model configured as `qwen2.5:1.5b`) | Gap Explorer checks availability and configured model before use. When unavailable, deterministic evidence analysis is still returned with AI status `unavailable`. Mocked AI tests cover unavailable, invalid JSON/response, request failure, rejected unsupported claims, and validated AI-assisted suggestions. Live gap-analysis validation did not request AI (`use_ai=false`); no live model-generated AI synthesis was executed. |
+| Ollama (local) | **unavailable** on this machine (2026-12-21 health probe: `http://localhost:11434` unreachable; model configured as `qwen2.5:1.5b`) | Gap Explorer checks availability and configured model before use. When unavailable, deterministic evidence analysis is still returned with AI status `unavailable`. Mocked AI tests cover unavailable, invalid JSON/response, request failure, rejected unsupported/overclaiming claims, validated AI-assisted gap/question suggestions, and validated optional theme/future-work interpretations (grounded in existing deterministic themes and actual future-work excerpts with provenance; deterministic outputs retained on rejection/failure). Live gap-analysis validation did not request AI (`use_ai=false`); no live model-generated AI synthesis was executed. |
 
 ## Frontend provider UI
 

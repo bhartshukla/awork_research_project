@@ -16,10 +16,14 @@ from app.integrations.academic.base import (
 )
 from app.main import app
 from app.schemas.gap_explorer import (
+    AI_FUTURE_WORK_DISCLAIMER,
     AI_GAP_SUGGESTION_LABEL,
+    AI_THEME_DISCLAIMER,
     EVIDENCE_DISCLAIMER,
     GAP_LABEL,
+    CreateReportRequest,
     GapAnalysisRequest,
+    SaveFindingsRequest,
 )
 from app.schemas.paper import NormalizedPaper
 from app.services.gap_explorer.fulltext import (
@@ -798,6 +802,234 @@ def test_ai_json_parser_and_validator_reject_cited_paper_without_evidence() -> N
     assert len(gaps) == 1 and gaps[0].ai_assisted is True
     assert {r.reason for r in rejected} == {"cited_paper_has_no_limitations_or_future_work_evidence"}
     assert questions == []
+
+
+def test_ai_validated_theme_and_future_work_interpretations_preserve_deterministic_fallback() -> None:
+    request = GapAnalysisRequest(
+        topic="evidence grounded literature analysis",
+        keywords=["evidence"],
+        max_papers=5,
+        use_ai=True,
+    )
+    baseline_result = asyncio.run(
+        _service_with_evidence(_FakeAI(available=False)).start_analysis("user-1", request)
+    )
+    theme = next(t for t in baseline_result["themes"] if t["label"] == "Provenance")
+    theme_paper = next(
+        p for p in baseline_result["papers"] if p["id"] in theme["paper_ids"]
+    )
+    future = baseline_result["future_work"][0]
+    metadata_only = next(
+        p for p in baseline_result["papers"] if p["id"] == "openalex:W3"
+    )
+    other_theme = next(
+        t
+        for t in baseline_result["themes"]
+        if t["id"] != theme["id"] and metadata_only["id"] not in t["paper_ids"]
+    )
+
+    theme_projection = lambda r: [
+        (t["id"], t["label"], t["paper_ids"], t["terms"], t["basis"])
+        for t in r["themes"]
+    ]
+    future_projection = lambda r: [
+        (e["paper_id"], e["section"], e["excerpt"], e["access_level"])
+        for e in r["future_work"]
+    ]
+
+    valid_theme_interp = (
+        f"{theme['label']} connects to {theme_paper['title']} through "
+        f"{', '.join(theme['terms']) or theme['label']} in the retrieved corpus."
+    )
+    valid_future_interp = f"The authors call for further investigation: {future['excerpt']}"
+
+    payload = {
+        "theme_interpretations": [
+            {
+                "theme_id": theme["id"],
+                "interpretation": valid_theme_interp,
+                "paper_ids": [theme_paper["id"]],
+            },
+            {
+                "theme_id": theme["id"],
+                "interpretation": (
+                    "This is the first study to confirm provenance globally; no prior research exists."
+                ),
+                "paper_ids": [theme_paper["id"]],
+            },
+            {
+                "theme_id": "theme-does-not-exist",
+                "interpretation": "Provenance evidence synthesis appears in the retrieved corpus.",
+                "paper_ids": [theme_paper["id"]],
+            },
+            {
+                "theme_id": other_theme["id"],
+                "interpretation": f"{valid_theme_interp} Metadata record.",
+                "paper_ids": [metadata_only["id"]],
+            },
+            {
+                "theme_id": theme["id"],
+                "interpretation": valid_theme_interp,
+                "paper_ids": [theme_paper["id"]],
+            },
+            {
+                "theme_id": theme["id"],
+                "interpretation": "Quantum photosynthesis folding crystallography thermodynamics.",
+                "paper_ids": [theme_paper["id"]],
+            },
+        ],
+        "future_work_interpretations": [
+            {"interpretation": valid_future_interp, "paper_ids": [future["paper_id"]]},
+            {
+                "interpretation": (
+                    "This is the first study to test multilingual retrieval; no prior research exists."
+                ),
+                "paper_ids": [future["paper_id"]],
+            },
+            {
+                "interpretation": "Further research should examine longitudinal citation patterns.",
+                "paper_ids": [metadata_only["id"]],
+            },
+            {
+                "interpretation": "Quantum photosynthesis folding crystallography thermodynamics.",
+                "paper_ids": [future["paper_id"]],
+            },
+            {"interpretation": "Missing paper identifiers", "paper_ids": []},
+        ],
+        "gap_suggestions": [],
+        "research_questions": [],
+    }
+
+    valid_service = _service_with_evidence(
+        _FakeAI(available=True, response=json.dumps(payload))
+    )
+    result = asyncio.run(valid_service.start_analysis("user-1", request))
+
+    assert result["ai"]["status"] == "used"
+    assert result["ai"]["used"] is True
+    assert result["ai"]["suggestion_count"] == 0
+    assert result["ai"]["question_count"] == 0
+    assert result["ai"]["theme_interpretation_count"] == 1
+    assert result["ai"]["future_work_interpretation_count"] == 1
+    rejected = {r["reason"] for r in result["ai"]["rejected_claims"]}
+    assert {
+        "global_absence_or_novelty_overclaim",
+        "unknown_theme_id",
+        "paper_id_not_in_theme",
+        "duplicate_theme_interpretation",
+        "unsupported_or_conflicting_with_cited_evidence",
+        "cited_paper_has_no_future_work_evidence",
+        "missing_paper_ids",
+    } <= rejected
+
+    # Deterministic themes, future-work excerpts and gaps are never altered by AI.
+    assert theme_projection(result) == theme_projection(baseline_result)
+    assert future_projection(result) == future_projection(baseline_result)
+    assert [g["id"] for g in result["gaps"]] == [g["id"] for g in baseline_result["gaps"]]
+
+    theme_items = result["ai_theme_interpretations"]
+    assert len(theme_items) == 1
+    accepted_theme = theme_items[0]
+    assert accepted_theme["theme_id"] == theme["id"]
+    assert accepted_theme["theme_label"] == "Provenance"
+    assert accepted_theme["interpretation"] == valid_theme_interp
+    assert accepted_theme["paper_ids"] == [theme_paper["id"]]
+    assert accepted_theme["origin"] == "ai_assisted_interpretation"
+    assert accepted_theme["ai_assisted"] is True
+    assert accepted_theme["disclaimer"] == AI_THEME_DISCLAIMER
+    assert len(accepted_theme["matched_terms"]) >= 2
+
+    future_items = result["ai_future_work_interpretations"]
+    assert len(future_items) == 1
+    accepted_future = future_items[0]
+    assert accepted_future["interpretation"] == valid_future_interp
+    assert accepted_future["paper_ids"] == [future["paper_id"]]
+    assert accepted_future["origin"] == "ai_assisted_interpretation"
+    assert accepted_future["ai_assisted"] is True
+    assert accepted_future["disclaimer"] == AI_FUTURE_WORK_DISCLAIMER
+    assert len(accepted_future["matched_terms"]) >= 2
+    assert accepted_future["evidence"]
+    assert future["id"] in {e["id"] for e in accepted_future["evidence"]}
+    for ev in accepted_future["evidence"]:
+        assert ev["paper_id"] == future["paper_id"]
+        assert ev["excerpt"]
+        assert ev["provider"]
+        assert ev["extraction_method"]
+        assert ev["extracted_at"]
+
+    # Unavailable AI leaves deterministic analysis untouched and emits no interpretations.
+    assert baseline_result["ai"]["status"] == "unavailable"
+    assert baseline_result["ai_theme_interpretations"] == []
+    assert baseline_result["ai_future_work_interpretations"] == []
+    assert baseline_result["ai"]["theme_interpretation_count"] == 0
+    assert baseline_result["ai"]["future_work_interpretation_count"] == 0
+
+    # Overclaim-only AI output is rejected with deterministic analysis preserved.
+    overclaim_only = {
+        "theme_interpretations": [
+            {
+                "theme_id": theme["id"],
+                "interpretation": (
+                    "This is the first study to confirm provenance globally; no prior research exists."
+                ),
+                "paper_ids": [theme_paper["id"]],
+            }
+        ],
+        "future_work_interpretations": [
+            {
+                "interpretation": (
+                    "This is the first study to test multilingual retrieval; no prior research exists."
+                ),
+                "paper_ids": [future["paper_id"]],
+            }
+        ],
+        "gap_suggestions": [],
+        "research_questions": [],
+    }
+    rejected_service = _service_with_evidence(
+        _FakeAI(available=True, response=json.dumps(overclaim_only))
+    )
+    rejected_result = asyncio.run(rejected_service.start_analysis("user-1", request))
+    assert rejected_result["ai"]["status"] == "no_valid_suggestions"
+    assert rejected_result["ai"]["used"] is False
+    assert rejected_result["ai_theme_interpretations"] == []
+    assert rejected_result["ai_future_work_interpretations"] == []
+    assert {r["reason"] for r in rejected_result["ai"]["rejected_claims"]} == {
+        "global_absence_or_novelty_overclaim"
+    }
+    assert theme_projection(rejected_result) == theme_projection(baseline_result)
+    assert future_projection(rejected_result) == future_projection(baseline_result)
+    assert rejected_result["gaps"]
+
+    # Notes and editable report include validated interpretations with provenance.
+    saved = asyncio.run(
+        valid_service.save_findings_to_notes(
+            "user-1", result["id"], SaveFindingsRequest(include_questions=True)
+        )
+    )
+    note = saved["note"]
+    assert "ai-assisted" in note["tags"]
+    assert "AI-Assisted Theme Interpretations (verify against cited papers)" in note["content"]
+    assert valid_theme_interp in note["content"]
+    assert "AI-Assisted Future-Work Interpretations (verify against cited excerpts)" in note["content"]
+    assert valid_future_interp in note["content"]
+    assert future["excerpt"] in note["content"]
+    assert AI_FUTURE_WORK_DISCLAIMER in note["content"]
+
+    report = asyncio.run(
+        valid_service.create_report_from_findings(
+            "user-1", result["id"], CreateReportRequest(include_questions=True)
+        )
+    )
+    report_sections = {
+        section["key"]: section["content"] for section in report["report"]["sections"]
+    }
+    assert "AI-Assisted Theme Interpretations" in report_sections["literature_review"]
+    assert valid_theme_interp in report_sections["literature_review"]
+    assert "AI-Assisted Future-Work Interpretations" in report_sections["future_scope"]
+    assert valid_future_interp in report_sections["future_scope"]
+    assert "AI theme interpretations retained" in report_sections["methodology"]
+    assert "AI future-work interpretations retained" in report_sections["methodology"]
 
 
 # --------------------------------------------------------------------------- API

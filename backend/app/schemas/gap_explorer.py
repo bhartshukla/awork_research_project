@@ -52,6 +52,16 @@ GAP_CONFIDENCE_DISCLAIMER = (
     "Confidence reflects support within the retrieved corpus only and is not proof of a "
     "research gap or of global absence. AI/model confidence is not proof."
 )
+AI_THEME_DISCLAIMER = (
+    "AI-assisted interpretation of an observed theme in the retrieved corpus only; verify "
+    "against the cited papers. It is not a finding, not proof of a gap, and not evidence "
+    "of global absence."
+)
+AI_FUTURE_WORK_DISCLAIMER = (
+    "AI-assisted interpretation of author-stated future-work excerpts in the retrieved "
+    "corpus only; verify against the cited excerpts. It is not an author claim, finding, "
+    "or proof of global absence."
+)
 
 
 class GapAnalysisRequest(BaseModel):
@@ -341,6 +351,33 @@ class GapQuestion(BaseModel):
     )
 
 
+class GapAIThemeInterpretation(BaseModel):
+    """Validated AI interpretation of an existing deterministic corpus theme."""
+
+    id: str
+    theme_id: str
+    theme_label: str
+    interpretation: str
+    paper_ids: List[str] = Field(default_factory=list)
+    matched_terms: List[str] = Field(default_factory=list)
+    origin: str = "ai_assisted_interpretation"
+    ai_assisted: bool = True
+    disclaimer: str = AI_THEME_DISCLAIMER
+
+
+class GapAIFutureWorkInterpretation(BaseModel):
+    """Validated AI interpretation of actual author-stated future-work excerpts."""
+
+    id: str
+    interpretation: str
+    paper_ids: List[str] = Field(default_factory=list)
+    matched_terms: List[str] = Field(default_factory=list)
+    evidence: List[GapEvidenceExcerpt] = Field(default_factory=list)
+    origin: str = "ai_assisted_interpretation"
+    ai_assisted: bool = True
+    disclaimer: str = AI_FUTURE_WORK_DISCLAIMER
+
+
 class GapAIRejectedClaim(BaseModel):
     claim: str
     reason: str
@@ -357,6 +394,8 @@ class GapAIStatus(BaseModel):
     error: Optional[str] = None
     suggestion_count: int = 0
     question_count: int = 0
+    theme_interpretation_count: int = 0
+    future_work_interpretation_count: int = 0
     rejected_claims: List[GapAIRejectedClaim] = Field(default_factory=list)
 
 
@@ -403,6 +442,10 @@ class GapAnalysisResponse(BaseModel):
     future_work: List[GapEvidenceExcerpt] = Field(default_factory=list)
     gaps: List[GapFinding] = Field(default_factory=list)
     questions: List[GapQuestion] = Field(default_factory=list)
+    ai_theme_interpretations: List[GapAIThemeInterpretation] = Field(default_factory=list)
+    ai_future_work_interpretations: List[GapAIFutureWorkInterpretation] = Field(
+        default_factory=list
+    )
     ai: GapAIStatus = Field(default_factory=GapAIStatus)
     saved_note_ids: List[str] = Field(default_factory=list)
     created_report_ids: List[str] = Field(default_factory=list)

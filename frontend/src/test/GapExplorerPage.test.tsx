@@ -398,6 +398,8 @@ function makeAnalysis(overrides: Partial<GapAnalysisResponse> = {}): GapAnalysis
     ],
     gaps: [finding],
     questions: [question],
+    ai_theme_interpretations: [],
+    ai_future_work_interpretations: [],
     ai: {
       requested: false,
       checked: false,
@@ -409,6 +411,8 @@ function makeAnalysis(overrides: Partial<GapAnalysisResponse> = {}): GapAnalysis
       error: null,
       suggestion_count: 0,
       question_count: 0,
+      theme_interpretation_count: 0,
+      future_work_interpretation_count: 0,
       rejected_claims: [],
     },
     saved_note_ids: [],
@@ -827,6 +831,8 @@ describe('GapExplorerPage', () => {
           error: null,
           suggestion_count: 0,
           question_count: 0,
+          theme_interpretation_count: 0,
+          future_work_interpretation_count: 0,
           rejected_claims: [],
         },
       }),
@@ -869,6 +875,8 @@ describe('GapExplorerPage', () => {
           error: null,
           suggestion_count: 1,
           question_count: 0,
+          theme_interpretation_count: 0,
+          future_work_interpretation_count: 0,
           rejected_claims: [{ claim: 'Quantum claim', reason: 'unsupported_or_absent_citation' }],
         },
         gaps: [makeFinding(), aiFinding],
@@ -888,6 +896,98 @@ describe('GapExplorerPage', () => {
     expect(
       screen.getByText(`${GAP_LABEL} (AI-assisted synthesis; verify against cited evidence)`)
     ).toBeInTheDocument();
+  });
+
+  it('renders validated AI theme and future-work interpretations with grounding', async () => {
+    const user = userEvent.setup();
+    mockGets();
+    const futureEvidence = makeEvidence({
+      id: 'ev-ai-fw',
+      excerpt: 'Future research should test multilingual retrieval.',
+      section: 'future_scope',
+      extraction_method: 'jats_xml_section_heading',
+    });
+    vi.spyOn(apiModule.api, 'post').mockResolvedValue({
+      data: makeAnalysis({
+        ai_theme_interpretations: [
+          {
+            id: 'theme-ai-1',
+            theme_id: 'theme-1',
+            theme_label: 'Provenance',
+            interpretation:
+              'Provenance extraction appears as a recurring theme across the retrieved papers.',
+            paper_ids: ['openalex:W1'],
+            matched_terms: ['provenance', 'extraction'],
+            origin: 'ai_assisted_interpretation',
+            ai_assisted: true,
+            disclaimer:
+              'AI-assisted interpretation of an observed theme in the retrieved corpus only; verify against the cited papers. It is not a finding, not proof of a gap, and not evidence of global absence.',
+          },
+        ],
+        ai_future_work_interpretations: [
+          {
+            id: 'future-ai-1',
+            interpretation:
+              'Authors suggest evaluating multilingual retrieval in future research.',
+            paper_ids: ['crossref:10.1000/def'],
+            matched_terms: ['multilingual', 'retrieval'],
+            evidence: [futureEvidence],
+            origin: 'ai_assisted_interpretation',
+            ai_assisted: true,
+            disclaimer:
+              'AI-assisted interpretation of author-stated future-work excerpts in the retrieved corpus only; verify against the cited excerpts. It is not an author claim, finding, or proof of global absence.',
+          },
+        ],
+        ai: {
+          requested: true,
+          checked: true,
+          available: true,
+          used: true,
+          model: 'test-local-model',
+          status: 'used',
+          details: 'AI output was validated against cited evidence.',
+          error: null,
+          suggestion_count: 0,
+          question_count: 0,
+          theme_interpretation_count: 1,
+          future_work_interpretation_count: 1,
+          rejected_claims: [],
+        },
+      }),
+    } as never);
+
+    renderPage();
+    await screen.findByText(/Last checked:/);
+    await user.type(screen.getByLabelText(/Research Topic/i), 'ai interpretations topic');
+    await user.click(screen.getByRole('button', { name: /Analyze Research Gaps/i }));
+
+    expect(
+      await screen.findByText(/AI-assisted theme interpretations \(verify against cited papers\)/)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Provenance extraction appears as a recurring theme across the retrieved papers.'
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/1 theme interpretation\(s\) and 1 future-work interpretation\(s\) retained/)
+    ).toBeInTheDocument();
+    expect(screen.getByText(/papers: openalex:W1/i)).toBeInTheDocument();
+    expect(screen.getByText(/Matched terms: provenance, extraction/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: /Future Work \(1\)/i }));
+    expect(
+      await screen.findByText(
+        /AI-assisted future-work interpretations \(verify against cited excerpts\)/
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Authors suggest evaluating multilingual retrieval in future research.')
+    ).toBeInTheDocument();
+    expect(screen.getAllByText(/crossref:10\.1000\/def/).length).toBeGreaterThanOrEqual(1);
+    expect(
+      screen.getAllByText(/Future research should test multilingual retrieval\./).length
+    ).toBeGreaterThanOrEqual(2);
   });
 
   it('handles insufficient evidence by showing no gaps and disabling save/report actions', async () => {
@@ -914,6 +1014,8 @@ describe('GapExplorerPage', () => {
           error: null,
           suggestion_count: 0,
           question_count: 0,
+          theme_interpretation_count: 0,
+          future_work_interpretation_count: 0,
           rejected_claims: [],
         },
       }),

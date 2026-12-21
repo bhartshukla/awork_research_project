@@ -149,7 +149,11 @@ function AIStatusBanner({ ai }: { ai: GapAIStatus }) {
   if (ai.status === 'used') {
     tone = 'green';
     title = 'Local AI suggestions were validated against cited evidence';
-    detail = `${ai.suggestion_count} suggestion(s) and ${ai.question_count} question(s) retained${
+    detail = `${ai.suggestion_count} gap suggestion(s), ${ai.question_count} question(s), ${
+      ai.theme_interpretation_count ?? 0
+    } theme interpretation(s) and ${
+      ai.future_work_interpretation_count ?? 0
+    } future-work interpretation(s) retained${
       ai.model ? ` (model: ${ai.model})` : ''
     }. ${ai.details}`.trim();
   } else if (ai.status === 'unavailable') {
@@ -1404,6 +1408,46 @@ export function GapExplorerPage() {
                   ))}
                 </div>
               )}
+              {analysis.ai_theme_interpretations.length > 0 && (
+                <div className="mt-4 space-y-2 rounded-lg border border-indigo-200 bg-indigo-50/50 p-3 dark:border-indigo-900/60 dark:bg-indigo-950/20">
+                  <p className="text-xs font-semibold text-indigo-900 dark:text-indigo-200">
+                    AI-assisted theme interpretations (verify against cited papers)
+                  </p>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                    Optional local-model interpretations of themes observed in this retrieved
+                    corpus. They are not findings, not proof of a gap, and not evidence of global
+                    absence.
+                  </p>
+                  <ul className="space-y-2">
+                    {analysis.ai_theme_interpretations.map((item) => (
+                      <li
+                        key={item.id}
+                        className="rounded-md border border-indigo-100 bg-white/70 px-3 py-2 dark:border-indigo-900/50 dark:bg-slate-900/40"
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge variant="blue">{item.theme_label}</Badge>
+                          <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                            Papers: {item.paper_ids.join(', ') || 'none'}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs text-slate-700 dark:text-slate-200">
+                          {item.interpretation}
+                        </p>
+                        {item.matched_terms.length > 0 && (
+                          <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                            Matched terms: {item.matched_terms.join(', ')}
+                          </p>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                  {analysis.ai_theme_interpretations[0].disclaimer && (
+                    <p className="text-[11px] italic text-slate-500 dark:text-slate-400">
+                      {analysis.ai_theme_interpretations[0].disclaimer}
+                    </p>
+                  )}
+                </div>
+              )}
             </CardContent>
           </Card>
 
@@ -1510,6 +1554,42 @@ export function GapExplorerPage() {
                       analysis.future_work.map((item) => (
                         <EvidenceExcerptCard key={item.id} evidence={item} />
                       ))
+                    )}
+                    {analysis.ai_future_work_interpretations.length > 0 && (
+                      <div className="mt-4 space-y-3 rounded-lg border border-indigo-200 bg-indigo-50/50 p-3 dark:border-indigo-900/60 dark:bg-indigo-950/20">
+                        <p className="text-xs font-semibold text-indigo-900 dark:text-indigo-200">
+                          AI-assisted future-work interpretations (verify against cited excerpts)
+                        </p>
+                        <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                          Optional local-model interpretations of the author-stated future-work
+                          excerpts above. They are not author claims, findings, or proof of global
+                          absence.
+                        </p>
+                        {analysis.ai_future_work_interpretations.map((item) => (
+                          <div
+                            key={item.id}
+                            className="space-y-2 rounded-md border border-indigo-100 bg-white/70 px-3 py-2 dark:border-indigo-900/50 dark:bg-slate-900/40"
+                          >
+                            <p className="text-xs text-slate-700 dark:text-slate-200">
+                              {item.interpretation}
+                            </p>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                              Papers: {item.paper_ids.join(', ') || 'none'}
+                              {item.matched_terms.length > 0
+                                ? ` | Matched terms: ${item.matched_terms.join(', ')}`
+                                : ''}
+                            </p>
+                            {item.evidence.map((ev) => (
+                              <EvidenceExcerptCard key={`${item.id}-${ev.id}`} evidence={ev} />
+                            ))}
+                          </div>
+                        ))}
+                        {analysis.ai_future_work_interpretations[0].disclaimer && (
+                          <p className="text-[11px] italic text-slate-500 dark:text-slate-400">
+                            {analysis.ai_future_work_interpretations[0].disclaimer}
+                          </p>
+                        )}
+                      </div>
                     )}
                   </>
                 )}

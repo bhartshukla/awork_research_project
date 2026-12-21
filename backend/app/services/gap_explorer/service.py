@@ -31,7 +31,9 @@ from app.schemas.gap_explorer import (
     GAP_LABEL,
     CreateReportRequest,
     CreateReportResponse,
+    GapAIFutureWorkInterpretation,
     GapAIStatus,
+    GapAIThemeInterpretation,
     GapAnalysisRequest,
     GapAnalysisStatusResponse,
     GapAnalysisSummary,
@@ -42,6 +44,7 @@ from app.schemas.gap_explorer import (
     GapPaperRecord,
     GapProgress,
     GapQuestion,
+    GapTheme,
     GapTimelineStep,
     SaveFindingsRequest,
     SaveFindingsResponse,
@@ -62,6 +65,7 @@ from app.services.gap_explorer.mining import (
     mine_evidence,
     parse_ai_json,
     salient_terms,
+    validate_ai_interpretations,
     validate_ai_suggestions,
 )
 from app.services.research.service import ResearchSearchService
@@ -348,6 +352,8 @@ class GapExplorerService:
                 "future_work": [],
                 "gaps": [],
                 "questions": [],
+                "ai_theme_interpretations": [],
+                "ai_future_work_interpretations": [],
                 "ai": GapAIStatus(
                     requested=request.use_ai,
                     model=getattr(self.ai, "model", ""),
@@ -552,6 +558,8 @@ class GapExplorerService:
             requested=request.use_ai,
             model=str(getattr(self.ai, "model", "") or ""),
         )
+        ai_theme_interpretations: List[GapAIThemeInterpretation] = []
+        ai_future_work_interpretations: List[GapAIFutureWorkInterpretation] = []
         if request.use_ai:
             ai_status.checked = True
             try:
@@ -570,7 +578,14 @@ class GapExplorerService:
                     "future-work evidence excerpts were extracted."
                 ).strip()
             else:
-                payload = self._build_ai_payload(request, paper_records, limitations, future_work, gaps)
+                payload = self._build_ai_payload(
+                    request,
+                    paper_records,
+                    themes,
+                    limitations,
+                    future_work,
+                    gaps,
+                )
                 try:
                     raw = await self.ai.generate(payload)
                 except Exception as exc:
@@ -597,8 +612,28 @@ class GapExplorerService:
                             future_work,
                             corpus_size=len(paper_records),
                         )
-                        ai_status.rejected_claims = rejected
-                        if accepted_gaps or accepted_questions:
+                        (
+                            accepted_themes,
+                            accepted_future_work,
+                            rejected_interpretations,
+                        ) = validate_ai_interpretations(
+                            parsed,
+                            papers_by_id,
+                            limitations,
+                            future_work,
+                            themes,
+                        )
+                        ai_status.rejected_claims = list(rejected) + list(
+                            rejected_interpretations
+                        )
+                        ai_theme_interpretations = accepted_themes
+                        ai_future_work_interpretations = accepted_future_work
+                        if (
+                            accepted_gaps
+                            or accepted_questions
+                            or accepted_themes
+                            or accepted_future_work
+                        ):
                             gaps.extend(accepted_gaps)
                             questions.extend(accepted_questions)
                             ai_status.used = True
@@ -608,6 +643,10 @@ class GapExplorerService:
                             ai_status.status = "no_valid_suggestions"
                         ai_status.suggestion_count = len(accepted_gaps)
                         ai_status.question_count = len(accepted_questions)
+                        ai_status.theme_interpretation_count = len(accepted_themes)
+                        ai_status.future_work_interpretation_count = len(
+                            accepted_future_work
+                        )
         else:
             ai_status.status = "not_requested"
             ai_status.details = "Local AI synthesis was not requested; deterministic evidence analysis only."
@@ -767,7 +806,9 @@ class GapExplorerService:
                 if ai_status.status == "used":
                     ai_note = (
                         f" Local AI synthesis added {ai_status.suggestion_count} validated gap "
-                        f"suggestion(s) and {ai_status.question_count} question suggestion(s) "
+                        f"suggestion(s), {ai_status.question_count} question suggestion(s), "
+                        f"{ai_status.theme_interpretation_count} theme interpretation(s) and "
+                        f"{ai_status.future_work_interpretation_count} future-work interpretation(s) "
                         f"({len(ai_status.rejected_claims)} claim(s) rejected)."
                     )
                 elif ai_status.status == "unavailable":
@@ -820,6 +861,12 @@ class GapExplorerService:
             "future_work": [e.model_dump() for e in future_work],
             "gaps": [g.model_dump() for g in gaps],
             "questions": [q.model_dump() for q in questions],
+            "ai_theme_interpretations": [
+                t.model_dump() for t in ai_theme_interpretations
+            ],
+            "ai_future_work_interpretations": [
+                f.model_dump() for f in ai_future_work_interpretations
+            ],
             "ai": ai_status.model_dump(),
         }
 
@@ -827,6 +874,7 @@ class GapExplorerService:
         self,
         request: GapAnalysisRequest,
         papers: Sequence[GapPaperRecord],
+        themes: Sequence[GapTheme],
         limitations: Sequence[GapEvidenceExcerpt],
         future_work: Sequence[GapEvidenceExcerpt],
         gaps: Sequence[GapFinding],
@@ -843,8 +891,19 @@ class GapExplorerService:
                     "title": p.title,
                     "year": p.publication_year,
                     "access_level": p.analysis_level,
+                    "topics": list(p.topics[:6]),
                 }
                 for p in papers[:25]
+            ],
+            "observed_themes": [
+                {
+                    "theme_id": t.id,
+                    "label": t.label,
+                    "terms": list(t.terms[:8]),
+                    "paper_ids": list(t.paper_ids),
+                    "basis": t.basis,
+                }
+                for t in themes[:8]
             ],
             "evidence_excerpts": [
                 {
@@ -855,6 +914,17 @@ class GapExplorerService:
                     "excerpt": clean_excerpt(ev.excerpt, 340)[0],
                 }
                 for ev in excerpt_items[:24]
+            ],
+            "future_work_excerpts": [
+                {
+                    "evidence_id": ev.id,
+                    "paper_id": ev.paper_id,
+                    "paper_title": ev.paper_title,
+                    "section": ev.section,
+                    "access_level": ev.access_level,
+                    "excerpt": clean_excerpt(ev.excerpt, 340)[0],
+                }
+                for ev in future_work[:12]
             ],
             "deterministic_gap_titles": [g.title for g in gaps[:10]],
         }
@@ -905,6 +975,8 @@ class GapExplorerService:
                 "future_work": [],
                 "gaps": [],
                 "questions": [],
+                "ai_theme_interpretations": [],
+                "ai_future_work_interpretations": [],
                 "ai": GapAIStatus(requested=request.use_ai).model_dump(),
                 "saved_note_ids": [],
                 "created_report_ids": [],
@@ -950,6 +1022,8 @@ class GapExplorerService:
                 "future_work": [],
                 "gaps": [],
                 "questions": [],
+                "ai_theme_interpretations": [],
+                "ai_future_work_interpretations": [],
                 "ai": GapAIStatus(
                     requested=request.use_ai,
                     model=str(getattr(self.ai, "model", "") or ""),
@@ -1209,6 +1283,61 @@ class GapExplorerService:
         ]
         return lines
 
+    @staticmethod
+    def _ai_theme_lines(record: Dict[str, Any], heading: str = "##") -> List[str]:
+        items = record.get("ai_theme_interpretations") or []
+        if not items:
+            return []
+        lines = [
+            f"{heading} AI-Assisted Theme Interpretations (verify against cited papers)",
+            "_AI-assisted interpretations of observed themes in the retrieved corpus only; "
+            "they are not findings, not proof of a gap, and not evidence of global absence._",
+        ]
+        for item in items:
+            lines.append(
+                f"- **{item.get('theme_label', '')}** (theme: {item.get('theme_id', '')}; "
+                f"papers: {', '.join(item.get('paper_ids') or []) or 'none'}; "
+                f"matched terms: {', '.join(item.get('matched_terms') or []) or 'none'}): "
+                f"{item.get('interpretation', '')}"
+            )
+        disclaimer = next(
+            (str(item.get("disclaimer")) for item in items if item.get("disclaimer")),
+            "",
+        )
+        if disclaimer:
+            lines.append(f"- Disclaimer: {disclaimer}")
+        return lines
+
+    @staticmethod
+    def _ai_future_work_lines(record: Dict[str, Any], heading: str = "##") -> List[str]:
+        items = record.get("ai_future_work_interpretations") or []
+        if not items:
+            return []
+        lines = [
+            f"{heading} AI-Assisted Future-Work Interpretations (verify against cited excerpts)",
+            "_AI-assisted interpretations of author-stated future-work excerpts in the "
+            "retrieved corpus only; they are not author claims, findings, or proof of global "
+            "absence._",
+        ]
+        for item in items:
+            lines.append(
+                f"- {item.get('interpretation', '')} "
+                f"(papers: {', '.join(item.get('paper_ids') or []) or 'none'}; "
+                f"matched terms: {', '.join(item.get('matched_terms') or []) or 'none'})"
+            )
+            evidence_items = item.get("evidence") or []
+            if evidence_items:
+                lines.append("  - Cited author-stated future-work excerpts:")
+                for ev in evidence_items:
+                    lines.append(GapExplorerService._evidence_markdown(ev))
+        disclaimer = next(
+            (str(item.get("disclaimer")) for item in items if item.get("disclaimer")),
+            "",
+        )
+        if disclaimer:
+            lines.append(f"- Disclaimer: {disclaimer}")
+        return lines
+
     def _findings_markdown(
         self,
         record: Dict[str, Any],
@@ -1248,6 +1377,14 @@ class GapExplorerService:
                 record, "## Observed Coverage Analysis (retrieved corpus only)"
             )
         )
+        ai_theme_lines = self._ai_theme_lines(record, "##")
+        if ai_theme_lines:
+            lines.extend(ai_theme_lines)
+            lines.append("")
+        ai_future_lines = self._ai_future_work_lines(record, "##")
+        if ai_future_lines:
+            lines.extend(ai_future_lines)
+            lines.append("")
         lines.append("## Potential Gaps in the Retrieved Literature")
         for index, gap in enumerate(selected_gaps, start=1):
             origin = (
@@ -1324,7 +1461,9 @@ class GapExplorerService:
         tags = ["gap-explorer", "evidence-backed"]
         if req.get("domain"):
             tags.append(str(req["domain"])[:60])
-        if any(gap.get("ai_assisted") for gap in selected_gaps):
+        if any(gap.get("ai_assisted") for gap in selected_gaps) or record.get(
+            "ai_theme_interpretations"
+        ) or record.get("ai_future_work_interpretations"):
             tags.append("ai-assisted")
         note = self.notes_repo.create_for_user(
             user_id,
@@ -1421,6 +1560,10 @@ class GapExplorerService:
                 )
         else:
             literature_lines.append("- No recurring indexed topics were available in the retrieved metadata.")
+        ai_theme_lines = self._ai_theme_lines(record, "###")
+        if ai_theme_lines:
+            literature_lines.append("")
+            literature_lines.extend(ai_theme_lines)
         literature_lines.append("")
         literature_lines.extend(
             self._coverage_analysis_lines(
@@ -1481,6 +1624,9 @@ class GapExplorerService:
             future_lines.append(
                 "- No explicit future-work excerpts were extracted from the retrieved corpus."
             )
+        ai_future_lines = self._ai_future_work_lines(record, "###")
+        if ai_future_lines:
+            future_lines.extend(["", *ai_future_lines])
         if payload.include_questions:
             future_lines.extend(["", "### Suggested Research Questions (suggestions, not findings)"])
             questions = record.get("questions") or []
@@ -1504,6 +1650,13 @@ class GapExplorerService:
             f"- Local AI status: {ai.get('status', 'not_requested')}"
             + (f" ({ai.get('details')})" if ai.get("details") else ""),
             f"- AI rejected claims: {len(ai.get('rejected_claims') or [])}",
+            f"- AI theme interpretations retained (verify against cited papers): "
+            f"{len(record.get('ai_theme_interpretations') or [])}",
+            f"- AI future-work interpretations retained (verify against cited excerpts): "
+            f"{len(record.get('ai_future_work_interpretations') or [])}",
+            "- AI-assisted interpretations, suggestions and questions are optional outputs "
+            "validated against cited evidence; they are not proof of a research gap or of "
+            "global absence.",
         ]
 
         conclusion_lines = [

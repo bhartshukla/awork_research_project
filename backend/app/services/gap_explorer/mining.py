@@ -14,7 +14,9 @@ from collections import Counter
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from app.schemas.gap_explorer import (
+    AI_FUTURE_WORK_DISCLAIMER,
     AI_GAP_SUGGESTION_LABEL,
+    AI_THEME_DISCLAIMER,
     COVERAGE_ANALYSIS_NOTE,
     COVERAGE_METHOD_NOTE,
     EVIDENCE_DISCLAIMER,
@@ -23,7 +25,9 @@ from app.schemas.gap_explorer import (
     GAP_CONFIDENCE_DISCLAIMER,
     GAP_LABEL,
     GAP_TYPE_LABELS,
+    GapAIFutureWorkInterpretation,
     GapAIRejectedClaim,
+    GapAIThemeInterpretation,
     GapContradictoryEvidence,
     GapCoverageAnalysis,
     GapCoverageFacet,
@@ -1920,6 +1924,210 @@ def validate_ai_suggestions(
     return accepted_gaps, accepted_questions, rejected
 
 
+def validate_ai_interpretations(
+    payload: Dict[str, Any],
+    papers_by_id: Dict[str, GapPaperRecord],
+    limitations: Sequence[GapEvidenceExcerpt],
+    future_work: Sequence[GapEvidenceExcerpt],
+    themes: Sequence[GapTheme],
+) -> Tuple[
+    List[GapAIThemeInterpretation],
+    List[GapAIFutureWorkInterpretation],
+    List[GapAIRejectedClaim],
+]:
+    """Validate optional AI theme and future-work interpretations against evidence.
+
+    Theme interpretations may only refer to an existing deterministic theme and
+    to paper IDs belonging to that theme. Future-work interpretations may only
+    cite papers that actually contributed author-stated future-work excerpts.
+    Every interpretation must be lexically grounded in the corresponding papers
+    or excerpts and must not contain global-absence/novelty overclaims.
+    Deterministic themes and verbatim excerpts are never modified.
+    """
+    themes_by_id = {theme.id: theme for theme in themes}
+    evidence_for_paper = _evidence_by_paper(limitations, future_work)
+    future_by_paper: Dict[str, List[GapEvidenceExcerpt]] = {}
+    for ev in future_work:
+        future_by_paper.setdefault(ev.paper_id, []).append(ev)
+
+    rejected: List[GapAIRejectedClaim] = []
+    accepted_themes: List[GapAIThemeInterpretation] = []
+    accepted_future: List[GapAIFutureWorkInterpretation] = []
+
+    def reject(claim: str, reason: str) -> None:
+        snippet, _ = clean_excerpt(claim or "(empty claim)", 220)
+        rejected.append(GapAIRejectedClaim(claim=snippet, reason=reason))
+
+    def _paper_ids(
+        raw_ids: Any,
+    ) -> Tuple[List[str], Optional[str]]:
+        if not isinstance(raw_ids, list) or not raw_ids:
+            return [], "missing_paper_ids"
+        ids: List[str] = []
+        for raw in raw_ids:
+            if not isinstance(raw, str) or not raw.strip():
+                return [], "invalid_paper_id"
+            pid = raw.strip()
+            if pid not in papers_by_id:
+                return [], "unknown_paper_id"
+            if pid not in ids:
+                ids.append(pid)
+        return ids, None
+
+    raw_themes = payload.get("theme_interpretations")
+    if raw_themes is None:
+        raw_themes = []
+    if not isinstance(raw_themes, list):
+        reject("theme_interpretations", "invalid_theme_interpretations_type")
+        raw_themes = []
+
+    seen_theme_ids: Set[str] = set()
+    for index, raw_item in enumerate(raw_themes):
+        if not isinstance(raw_item, dict):
+            reject(f"theme interpretation #{index + 1}", "invalid_item")
+            continue
+        if len(accepted_themes) >= 5:
+            reject(str(raw_item.get("interpretation") or f"theme interpretation #{index + 1}"), "exceeds_limit")
+            continue
+        raw_theme_id = raw_item.get("theme_id")
+        interpretation = raw_item.get("interpretation")
+        if not isinstance(raw_theme_id, str) or not raw_theme_id.strip():
+            reject(str(interpretation or f"theme interpretation #{index + 1}"), "missing_theme_id")
+            continue
+        theme_id = raw_theme_id.strip()
+        if theme_id not in themes_by_id:
+            reject(str(interpretation or theme_id), "unknown_theme_id")
+            continue
+        theme = themes_by_id[theme_id]
+        if theme_id in seen_theme_ids:
+            reject(str(interpretation or theme_id), "duplicate_theme_interpretation")
+            continue
+        if not isinstance(interpretation, str) or not interpretation.strip():
+            reject(theme_id, "missing_interpretation")
+            continue
+        interpretation = re.sub(r"\s+", " ", interpretation).strip()[:600]
+        if _has_global_overclaim(theme.label, interpretation):
+            reject(interpretation, "global_absence_or_novelty_overclaim")
+            continue
+        paper_ids, id_error = _paper_ids(raw_item.get("paper_ids"))
+        if id_error:
+            reject(interpretation, id_error)
+            continue
+        if not set(paper_ids) <= set(theme.paper_ids):
+            reject(interpretation, "paper_id_not_in_theme")
+            continue
+
+        theme_terms = content_terms(" ".join([theme.label, *theme.terms]))
+        paper_terms: Set[str] = set()
+        for pid in paper_ids:
+            paper = papers_by_id[pid]
+            paper_terms |= content_terms(
+                " ".join([paper.title or "", paper.abstract or "", " ".join(paper.topics or [])])
+            )
+        excerpt_terms: Set[str] = set()
+        for pid in paper_ids:
+            for ev in evidence_for_paper.get(pid, []):
+                excerpt_terms |= content_terms(ev.excerpt)
+        if not paper_terms and not excerpt_terms:
+            reject(interpretation, "unsupported_or_conflicting_with_cited_evidence")
+            continue
+        claim_terms = content_terms(interpretation)
+        overlap = claim_terms & (theme_terms | paper_terms | excerpt_terms)
+        cited_overlap = claim_terms & (paper_terms | excerpt_terms)
+        if len(overlap) < 2 or not cited_overlap:
+            reject(interpretation, "unsupported_or_conflicting_with_cited_evidence")
+            continue
+
+        seen_theme_ids.add(theme_id)
+        accepted_themes.append(
+            GapAIThemeInterpretation(
+                id=_stable_id(
+                    "theme-ai",
+                    f"{theme_id}|{','.join(paper_ids)}|{interpretation}",
+                ),
+                theme_id=theme.id,
+                theme_label=theme.label,
+                interpretation=interpretation,
+                paper_ids=paper_ids,
+                matched_terms=sorted(overlap)[:5],
+                origin="ai_assisted_interpretation",
+                ai_assisted=True,
+                disclaimer=AI_THEME_DISCLAIMER,
+            )
+        )
+
+    raw_future = payload.get("future_work_interpretations")
+    if raw_future is None:
+        raw_future = []
+    if not isinstance(raw_future, list):
+        reject("future_work_interpretations", "invalid_future_work_interpretations_type")
+        raw_future = []
+
+    for index, raw_item in enumerate(raw_future):
+        if not isinstance(raw_item, dict):
+            reject(f"future-work interpretation #{index + 1}", "invalid_item")
+            continue
+        if len(accepted_future) >= 5:
+            reject(
+                str(raw_item.get("interpretation") or f"future-work interpretation #{index + 1}"),
+                "exceeds_limit",
+            )
+            continue
+        interpretation = raw_item.get("interpretation")
+        if not isinstance(interpretation, str) or not interpretation.strip():
+            reject(f"future-work interpretation #{index + 1}", "missing_interpretation")
+            continue
+        interpretation = re.sub(r"\s+", " ", interpretation).strip()[:700]
+        if _has_global_overclaim(interpretation):
+            reject(interpretation, "global_absence_or_novelty_overclaim")
+            continue
+        paper_ids, id_error = _paper_ids(raw_item.get("paper_ids"))
+        if id_error:
+            reject(interpretation, id_error)
+            continue
+        if any(not future_by_paper.get(pid) for pid in paper_ids):
+            reject(interpretation, "cited_paper_has_no_future_work_evidence")
+            continue
+
+        evidence_list: List[GapEvidenceExcerpt] = []
+        seen_evidence: Set[str] = set()
+        for pid in paper_ids:
+            for ev in future_by_paper.get(pid, []):
+                if ev.id not in seen_evidence:
+                    seen_evidence.add(ev.id)
+                    evidence_list.append(ev)
+                if len(evidence_list) >= 6:
+                    break
+            if len(evidence_list) >= 6:
+                break
+        evidence_terms: Set[str] = set()
+        for ev in evidence_list:
+            evidence_terms |= content_terms(ev.excerpt)
+        claim_terms = content_terms(interpretation)
+        overlap = claim_terms & evidence_terms
+        if len(overlap) < 2:
+            reject(interpretation, "unsupported_or_conflicting_with_cited_evidence")
+            continue
+
+        accepted_future.append(
+            GapAIFutureWorkInterpretation(
+                id=_stable_id(
+                    "future-ai",
+                    f"{','.join(paper_ids)}|{interpretation}",
+                ),
+                interpretation=interpretation,
+                paper_ids=paper_ids,
+                matched_terms=sorted(overlap)[:5],
+                evidence=evidence_list,
+                origin="ai_assisted_interpretation",
+                ai_assisted=True,
+                disclaimer=AI_FUTURE_WORK_DISCLAIMER,
+            )
+        )
+
+    return accepted_themes, accepted_future, rejected
+
+
 __all__ = [
     "AI_GAP_SUGGESTION_LABEL",
     "GAP_LABEL",
@@ -1937,5 +2145,6 @@ __all__ = [
     "parse_ai_json",
     "salient_terms",
     "split_sentences",
+    "validate_ai_interpretations",
     "validate_ai_suggestions",
 ]

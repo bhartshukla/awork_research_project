@@ -280,6 +280,29 @@ export interface GapTheme {
   basis: string;
 }
 
+export interface GapAIThemeInterpretation {
+  id: string;
+  theme_id: string;
+  theme_label: string;
+  interpretation: string;
+  paper_ids: string[];
+  matched_terms: string[];
+  origin: string;
+  ai_assisted: boolean;
+  disclaimer: string;
+}
+
+export interface GapAIFutureWorkInterpretation {
+  id: string;
+  interpretation: string;
+  paper_ids: string[];
+  matched_terms: string[];
+  evidence: GapEvidenceExcerpt[];
+  origin: string;
+  ai_assisted: boolean;
+  disclaimer: string;
+}
+
 export interface GapCoverage {
   scope: string;
   note: string;
@@ -440,6 +463,8 @@ export interface GapAIStatus {
   error: string | null;
   suggestion_count: number;
   question_count: number;
+  theme_interpretation_count: number;
+  future_work_interpretation_count: number;
   rejected_claims: GapAIRejectedClaim[];
 }
 
@@ -484,6 +509,8 @@ export interface GapAnalysisResponse {
   future_work: GapEvidenceExcerpt[];
   gaps: GapFinding[];
   questions: GapQuestion[];
+  ai_theme_interpretations: GapAIThemeInterpretation[];
+  ai_future_work_interpretations: GapAIFutureWorkInterpretation[];
   ai: GapAIStatus;
   saved_note_ids: string[];
   created_report_ids: string[];
