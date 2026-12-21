@@ -78,4 +78,4 @@ Each task is implemented, tested, diff-reviewed, committed with a conventional c
 | 6 | 8a6c836 | feat(gap-explorer): add DOAJ provider and document Shodhganga decision | main | Pushed to origin/main | Backend 79 passed; frontend 37 passed; tsc clean |
 | 7 | b42ad9f | test(gap-explorer): add opt-in live validation harness | main | Pushed to origin/main | Backend 79 passed, 2 skipped; live opt-in 2 passed; frontend 37 passed; tsc clean |
 | 8 | 3786afa | feat(gap-explorer): add validated AI theme and future-work interpretations | main | Pushed to origin/main | Backend 80 passed, 2 skipped; frontend 38 passed; tsc clean |
-| 9 | _pending_ | docs(research): finalize Phase 6A validation report | main | _pending_ | Backend 80 passed, 2 skipped; live opt-in 2 passed; frontend 38 passed; tsc/lint/build clean (lint 3 pre-existing warnings) |
+| 9 | 0207d48 | docs(research): finalize Phase 6A validation report | main | Pushed to origin/main | Backend 80 passed, 2 skipped; live opt-in 2 passed; frontend 38 passed; tsc/lint/build clean (lint 3 pre-existing warnings) |
