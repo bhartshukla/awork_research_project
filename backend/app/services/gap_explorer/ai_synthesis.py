@@ -17,7 +17,7 @@ GAP_AI_SYSTEM_PROMPT = (
     "1. Use ONLY the supplied retrieved papers and verbatim evidence excerpts.\n"
     "2. Never invent papers, authors, citations, DOIs, findings, statistics or page numbers.\n"
     "3. Cite only paper_id values that appear in the supplied data.\n"
-    "4. Do not claim that research is globally absent; describe potential gaps observed only in the retrieved corpus.\n"
+    "4. Do not claim that research is globally absent, that no prior research exists, that this is the first/only study, or that a gap is confirmed; describe potential gaps observed only in the retrieved corpus.\n"
     "5. Return ONLY a valid JSON object with the exact keys gap_suggestions and research_questions."
 )
 

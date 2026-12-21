@@ -53,6 +53,7 @@ from app.services.gap_explorer.ai_synthesis import GapAISynthesizer
 from app.services.gap_explorer.fulltext import FullTextService, sanitize_url
 from app.services.gap_explorer.mining import (
     analyze_coverage,
+    attach_contradictions_to_findings,
     build_deterministic_questions,
     build_gap_findings,
     clean_excerpt,
@@ -603,6 +604,17 @@ class GapExplorerService:
         else:
             ai_status.status = "not_requested"
             ai_status.details = "Local AI synthesis was not requested; deterministic evidence analysis only."
+
+        # Map lexical contradictory/complicating excerpts from the retrieved corpus
+        # onto every accepted finding (deterministic and AI-assisted).
+        gaps = attach_contradictions_to_findings(
+            gaps,
+            papers_by_id,
+            limitations,
+            future_work,
+            full_texts_by_paper,
+            extracted_at=extracted_at,
+        )
 
         timeline.append(
             self._timeline_step(

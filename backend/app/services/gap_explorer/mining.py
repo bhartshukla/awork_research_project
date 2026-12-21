@@ -1140,6 +1140,269 @@ def _confidence_explanation(
     )
 
 
+_CONTRAST_CUE = re.compile(
+    r"\b(?:however|in\s+contrast|by\s+contrast|unlike|contrary\s+to|whereas|although|"
+    r"though|despite|conversely|on\s+the\s+other\s+hand|nevertheless|nonetheless|instead|"
+    r"but|yet)\b",
+    re.I,
+)
+_NULL_OR_OPPOSING_CUE = re.compile(
+    r"\b(?:finds?\s+no\s+evidence|found\s+no\s+evidence|no\s+(?:significant\s+)?"
+    r"(?:association|difference|effect|relationship)|failed\s+to|does\s+not|did\s+not|"
+    r"do\s+not|cannot|refut(?:e|es|ed|ing))\b",
+    re.I,
+)
+_MITIGATING_OR_RESOLVING_CUE = re.compile(
+    r"\b(?:address(?:es|ed|ing)?|overcom(?:e|es|ed|ing)|mitigat(?:e|es|ed|ing|ion)|"
+    r"resolv(?:e|es|ed|ing)|remed(?:y|ies|ied)|challeng(?:e|es|ed|ing)|"
+    r"extend(?:s|ed|ing)?\s+beyond|going\s+beyond|beyond\s+prior|unlike\s+prior)\b",
+    re.I,
+)
+_COUNTER_CUE = re.compile(
+    "|".join(
+        [
+            _CONTRAST_CUE.pattern,
+            _NULL_OR_OPPOSING_CUE.pattern,
+            _MITIGATING_OR_RESOLVING_CUE.pattern,
+        ]
+    ),
+    re.I,
+)
+
+
+def _record_provider(paper: GapPaperRecord) -> str:
+    if paper.first_provider:
+        return paper.first_provider
+    if paper.providers:
+        return paper.providers[0]
+    return (paper.source or "unknown").strip().lower().split(" ")[0] or "unknown"
+
+
+def _build_contradiction_candidates(
+    papers_by_id: Dict[str, GapPaperRecord],
+    limitations: Sequence[GapEvidenceExcerpt],
+    future_work: Sequence[GapEvidenceExcerpt],
+    full_texts: Dict[str, str],
+    *,
+    extracted_at: str,
+    max_sentences_per_paper: int = 400,
+    full_text_char_limit: int = 120_000,
+) -> List[Tuple[GapEvidenceExcerpt, Set[str]]]:
+    """Build bounded lexical candidate excerpts that signal contrast or resolution.
+
+    Detection is intentionally conservative: only sentences containing a
+    contrast/resolution/null-result cue are considered, and a candidate must
+    share salient terms with a finding before it can be mapped as contradictory.
+    """
+    candidates: List[Tuple[GapEvidenceExcerpt, Set[str]]] = []
+    seen: Set[Tuple[str, str]] = set()
+
+    def add_evidence(ev: GapEvidenceExcerpt) -> None:
+        norm = re.sub(r"\s+", " ", ev.excerpt).strip().lower()
+        if not norm or (ev.paper_id, norm) in seen:
+            return
+        if not _COUNTER_CUE.search(ev.excerpt):
+            return
+        terms = salient_terms(ev.excerpt)
+        if not terms:
+            return
+        seen.add((ev.paper_id, norm))
+        candidates.append((ev, terms))
+
+    # Existing limitation/future-work excerpts retain their exact provenance.
+    for ev in list(limitations) + list(future_work):
+        add_evidence(ev)
+
+    for paper_id, paper in papers_by_id.items():
+        if not paper.abstract and not full_texts.get(paper_id):
+            continue
+        provider = _record_provider(paper)
+        providers = list(paper.providers or [provider])
+        canonical_url = paper.url or (
+            f"https://doi.org/{paper.doi}" if paper.doi else None
+        )
+        doi = paper.doi.lower() if paper.doi else None
+
+        def add_sentence(
+            sentence: str, section: str, access_level: str, method: str
+        ) -> None:
+            if len(sentence.strip()) < 25:
+                return
+            if not _COUNTER_CUE.search(sentence):
+                return
+            excerpt, truncated = clean_excerpt(sentence)
+            if not excerpt:
+                return
+            norm = re.sub(r"\s+", " ", excerpt).strip().lower()
+            if not norm or (paper_id, norm) in seen:
+                return
+            terms = salient_terms(excerpt)
+            if not terms:
+                return
+            seen.add((paper_id, norm))
+            candidates.append(
+                (
+                    GapEvidenceExcerpt(
+                        id=_stable_id(
+                            "ev-contradiction",
+                            f"{paper_id}|{section}|{access_level}|{method}|{norm}",
+                        ),
+                        paper_id=paper_id,
+                        paper_title=paper.title,
+                        doi=doi,
+                        provider=provider,
+                        providers=providers,
+                        canonical_url=canonical_url,
+                        year=paper.publication_year,
+                        section=section,
+                        excerpt=excerpt,
+                        access_level=access_level,
+                        extracted_at=extracted_at,
+                        extraction_method=method,
+                        truncated=truncated,
+                    ),
+                    terms,
+                )
+            )
+
+        if paper.abstract:
+            for sentence in split_sentences(paper.abstract)[:max_sentences_per_paper]:
+                add_sentence(
+                    sentence,
+                    "abstract",
+                    "abstract",
+                    "abstract_contradiction_cue_sentence",
+                )
+
+        full_text = (full_texts.get(paper_id) or "")[:full_text_char_limit]
+        if full_text:
+            for sentence in split_sentences(full_text)[:max_sentences_per_paper]:
+                add_sentence(
+                    sentence,
+                    "full_text",
+                    "full_text",
+                    "full_text_contradiction_cue_sentence",
+                )
+    return candidates
+
+
+def detect_contradictions_for_gap(
+    gap: GapFinding,
+    candidates: Sequence[Tuple[GapEvidenceExcerpt, Set[str]]],
+    *,
+    max_per_finding: int = 2,
+) -> List[GapContradictoryEvidence]:
+    support_paper_ids = set(gap.paper_ids)
+    support_evidence_ids = {ev.id for ev in gap.evidence}
+    finding_terms: Set[str] = set(gap.terms or [])
+    for ev in gap.evidence:
+        finding_terms |= salient_terms(ev.excerpt)
+    if not finding_terms:
+        return []
+
+    contradictions: List[GapContradictoryEvidence] = []
+    seen_ids: Set[str] = set()
+    for candidate, candidate_terms in candidates:
+        if candidate.paper_id in support_paper_ids:
+            continue
+        if candidate.id in support_evidence_ids or candidate.id in seen_ids:
+            continue
+        shared = candidate_terms & finding_terms
+        if not shared:
+            continue
+        if len(shared) < 2 and not any(len(term) >= 9 for term in shared):
+            continue
+        if _CONTRAST_CUE.search(candidate.excerpt):
+            reason = "contrastive_cue"
+        elif _NULL_OR_OPPOSING_CUE.search(candidate.excerpt):
+            reason = "null_or_opposing_result"
+        elif _MITIGATING_OR_RESOLVING_CUE.search(candidate.excerpt):
+            reason = "mitigating_or_resolving_claim"
+        else:
+            continue
+        seen_ids.add(candidate.id)
+        contradictions.append(
+            GapContradictoryEvidence(
+                evidence=candidate,
+                reason=reason,
+                matched_terms=sorted(shared)[:8],
+                note=(
+                    "Lexically detected contrast only; inspect the cited excerpt and paper "
+                    "before treating it as disconfirming evidence. Mapped within the "
+                    "retrieved corpus only, not global evidence."
+                ),
+            )
+        )
+        if len(contradictions) >= max_per_finding:
+            break
+    return contradictions
+
+
+def attach_contradictions_to_findings(
+    gaps: Sequence[GapFinding],
+    papers_by_id: Dict[str, GapPaperRecord],
+    limitations: Sequence[GapEvidenceExcerpt],
+    future_work: Sequence[GapEvidenceExcerpt],
+    full_texts: Optional[Dict[str, str]] = None,
+    *,
+    extracted_at: str,
+    max_per_finding: int = 2,
+) -> List[GapFinding]:
+    """Map cross-paper contradicting/complicating excerpts onto findings.
+
+    Contradictory items are lexical candidates with full provenance; they never
+    overwrite deterministic evidence or remove a finding, and the confidence
+    explanation is regenerated to mention the mapped contradictions.
+    """
+    candidates = _build_contradiction_candidates(
+        papers_by_id,
+        limitations,
+        future_work,
+        full_texts or {},
+        extracted_at=extracted_at,
+    )
+    if not candidates:
+        return list(gaps)
+
+    updated: List[GapFinding] = []
+    for gap in gaps:
+        contradictions = detect_contradictions_for_gap(
+            gap, candidates, max_per_finding=max_per_finding
+        )
+        if not contradictions:
+            updated.append(gap)
+            continue
+        coverage = gap.evidence_coverage.model_copy(
+            update={"contradictory_evidence_count": len(contradictions)}
+        )
+        classification_text = " ".join(
+            [gap.title, *(ev.excerpt for ev in gap.evidence)]
+        )
+        type_scores = _gap_type_scores(classification_text, gap.terms)
+        type_cue_found = bool(type_scores) and max(type_scores.values()) > 0
+        confidence_explanation = _confidence_explanation(
+            strength=gap.evidence_strength,
+            support_count=gap.support_count,
+            corpus_size=coverage.corpus_size,
+            evidence_list=gap.evidence,
+            contradictory_count=len(contradictions),
+            gap_class=gap.gap_class,
+            gap_type=gap.gap_type,
+            type_cue_found=type_cue_found,
+            ai_assisted=gap.ai_assisted,
+        )
+        updated.append(
+            gap.model_copy(
+                update={
+                    "contradictory_evidence": contradictions,
+                    "evidence_coverage": coverage,
+                    "confidence_explanation": confidence_explanation,
+                }
+            )
+        )
+    return updated
+
+
 def build_gap_findings(
     limitations: Sequence[GapEvidenceExcerpt],
     future_work: Sequence[GapEvidenceExcerpt],
@@ -1350,6 +1613,47 @@ def parse_ai_json(raw: str) -> Dict[str, Any]:
     return parsed
 
 
+_OVERCLAIM_PATTERNS: List[re.Pattern[str]] = [
+    re.compile(
+        r"\b(?:no|none|zero|not\s+any)\s+(?:prior|existing|previous|published|current)?\s*"
+        r"(?:research|studies|study|works?|papers?|literature|evidence)\b",
+        re.I,
+    ),
+    re.compile(
+        r"\b(?:never|not)\s+(?:been\s+|yet\s+)?"
+        r"(?:studied|investigated|examined|explored|addressed|reported)\b",
+        re.I,
+    ),
+    re.compile(r"\b(?:the\s+)?(?:first|only)\s+(?:study|paper|work|research)\b", re.I),
+    re.compile(
+        r"\b(?:globally|entirely|completely|universally)\s+"
+        r"(?:absent|missing|unexplored|unstudied|novel)\b",
+        re.I,
+    ),
+    re.compile(
+        r"\bthere\s+(?:is|are)\s+no\s+(?:research|studies|papers?|literature|evidence)\b",
+        re.I,
+    ),
+    re.compile(
+        r"\b(?:confirmed|definitive|proven|proves?|proved|establishes?|established)\s+"
+        r"(?:research\s+|global\s+)?gap\b",
+        re.I,
+    ),
+    re.compile(r"\b(?:global|universal)\s+(?:research\s+)?gap\b", re.I),
+    re.compile(
+        r"\bnovel(?:ty)?\s+(?:is\s+|was\s+)?(?:confirmed|proven|guaranteed|established)\b",
+        re.I,
+    ),
+    re.compile(r"\bno\s+(?:one|researchers?|scholars?)\s+has\b", re.I),
+    re.compile(r"\bfills?\s+(?:a|the|this)\s+(?:research\s+|global\s+)?gap\b", re.I),
+]
+
+
+def _has_global_overclaim(*texts: str) -> bool:
+    haystack = " ".join(text or "" for text in texts)
+    return any(pattern.search(haystack) for pattern in _OVERCLAIM_PATTERNS)
+
+
 def validate_ai_suggestions(
     payload: Dict[str, Any],
     papers_by_id: Dict[str, GapPaperRecord],
@@ -1425,6 +1729,9 @@ def validate_ai_suggestions(
             rationale = ""
         title = re.sub(r"\s+", " ", title).strip()[:220]
         rationale = re.sub(r"\s+", " ", rationale).strip()[:900]
+        if _has_global_overclaim(title, rationale):
+            reject(title, "global_absence_or_novelty_overclaim")
+            continue
         paper_ids, error = validate_paper_ids(raw_item)
         if error:
             reject(title, error)
@@ -1527,6 +1834,9 @@ def validate_ai_suggestions(
         if not question.endswith("?"):
             question += "?"
         rationale = re.sub(r"\s+", " ", rationale).strip()[:700]
+        if _has_global_overclaim(question, rationale):
+            reject(question, "global_absence_or_novelty_overclaim")
+            continue
         paper_ids, error = validate_paper_ids(raw_item)
         if error:
             reject(question, error)
@@ -1565,12 +1875,14 @@ __all__ = [
     "AI_GAP_SUGGESTION_LABEL",
     "GAP_LABEL",
     "analyze_coverage",
+    "attach_contradictions_to_findings",
     "build_deterministic_questions",
     "build_gap_findings",
     "classify_gap_class",
     "classify_gap_type",
     "content_terms",
     "derive_themes",
+    "detect_contradictions_for_gap",
     "mine_evidence",
     "parse_ai_json",
     "salient_terms",
