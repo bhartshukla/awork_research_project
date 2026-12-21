@@ -16,12 +16,12 @@ describe('AWORK.RE Application', () => {
     expect(
       screen.getByRole('heading', {
         level: 1,
-        name: 'Research, from discovery to a structured draft.',
+        name: "Don't just find research. Discover what research is missing.",
       })
     ).toBeInTheDocument();
-    expect(screen.getByText('ACADEMIC RESEARCH WORKSPACE')).toBeInTheDocument();
+    expect(screen.getByText('ACADEMIC RESEARCH INTELLIGENCE PLATFORM')).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: /Open Workspace/i }).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByRole('link', { name: 'Explore Platform' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Explore Research Intelligence' })).toBeInTheDocument();
   });
 
   it('loads the dashboard in guest mode without redirecting to login', async () => {

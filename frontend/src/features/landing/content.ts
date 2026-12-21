@@ -165,3 +165,126 @@ export const FAQ_ITEMS: FaqItem[] = [
       'A guest identity is stored in browser localStorage, and structured workspace data is kept in IndexedDB in this browser. Successful backend operations can also be mirrored to a backend development store. JSON workspace export is available. Guest data is not device-only and does not provide cross-device sync or absolute anonymity.',
   },
 ];
+
+// --- Research intelligence homepage content ---
+
+export interface NavLinkItem {
+  label: string;
+  href: string;
+}
+
+export const NAV_LINKS: NavLinkItem[] = [
+  { label: 'Platform', href: '#platform' },
+  { label: 'Research Intelligence', href: '#research-intelligence' },
+  { label: 'How It Works', href: '#how-it-works' },
+  { label: 'Academic Sources', href: '#sources' },
+  { label: 'FAQ', href: '#faq' },
+];
+
+export interface ResearchChallenge {
+  step: string;
+  title: string;
+  description: string;
+}
+
+export const RESEARCH_CHALLENGES: ResearchChallenge[] = [
+  {
+    step: '01',
+    title: 'Too much literature',
+    description: 'Students struggle to identify which studies are relevant.',
+  },
+  {
+    step: '02',
+    title: 'Scattered research evidence',
+    description: 'Findings, limitations and future directions are spread across different papers.',
+  },
+  {
+    step: '03',
+    title: 'Unclear research direction',
+    description:
+      'Students struggle to turn existing literature into a defensible research question.',
+  },
+];
+
+export interface GapExplorerStage {
+  step: string;
+  title: string;
+  points: string[];
+}
+
+export const GAP_EXPLORER_STAGES: GapExplorerStage[] = [
+  {
+    step: '01',
+    title: 'Literature Landscape',
+    points: [
+      'Explore relevant academic papers.',
+      'Understand publication coverage.',
+      'Identify recurring research themes.',
+    ],
+  },
+  {
+    step: '02',
+    title: 'Research Limitations',
+    points: [
+      'Extract limitations explicitly reported by authors where accessible.',
+      'Identify future research recommendations.',
+    ],
+  },
+  {
+    step: '03',
+    title: 'Potential Research Gaps',
+    points: [
+      'Analyze retrieved literature.',
+      'Identify areas that may need further investigation.',
+      'Separate evidence-backed observations from system-generated hypotheses.',
+    ],
+  },
+  {
+    step: '04',
+    title: 'Research Questions',
+    points: [
+      'Develop potential research questions from identified evidence.',
+      'Explain why each question may be worth investigating.',
+    ],
+  },
+  {
+    step: '05',
+    title: 'Evidence Trail',
+    points: [
+      'Connect findings to supporting papers.',
+      'Show DOI, source, publication metadata and accessible evidence.',
+      'Clearly communicate evidence limitations.',
+    ],
+  },
+];
+
+export interface WorkflowStageItem {
+  step: string;
+  title: string;
+  description: string;
+  highlight?: boolean;
+}
+
+export const WORKFLOW_STAGES: WorkflowStageItem[] = [
+  {
+    step: '01',
+    title: 'Discover',
+    description: 'Find relevant academic literature.',
+  },
+  {
+    step: '02',
+    title: 'Understand',
+    description: 'Explore papers, findings, limitations and evidence.',
+  },
+  {
+    step: '03',
+    title: 'Analyze',
+    description: 'Identify themes, potential research gaps and research questions.',
+    highlight: true,
+  },
+  {
+    step: '04',
+    title: 'Create',
+    description: 'Organize your findings and prepare structured research drafts.',
+  },
+];

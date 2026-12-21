@@ -2,13 +2,14 @@ import { AITransparency } from './components/AITransparency';
 import { AudienceSection } from './components/AudienceSection';
 import { FAQSection } from './components/FAQSection';
 import { FinalCTA } from './components/FinalCTA';
+import { GapExplorerShowcase } from './components/GapExplorerShowcase';
 import { HeroSection } from './components/HeroSection';
+import { HowItWorksSection } from './components/HowItWorksSection';
 import { LandingFooter } from './components/LandingFooter';
 import { LandingNavbar } from './components/LandingNavbar';
-import { PlatformOverview } from './components/PlatformOverview';
 import { PrivacySection } from './components/PrivacySection';
 import { ProductPreview } from './components/ProductPreview';
-import { ResearchWorkflow } from './components/ResearchWorkflow';
+import { ResearchProblemSection } from './components/ResearchProblemSection';
 import { SourceTransparency } from './components/SourceTransparency';
 import './landing.css';
 
@@ -21,9 +22,10 @@ export function LandingPage() {
       <LandingNavbar />
       <main id="main-content" tabIndex={-1} className="scroll-mt-[72px] outline-none">
         <HeroSection />
-        <PlatformOverview />
+        <ResearchProblemSection />
+        <GapExplorerShowcase />
+        <HowItWorksSection />
         <ProductPreview />
-        <ResearchWorkflow />
         <SourceTransparency />
         <AITransparency />
         <AudienceSection />
