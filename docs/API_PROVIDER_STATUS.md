@@ -24,7 +24,7 @@ The shared provider layer in `backend/app/integrations/academic/base.py` applies
 | Provider | Registry ID | Configuration | Capabilities | Observed status (2026-12-21 opt-in live validation, this network) |
 |---|---|---|---|---|
 | OpenAlex | `openalex` | Optional `OPENALEX_API_KEY` | Metadata, abstracts, concepts, OA locations | **available**; 1 result in live health probe, 10 results in live gap analysis |
-| Semantic Scholar | `semantic_scholar` | Optional `SEMANTIC_SCHOLAR_API_KEY` | Metadata, abstracts, OA PDF | **rate_limited (HTTP 429)** in both live health probe and live gap analysis; degraded gracefully as partial results |
+| Semantic Scholar | `semantic_scholar` | Optional `SEMANTIC_SCHOLAR_API_KEY` | Metadata, abstracts, OA PDF | **rate_limited (HTTP 429)** in live health probe; an earlier 2026-12-21 analysis also hit 429 and degraded to `partial`, while the final regression analysis returned 10 results (`available`) - variable, handled gracefully |
 | Crossref | `crossref` | None (public REST) | DOI metadata | **available**; 1 result in health probe, 10 results in live gap analysis |
 | arXiv | `arxiv` | None (public Atom API) | Preprint metadata | **available**; 1 result in health probe, 10 results in live gap analysis |
 | Europe PMC | `europe_pmc` | None (public REST) | Metadata, abstracts, OA JATS XML full text | **available**; 1 result in health probe, 10 results in live gap analysis |
@@ -91,7 +91,21 @@ Observed on 2026-12-21 with a plain HTTP client (`AWORK.RE/1.0` user agent, redi
 - The test uses pytest's isolated temporary development store (no workspace data modified) and optional provider keys from the environment if present.
 - It prints JSON summaries for the provider health probe and gap analysis, then asserts live provider health, retrieval, full-text parsing, verbatim evidence provenance, corpus-scoped coverage/classification fields, exact gap labels, question linkage, and page-number safety. Public provider availability is inherently variable, so the health assertion requires DOAJ plus at least three of the public providers to respond while recording degraded providers; it does not treat transient failures as a reason to claim availability.
 
-## Live probe evidence (2026-12-21 opt-in harness run)
+## Live probe evidence - final regression run (2026-12-21 opt-in harness)
+
+Command run from `backend` with the project venv and no optional API keys configured (`RUN_LIVE_PROVIDER_TESTS=1`, default `LIVE_TEST_USE_AI=0`):
+
+- **Result:** 2 passed (48.40 s total; 6 warnings).
+- **Health probe** (14.3 s): OpenAlex, Crossref, arXiv, Europe PMC, PubMed, and DOAJ `available` (1 result each); Semantic Scholar `rate_limited` (HTTP 429); CORE and Unpaywall `not_configured`; AI unavailable (`qwen2.5:1.5b`, Ollama unreachable).
+- **Gap analysis** (34.05 s): topic `retrieval augmented generation evaluation`, `max_papers=6`, full text enabled, AI not requested.
+  - Status **`completed`** (no provider errors in this run); `gap_status=supported`; 6 papers returned (2024-2026), 4 with OA PDF full text retrieved, 2 abstract-only (one `not_available`, one `unsupported_type`), 0 metadata-only.
+  - 18 excerpts (16 full-text, 2 abstract; 16 limitation, 2 future-work), 18 with page numbers from exact PDF page-text matches; 12 potential-gap findings (all `Explicit Gap`; types contextual/empirical/technological), 6 evidence-grounded questions.
+  - Coverage analysis: 7 topics, 6 methods, 10 datasets, 4 populations, 3 publication-trend buckets, 10 underrepresented/undetected areas; scope `observed_retrieved_corpus_only`.
+  - Provider statuses in analysis: openalex, semantic_scholar, crossref, arxiv, europe_pmc, pubmed, doaj `available` (10 results each); core/unpaywall `not_configured`; provider errors none.
+  - AI status `not_requested`; `ai_theme_interpretations` and `ai_future_work_interpretations` were empty with zero counts as expected for `use_ai=false`.
+- **Assertions passed:** all excerpts carry complete provenance fields and valid paper IDs; every page number is backed by a retrieved PDF; gap labels are exactly `Potential gap in the retrieved literature`; gap confidence is explicitly not proof; all contradictory-evidence links carry a reason and lexical-contrast note; AI interpretation arrays/counts/disclaimers and grounding checks passed.
+
+## Live probe evidence - earlier 2026-12-21 opt-in harness run
 
 Command run from `backend` with the project venv and no optional API keys configured (`RUN_LIVE_PROVIDER_TESTS=1`):
 

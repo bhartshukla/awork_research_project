@@ -51,7 +51,7 @@ $env:RUN_LIVE_PROVIDER_TESTS = "1"
 .\.venv\Scripts\python.exe -m pytest tests/test_live_providers_opt_in.py -s -q
 ```
 
-It runs a real provider health probe and a full Gap Explorer analysis against live academic providers/full-text hosts, prints JSON summaries, and asserts provenance/page-number/classification invariants. Optional controls: `LIVE_TEST_TOPIC`, `LIVE_TEST_MAX_PAPERS` (default 6), `LIVE_TEST_PROVIDERS` (comma-separated subset), and `LIVE_TEST_USE_AI=1` (requests local Ollama synthesis; default off). It uses an isolated temporary development store and never modifies workspace data. See `docs/API_PROVIDER_STATUS.md` for the 2026-12-21 live run results.
+It runs a real provider health probe and a full Gap Explorer analysis against live academic providers/full-text hosts, prints JSON summaries, and asserts provenance/page-number/classification, question/contradiction, coverage-scope, and AI-interpretation field/count invariants. Optional controls: `LIVE_TEST_TOPIC`, `LIVE_TEST_MAX_PAPERS` (default 6), `LIVE_TEST_PROVIDERS` (comma-separated subset), and `LIVE_TEST_USE_AI=1` (requests local Ollama synthesis; default off). It uses an isolated temporary development store and never modifies workspace data. See `docs/API_PROVIDER_STATUS.md` for the 2026-12-21 live run results and `docs/PHASE_6A_FINAL_REPORT.md` for the final A-N report.
 
 ## 6. Post-Coding Firebase & API Credentials
 
