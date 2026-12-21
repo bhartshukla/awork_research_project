@@ -62,7 +62,7 @@ Each task is implemented, tested, diff-reviewed, committed with a conventional c
 | 4 | Contradiction detection & overclaim rejection | Cross-paper lexical contradiction mapping; AI global-absence overclaim rejection; tests | Completed |
 | 5 | PDF page provenance & expanded full-text discovery | Page number from exact PDF page text lookup; OpenAlex OA locations; Unpaywall multi-location; tests | Completed |
 | 6 | DOAJ adapter & Shodhganga evaluation | Real DOAJ API v4 adapter with normalization/tests/health/frontend provider option; documented Shodhganga decision | Completed |
-| 7 | Live validation harness | Opt-in live provider/full-text probe test; controlled live run; docs update | Pending |
+| 7 | Live validation harness | Opt-in live provider/full-text probe test; controlled live run; docs update | Completed |
 | 8 | AI synthesis enhancement | Validated optional theme/future-work interpretation preserving deterministic fallback | Pending |
 | 9 | End-to-end regression & final release validation | Full tests, typecheck/build/lint, docs, final Phase 6A report | Pending |
 
@@ -74,4 +74,5 @@ Each task is implemented, tested, diff-reviewed, committed with a conventional c
 | 3 | a7bcb89 | feat(gap-explorer): classify gaps with evidence coverage and confidence | main | Pushed to origin/main | Backend 63 passed; frontend 36 passed; tsc clean |
 | 4 | 6d62dfe | feat(gap-explorer): map contradictions and reject AI overclaims | main | Pushed to origin/main | Backend 67 passed; frontend 36 passed; tsc clean |
 | 5 | e4be21f | feat(gap-explorer): add PDF page provenance and multi-location full text | main | Pushed to origin/main | Backend 73 passed; frontend 37 passed; tsc clean |
-| 6 | _pending_ | feat(gap-explorer): add DOAJ provider and document Shodhganga decision | main | _pending_ | Backend 79 passed; frontend 37 passed; tsc clean |
+| 6 | 8a6c836 | feat(gap-explorer): add DOAJ provider and document Shodhganga decision | main | Pushed to origin/main | Backend 79 passed; frontend 37 passed; tsc clean |
+| 7 | _pending_ | test(gap-explorer): add opt-in live validation harness | main | _pending_ | Backend 79 passed, 2 skipped; live opt-in 2 passed; frontend 37 passed; tsc clean |

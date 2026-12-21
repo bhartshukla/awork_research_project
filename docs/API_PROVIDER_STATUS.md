@@ -1,6 +1,6 @@
 # API / Provider Status
 
-**Last updated:** 2026-12-21 (Phase 6A — Research Gap Explorer; DOAJ adapter and Shodhganga evaluation)
+**Last updated:** 2026-12-21 (Phase 6A — Research Gap Explorer; DOAJ adapter, Shodhganga evaluation, and opt-in live validation harness)
 
 This document describes provider states, configuration requirements, and observed status. Provider health is indicative, not a guarantee of future availability.
 
@@ -21,16 +21,16 @@ The shared provider layer in `backend/app/integrations/academic/base.py` applies
 
 ## Academic providers (backend)
 
-| Provider | Registry ID | Configuration | Capabilities | Observed status (2026-12-19 live probe, this network) |
+| Provider | Registry ID | Configuration | Capabilities | Observed status (2026-12-21 opt-in live validation, this network) |
 |---|---|---|---|---|
-| OpenAlex | `openalex` | Optional `OPENALEX_API_KEY` | Metadata, abstracts, concepts, OA locations | **available**; returned results in health probe and actual analysis |
-| Semantic Scholar | `semantic_scholar` | Optional `SEMANTIC_SCHOLAR_API_KEY` | Metadata, abstracts, OA PDF | **available** during health probe; returned **rate_limited (HTTP 429)** during the live analysis run |
-| Crossref | `crossref` | None (public REST) | DOI metadata | **available** |
-| arXiv | `arxiv` | None (public Atom API) | Preprint metadata | **available** |
-| Europe PMC | `europe_pmc` | None (public REST) | Metadata, abstracts, OA JATS XML full text | **available** |
-| PubMed | `pubmed` | Optional `NCBI_API_KEY`, `NCBI_EMAIL` | Metadata, abstracts (NCBI E-utilities) | **available** during health probe; **no_results** for the live analysis query |
+| OpenAlex | `openalex` | Optional `OPENALEX_API_KEY` | Metadata, abstracts, concepts, OA locations | **available**; 1 result in live health probe, 10 results in live gap analysis |
+| Semantic Scholar | `semantic_scholar` | Optional `SEMANTIC_SCHOLAR_API_KEY` | Metadata, abstracts, OA PDF | **rate_limited (HTTP 429)** in both live health probe and live gap analysis; degraded gracefully as partial results |
+| Crossref | `crossref` | None (public REST) | DOI metadata | **available**; 1 result in health probe, 10 results in live gap analysis |
+| arXiv | `arxiv` | None (public Atom API) | Preprint metadata | **available**; 1 result in health probe, 10 results in live gap analysis |
+| Europe PMC | `europe_pmc` | None (public REST) | Metadata, abstracts, OA JATS XML full text | **available**; 1 result in health probe, 10 results in live gap analysis |
+| PubMed | `pubmed` | Optional `NCBI_API_KEY`, `NCBI_EMAIL` | Metadata, abstracts (NCBI E-utilities) | **available**; 1 result in health probe, 10 results in live gap analysis |
 | CORE | `core` | Optional `CORE_API_KEY` | Metadata, OA full-text links | **not_configured** on this machine (optional key unset); not required |
-| DOAJ | `doaj` | None (public API v4; 2 req/s rate limit respected via 0.5 s minimum request interval) | Metadata, abstracts, keywords/subjects, publisher OA PDF links where reported | **available** in a 2026-12-21 live smoke request (`retrieval augmented generation`, 2 results normalized with DOI/authors/topics); PDF links appear on some records (observed in separate metadata queries); full Gap Explorer live validation pending |
+| DOAJ | `doaj` | None (public API v4; 2 req/s rate limit respected via 0.5 s minimum request interval) | Metadata, abstracts, keywords/subjects, publisher OA PDF links where reported | **available**; 1 result in live health probe and 10 results in live gap analysis (`retrieval augmented generation evaluation`, 2026-12-21); mocked tests and live smoke cover normalization and DOI lookup; some records expose no PDF link |
 | Unpaywall | `unpaywall` | Optional `UNPAYWALL_EMAIL` (required by Unpaywall policy) | OA location lookup (`lookup_oa_location`) used as full-text fallback | **not_configured** on this machine (optional email unset); skipped gracefully |
 
 Notes:
@@ -61,21 +61,50 @@ Observed on 2026-12-21 with a plain HTTP client (`AWORK.RE/1.0` user agent, redi
 - Bounded download size (`FULLTEXT_TIMEOUT_SECONDS`, max bytes, `FULLTEXT_MAX_CONCURRENT_DOWNLOADS`) and caching; refresh clears the full-text cache.
 - Unsupported HTML landing pages are never scraped; PDF section splitting maps headings such as Limitations/Future Work and falls back to abstract-level evidence.
 - Explicit states: `retrieved`, `not_available`, `too_large`, `unsupported_type`, `failed`, `not_attempted`.
-- Observed live run (2026-12-19): 6 retrieved papers, all 6 with OA PDF full text parsed (`pdf`), 44 evidence excerpts (43 full-text, 1 abstract), all 44 with complete provenance fields and no inferred page numbers. PDF extraction can contain layout artifacts (e.g., hyphenation or replacement characters) because excerpts remain verbatim.
-- Code update (2026-12-21, mocked tests only, live run not repeated): PDF retrieval now retains per-page extracted text (`pages`) and assigns optional `page_number` only on an exact unique page-text match (null otherwise); OpenAlex normalization collects additional OA `locations` PDF URLs; Unpaywall lookup exposes all OA locations/PDF URLs and full-text retrieval tries each safe candidate. Existing 2026-12-19 live observations above predate this change.
+- Observed live run (2026-12-21, opt-in live validation harness): 4 of 6 papers retrieved OA PDF full text (`pdf`); 18 verbatim evidence excerpts (16 full-text, 2 abstract) with complete provenance and 18 `page_number` values assigned only by exact unique PDF page-text matches (never inferred). No abstract/metadata-only excerpt is used as a full-text excerpt.
+- Historical live run (2026-12-19): 6 retrieved papers, all 6 with OA PDF full text parsed (`pdf`), 44 evidence excerpts (43 full-text, 1 abstract), all 44 with complete provenance fields and no inferred page numbers. PDF extraction can contain layout artifacts (e.g., hyphenation or replacement characters) because excerpts remain verbatim.
+- Code update (2026-12-21): PDF retrieval retains per-page extracted text (`pages`) and assigns optional `page_number` only on an exact unique page-text match (null otherwise); OpenAlex normalization collects additional OA `locations` PDF URLs; Unpaywall lookup exposes all OA locations/PDF URLs and full-text retrieval tries each safe candidate. The 2026-12-21 live run spanned this updated code path.
 
 ## AI (optional local Ollama)
 
 | Service | Status | Notes |
 |---|---|---|
-| Ollama (local) | **unavailable** on this machine (2026-12-19: `http://localhost:11434` unreachable, no `ollama` binary/process) | Gap Explorer checks availability and configured model before use. When unavailable, deterministic evidence analysis is still returned with AI status `unavailable`. Mocked AI tests cover unavailable, invalid JSON/response, request failure, rejected unsupported claims, and validated AI-assisted suggestions. No live model-generated AI synthesis was executed. |
+| Ollama (local) | **unavailable** on this machine (2026-12-21 health probe: `http://localhost:11434` unreachable; model configured as `qwen2.5:1.5b`) | Gap Explorer checks availability and configured model before use. When unavailable, deterministic evidence analysis is still returned with AI status `unavailable`. Mocked AI tests cover unavailable, invalid JSON/response, request failure, rejected unsupported claims, and validated AI-assisted suggestions. Live gap-analysis validation did not request AI (`use_ai=false`); no live model-generated AI synthesis was executed. |
 
 ## Frontend provider UI
 
 - **Gap Explorer** (`/gap-explorer`) displays provider health from `GET /gap-explorer/providers/health` with per-provider state badges, optional live probe ("Check live provider status"), analysis-specific provider statuses/errors, and an AI status banner.
 - **Discover Papers** retains its existing 4-provider search UI.
 
-## Live probe evidence (2026-12-19)
+## Live provider/full-text validation harness (opt-in)
+
+- File: `backend/tests/test_live_providers_opt_in.py`.
+- Skipped by default so the normal backend test suite remains offline and deterministic. It runs real network calls only when explicitly enabled:
+
+  ```powershell
+  cd backend
+  $env:RUN_LIVE_PROVIDER_TESTS = "1"
+  .\.venv\Scripts\python.exe -m pytest tests/test_live_providers_opt_in.py -s -q
+  ```
+
+- Optional controls: `LIVE_TEST_TOPIC`, `LIVE_TEST_MAX_PAPERS` (default 6), `LIVE_TEST_PROVIDERS` (comma-separated subset), `LIVE_TEST_USE_AI` (`1` requests local Ollama synthesis; default off).
+- The test uses pytest's isolated temporary development store (no workspace data modified) and optional provider keys from the environment if present.
+- It prints JSON summaries for the provider health probe and gap analysis, then asserts live provider health, retrieval, full-text parsing, verbatim evidence provenance, corpus-scoped coverage/classification fields, exact gap labels, question linkage, and page-number safety. Public provider availability is inherently variable, so the health assertion requires DOAJ plus at least three of the public providers to respond while recording degraded providers; it does not treat transient failures as a reason to claim availability.
+
+## Live probe evidence (2026-12-21 opt-in harness run)
+
+Command run from `backend` with the project venv and no optional API keys configured (`RUN_LIVE_PROVIDER_TESTS=1`):
+
+- **Result:** 2 passed (32.85 s total; 6 warnings).
+- **Health probe** (16.21 s): OpenAlex, Crossref, arXiv, Europe PMC, PubMed, and DOAJ `available` (1 result each); Semantic Scholar `rate_limited` (HTTP 429); CORE and Unpaywall `not_configured` (optional config unset); AI unavailable (`qwen2.5:1.5b`, Ollama not reachable).
+- **Gap analysis** (16.56 s): topic `retrieval augmented generation evaluation`, `max_papers=6`, full text enabled, AI not requested.
+  - Status `partial` (due to Semantic Scholar 429); `gap_status=supported`; 6 papers returned (2024-2026), 4 with OA PDF full text retrieved, 2 abstract-only, 0 metadata-only.
+  - 18 excerpts (16 full-text, 2 abstract; 16 limitation, 2 future-work), 18 with page numbers from exact PDF page-text matches; 12 potential-gap findings (all `Explicit Gap` class; types contextual/empirical/technological), 6 evidence-grounded questions.
+  - Coverage analysis: 6 topics, 6 methods, 10 datasets, 4 populations, 3 publication-trend buckets, 10 underrepresented/undetected areas; scope `observed_retrieved_corpus_only`.
+  - Provider statuses in analysis: openalex, crossref, arxiv, europe_pmc, pubmed, doaj `available` (10 results each); semantic_scholar `rate_limited`; core/unpaywall `not_configured`. Provider error: semantic_scholar HTTP 429.
+- **Assertions passed:** all excerpts carry complete provenance fields and valid paper IDs; every page number is backed by a retrieved PDF; gap labels are exactly `Potential gap in the retrieved literature`; gap confidence is explicitly not proof; all contradictory-evidence links carry a reason and lexical-contrast note.
+
+## Historical live probe evidence (2026-12-19)
 
 Command run from `backend` using the project venv against real network providers with an in-memory repository (no workspace data modified):
 
@@ -85,4 +114,4 @@ Command run from `backend` using the project venv against real network providers
   - Provider statuses in analysis: openalex available, semantic_scholar rate_limited, crossref available, arxiv available, europe_pmc available, pubmed no_results, core not_configured, unpaywall not_configured. Provider error: semantic_scholar HTTP 429.
   - AI status: `unavailable`, deterministic findings retained (`ai_assisted=false`).
   - Save to Notes and Create Report services executed against in-memory repositories: 12 findings + 6 questions saved to a note; report created with 5 cited papers, 5 references, 6 sections.
-- These are single-run live observations from this network, not a benchmark or guarantee. No live full-text run validated CORE, Unpaywall lookup (no email configured), or live Ollama synthesis.
+- These are single-run live observations from this network, not a benchmark or guarantee. Live validation did not exercise CORE, Unpaywall lookup (no email configured), or live Ollama synthesis; those remain `not_configured` / unavailable in the tested environment.

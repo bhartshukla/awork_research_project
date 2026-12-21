@@ -41,7 +41,19 @@ No paid keys are required. OpenAlex, Semantic Scholar, Crossref, arXiv, Europe P
 
 Additional tunables (defaults in `backend/.env.example`): `PROVIDER_TIMEOUT_SECONDS`, `PROVIDER_MAX_RETRIES`, `PROVIDER_RETRY_BASE_SECONDS`, `PROVIDER_RETRY_MAX_SECONDS`, `PROVIDER_CACHE_TTL_SECONDS`, `FULLTEXT_TIMEOUT_SECONDS`, `FULLTEXT_MAX_CONCURRENT_DOWNLOADS`, `GAP_MAX_PAPERS`.
 
-## 5. Post-Coding Firebase & API Credentials
+## 5. Opt-In Live Provider Validation (Phase 6A)
+
+The normal backend test suite stays offline; the live validation harness is skipped unless explicitly enabled:
+
+```powershell
+cd backend
+$env:RUN_LIVE_PROVIDER_TESTS = "1"
+.\.venv\Scripts\python.exe -m pytest tests/test_live_providers_opt_in.py -s -q
+```
+
+It runs a real provider health probe and a full Gap Explorer analysis against live academic providers/full-text hosts, prints JSON summaries, and asserts provenance/page-number/classification invariants. Optional controls: `LIVE_TEST_TOPIC`, `LIVE_TEST_MAX_PAPERS` (default 6), `LIVE_TEST_PROVIDERS` (comma-separated subset), and `LIVE_TEST_USE_AI=1` (requests local Ollama synthesis; default off). It uses an isolated temporary development store and never modifies workspace data. See `docs/API_PROVIDER_STATUS.md` for the 2026-12-21 live run results.
+
+## 6. Post-Coding Firebase & API Credentials
 
 When ready to connect real Firebase & optional academic keys:
 1. Create a Firebase project on the **Spark (Free)** plan.
