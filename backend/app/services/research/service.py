@@ -266,6 +266,7 @@ class ResearchSearchService:
                 "europe_pmc": "europe_pmc",
                 "pubmed": "pubmed",
                 "core": "core",
+                "doaj": "doaj",
             }
             pid = prefix_map.get(prefix)
             if pid and pid in self.providers:
@@ -273,7 +274,7 @@ class ResearchSearchService:
 
         doi = normalize_doi(paper_id)
         if doi:
-            for pid in ("crossref", "openalex", "europe_pmc", "pubmed", "semantic_scholar"):
+            for pid in ("crossref", "openalex", "europe_pmc", "pubmed", "doaj", "semantic_scholar"):
                 if pid not in self.providers:
                     continue
                 try:

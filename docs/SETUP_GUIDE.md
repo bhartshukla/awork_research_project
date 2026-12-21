@@ -37,7 +37,7 @@ Open `http://localhost:5173`. In local development mode (without Firebase keys),
 
 ## 4. Optional Academic Provider Configuration (Phase 6A)
 
-No paid keys are required. OpenAlex, Semantic Scholar, Crossref, arXiv, Europe PMC, and PubMed work with public endpoints (optional keys raise rate limits). Unpaywall full-text lookup requires a contact email per Unpaywall policy (`UNPAYWALL_EMAIL`); CORE requires `CORE_API_KEY`; NCBI optionally uses `NCBI_API_KEY` and `NCBI_EMAIL`. Missing optional keys are reported as `not_configured` and skipped gracefully.
+No paid keys are required. OpenAlex, Semantic Scholar, Crossref, arXiv, Europe PMC, PubMed, and DOAJ work with public endpoints (optional keys raise rate limits). Unpaywall full-text lookup requires a contact email per Unpaywall policy (`UNPAYWALL_EMAIL`); CORE requires `CORE_API_KEY`; NCBI optionally uses `NCBI_API_KEY` and `NCBI_EMAIL`. Missing optional keys are reported as `not_configured` and skipped gracefully.
 
 Additional tunables (defaults in `backend/.env.example`): `PROVIDER_TIMEOUT_SECONDS`, `PROVIDER_MAX_RETRIES`, `PROVIDER_RETRY_BASE_SECONDS`, `PROVIDER_RETRY_MAX_SECONDS`, `PROVIDER_CACHE_TTL_SECONDS`, `FULLTEXT_TIMEOUT_SECONDS`, `FULLTEXT_MAX_CONCURRENT_DOWNLOADS`, `GAP_MAX_PAPERS`.
 

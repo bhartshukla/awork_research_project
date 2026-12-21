@@ -58,6 +58,7 @@ const DEFAULT_PROVIDERS = [
   'arxiv',
   'europe_pmc',
   'pubmed',
+  'doaj',
 ];
 
 const PROVIDER_LABELS: Record<string, string> = {
@@ -68,6 +69,7 @@ const PROVIDER_LABELS: Record<string, string> = {
   europe_pmc: 'Europe PMC',
   pubmed: 'PubMed',
   core: 'CORE',
+  doaj: 'DOAJ',
   unpaywall: 'Unpaywall',
 };
 

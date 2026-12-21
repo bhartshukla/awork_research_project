@@ -23,6 +23,7 @@ SOURCE_TYPE_MAP: Dict[str, str] = {
     "europe_pmc": "academic_paper",
     "pubmed": "academic_paper",
     "core": "academic_paper",
+    "doaj": "academic_paper",
     "unpaywall": "academic_paper",
 }
 
@@ -123,6 +124,7 @@ class SourceRetrievalService:
                 "europe_pmc": "europe_pmc",
                 "pubmed": "pubmed",
                 "core": "core",
+                "doaj": "doaj",
             }
             pid = prefix_map.get(prefix)
             if pid and pid in self.providers:
@@ -132,7 +134,7 @@ class SourceRetrievalService:
         # Fallback: treat as DOI via configured providers.
         doi = normalize_doi(source_id)
         if doi:
-            for pid in ("crossref", "openalex", "europe_pmc", "pubmed", "semantic_scholar"):
+            for pid in ("crossref", "openalex", "europe_pmc", "pubmed", "doaj", "semantic_scholar"):
                 if pid not in self.providers:
                     continue
                 try:

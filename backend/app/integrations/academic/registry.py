@@ -6,6 +6,7 @@ from app.integrations.academic.arxiv import ArxivProvider
 from app.integrations.academic.base import AcademicProvider
 from app.integrations.academic.core import CoreProvider
 from app.integrations.academic.crossref import CrossrefProvider
+from app.integrations.academic.doaj import DoajProvider
 from app.integrations.academic.europe_pmc import EuropePMCProvider
 from app.integrations.academic.openalex import OpenAlexProvider
 from app.integrations.academic.pubmed import PubMedProvider
@@ -21,6 +22,7 @@ ACADEMIC_PROVIDER_CLASSES = [
     EuropePMCProvider,
     PubMedProvider,
     CoreProvider,
+    DoajProvider,
 ]
 
 

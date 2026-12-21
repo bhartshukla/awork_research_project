@@ -81,6 +81,12 @@ async def services_health(settings: Settings = Depends(get_settings)) -> Service
             else "Optional CORE_API_KEY not configured (provider reported as not_configured)",
         ),
         ServiceStatus(
+            name="doaj",
+            configured=True,
+            available=True,
+            details="Public DOAJ API v4 (no API key required)",
+        ),
+        ServiceStatus(
             name="unpaywall",
             configured=bool(settings.UNPAYWALL_EMAIL),
             available=bool(settings.UNPAYWALL_EMAIL),

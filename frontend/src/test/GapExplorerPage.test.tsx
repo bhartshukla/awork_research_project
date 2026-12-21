@@ -454,6 +454,14 @@ const healthFixture: GapProviderHealth = {
       state_label: 'Not configured',
       message: 'Optional CORE_API_KEY is not configured',
     },
+    {
+      id: 'doaj',
+      name: 'DOAJ',
+      configured: true,
+      state: 'available',
+      state_label: 'Available',
+      message: 'Public DOAJ API v4 (no API key required)',
+    },
   ],
   ai: {
     available: true,
@@ -525,6 +533,7 @@ describe('GapExplorerPage', () => {
 
     expect(await screen.findAllByText('Semantic Scholar')).not.toHaveLength(0);
     expect(await screen.findAllByText('Rate limited')).not.toHaveLength(0);
+    expect((await screen.findAllByText('DOAJ')).length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('Not configured').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/Local Ollama model ready/)).toBeInTheDocument();
 
@@ -578,6 +587,7 @@ describe('GapExplorerPage', () => {
     const sentPayload = postSpy.mock.calls[0][1] as Record<string, unknown>;
     expect(Array.isArray(sentPayload.providers)).toBe(true);
     expect(sentPayload.providers).toContain('openalex');
+    expect(sentPayload.providers).toContain('doaj');
 
     // Overview, coverage, themes, gaps, questions.
     expect(screen.getByText(/Analysis of 3 retrieved papers/)).toBeInTheDocument();

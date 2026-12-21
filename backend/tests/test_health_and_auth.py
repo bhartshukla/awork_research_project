@@ -14,7 +14,7 @@ def test_services_health(client: TestClient) -> None:
     assert resp.status_code == 200
     data = resp.json()
     names = {s["name"] for s in data["services"]}
-    assert {"firebase_admin", "ollama_ai", "openalex", "semantic_scholar", "crossref", "arxiv"} <= names
+    assert {"firebase_admin", "ollama_ai", "openalex", "semantic_scholar", "crossref", "arxiv", "europe_pmc", "pubmed", "doaj"} <= names
 
 
 def test_protected_route_requires_auth(client: TestClient) -> None:

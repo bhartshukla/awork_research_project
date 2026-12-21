@@ -1,6 +1,6 @@
 # API / Provider Status
 
-**Last updated:** 2026-12-19 (Phase 6A — Research Gap Explorer)
+**Last updated:** 2026-12-21 (Phase 6A — Research Gap Explorer; DOAJ adapter and Shodhganga evaluation)
 
 This document describes provider states, configuration requirements, and observed status. Provider health is indicative, not a guarantee of future availability.
 
@@ -30,6 +30,7 @@ The shared provider layer in `backend/app/integrations/academic/base.py` applies
 | Europe PMC | `europe_pmc` | None (public REST) | Metadata, abstracts, OA JATS XML full text | **available** |
 | PubMed | `pubmed` | Optional `NCBI_API_KEY`, `NCBI_EMAIL` | Metadata, abstracts (NCBI E-utilities) | **available** during health probe; **no_results** for the live analysis query |
 | CORE | `core` | Optional `CORE_API_KEY` | Metadata, OA full-text links | **not_configured** on this machine (optional key unset); not required |
+| DOAJ | `doaj` | None (public API v4; 2 req/s rate limit respected via 0.5 s minimum request interval) | Metadata, abstracts, keywords/subjects, publisher OA PDF links where reported | **available** in a 2026-12-21 live smoke request (`retrieval augmented generation`, 2 results normalized with DOI/authors/topics); PDF links appear on some records (observed in separate metadata queries); full Gap Explorer live validation pending |
 | Unpaywall | `unpaywall` | Optional `UNPAYWALL_EMAIL` (required by Unpaywall policy) | OA location lookup (`lookup_oa_location`) used as full-text fallback | **not_configured** on this machine (optional email unset); skipped gracefully |
 
 Notes:
@@ -37,12 +38,25 @@ Notes:
 - Free/public endpoints are used; no paid API is required. No paywall bypass, scraping of HTML landing pages, or unlicensed full-text redistribution is performed.
 - Semantic Scholar HTTP 429 has been observed repeatedly from this network; the app reports `rate_limited` and returns partial results from other providers.
 - `GET /api/v1/research/providers` lists provider metadata (id, name, type, description) and remains backward compatible. `GET /api/v1/gap-explorer/providers/health?probe=true` returns live state plus AI status and Unpaywall status.
-- `GET /api/v1/health/services` additionally reports `europe_pmc`, `pubmed`, `core`, and `unpaywall` (configured/available notes).
+- DOAJ is a public API v4 adapter (`backend/app/integrations/academic/doaj.py`) with no API key requirement; it normalizes DOI, authors, journal, year, abstract, keywords/subjects, publisher OA PDF links, and respects the documented 2 requests/second rate limit with a 0.5 s minimum request interval. It is a metadata/abstract and explicit PDF-link provider: HTML landing pages are never scraped.
+- `GET /api/v1/health/services` additionally reports `europe_pmc`, `pubmed`, `core`, `doaj`, and `unpaywall` (configured/available notes).
+
+## Shodhganga evaluation (2026-12-21)
+
+Evaluated whether Shodhganga (INFLIBNET Indian ETD repository) should be added as an academic provider in Phase 6A.
+
+Observed on 2026-12-21 with a plain HTTP client (`AWORK.RE/1.0` user agent, redirects followed):
+- `https://shodhganga.inflibnet.ac.in/oai?verb=Identify` returned **HTTP 404** with a DSpace 5.3 "Document Not Found" HTML page (no OAI-PMH XML response).
+- `https://shodhganga.inflibnet.ac.in/server/oai/request?verb=Identify` (newer DSpace OAI path) also returned **HTTP 404**.
+- The site root served an **Anubis proof-of-work bot-protection challenge** page ("Making sure you're not a bot!") to the same client; `robots.txt` was accessible.
+- No documented public search/REST/OAI API was found that could be queried reliably and permissibly without solving the bot challenge or scraping HTML result pages.
+
+**Decision:** do not implement a Shodhganga provider in Phase 6A. Bypassing the anti-bot challenge or scraping HTML is out of scope for this evidence-first, no-scraping architecture, and an unverified/brittle adapter would falsely suggest availability. Revisit only if INFLIBNET publishes or permits a documented, stable OAI-PMH/API endpoint and access method; any future adapter should remain metadata-only (with explicit per-thesis full-text permissions and no bot-challenge bypass) and be validated live before being marked available.
 
 ## Full-text retrieval
 
 `FullTextService` (`backend/app/services/gap_explorer/fulltext.py`) attempts bounded, concurrent open-access full-text fetch and parsing:
-- Verbatim full text from OA PDF URLs (PyMuPDF extraction) and Europe PMC JATS XML (body sections only; reference lists excluded from body/limitations mining).
+- Verbatim full text from OA PDF URLs (PyMuPDF extraction) and Europe PMC JATS XML (body sections only; reference lists excluded from body/limitations mining). DOAJ publisher PDF links and OpenAlex OA `locations` PDF links are candidate PDF URLs handled by the same safe-fetch rules.
 - Safe public HTTP(S) URLs only (localhost/private ranges/file/ftp rejected).
 - Bounded download size (`FULLTEXT_TIMEOUT_SECONDS`, max bytes, `FULLTEXT_MAX_CONCURRENT_DOWNLOADS`) and caching; refresh clears the full-text cache.
 - Unsupported HTML landing pages are never scraped; PDF section splitting maps headings such as Limitations/Future Work and falls back to abstract-level evidence.
