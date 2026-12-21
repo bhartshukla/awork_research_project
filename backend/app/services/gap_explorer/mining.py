@@ -18,14 +18,21 @@ from app.schemas.gap_explorer import (
     COVERAGE_ANALYSIS_NOTE,
     COVERAGE_METHOD_NOTE,
     EVIDENCE_DISCLAIMER,
+    GAP_CLASS_LABELS,
+    GAP_CLASS_NOTES,
+    GAP_CONFIDENCE_DISCLAIMER,
     GAP_LABEL,
+    GAP_TYPE_LABELS,
     GapAIRejectedClaim,
+    GapContradictoryEvidence,
     GapCoverageAnalysis,
     GapCoverageFacet,
     GapEvidenceExcerpt,
     GapFinding,
+    GapFindingEvidenceCoverage,
     GapPaperRecord,
     GapQuestion,
+    GapSupportingPaper,
     GapTheme,
     GapYearTrend,
 )
@@ -924,9 +931,220 @@ def _top_cluster_terms(items: Sequence[Tuple[str, GapEvidenceExcerpt]]) -> List[
     return seen
 
 
+_GAP_TYPE_PATTERNS: List[Tuple[str, re.Pattern[str]]] = [
+    (
+        "theoretical",
+        re.compile(
+            r"\b(?:theor(?:y|ies|etical|etically)|conceptual(?:isation|ization|ly)?|"
+            r"framework|constructs?|definitions?|taxonom(?:y|ies)|principles?|"
+            r"hypothes(?:is|es)|mechanisms?|propositions?|axioms?|ontolog(?:y|ies)|"
+            r"epistemolog(?:y|ies)|paradigms?)\b",
+            re.I,
+        ),
+    ),
+    (
+        "methodological",
+        re.compile(
+            r"\b(?:method(?:s|ology|ologies|ological|ologically)?|measurement|measures?|"
+            r"instruments?|validat(?:e|ed|es|ing|ion|ity)|reliab(?:le|ility)|"
+            r"reproducib(?:le|ility)|replicab(?:le|ility)|sampling|sample\s+size|"
+            r"protocols?|operationali[sz](?:e|ed|es|ing|ation)|coding|calibrat(?:e|ed|ion)|"
+            r"experimental\s+design|research\s+design|statistical\s+method)\b",
+            re.I,
+        ),
+    ),
+    (
+        "empirical",
+        re.compile(
+            r"\b(?:empirical(?:ly)?|evidence|data(?:set|sets)?|experiments?|"
+            r"replicat(?:e|ed|es|ing|ion)|generaliz(?:e|ed|able|ability|ation)|"
+            r"participants?|samples?|observations?|field\s+stud(?:y|ies)|longitudinal|"
+            r"prevalence|correlations?|causal(?:ity|ly)?|evaluat(?:e|ed|es|ing|ion)|"
+            r"trials?|surveys?|measurements?|benchmarks?)\b",
+            re.I,
+        ),
+    ),
+    (
+        "contextual",
+        re.compile(
+            r"\b(?:context(?:s|ual|ualised|ualized)?|settings?|environments?|"
+            r"cultural(?:ly)?|cultures?|regions?|regional|countr(?:y|ies)|"
+            r"geograph(?:y|ic|ical)|institutional|organi[sz]ations?|polic(?:y|ies)|"
+            r"populations?|communit(?:y|ies)|socio[- ]?economic|local(?:ly)?|"
+            r"national(?:ly)?|domains?|languages?|linguistic|legal|ethical|"
+            r"regulatory|jurisdictions?)\b",
+            re.I,
+        ),
+    ),
+    (
+        "technological",
+        re.compile(
+            r"\b(?:technolog(?:y|ies|ical)|tools?|software|platforms?|architectures?|"
+            r"infrastructure|hardware|devices?|algorithms?|computational|scalab(?:le|ility)|"
+            r"implementation|automation|automat(?:ed|ic)|digiti[sz](?:e|ed|ation)|"
+            r"artificial\s+intelligence|machine\s+learning|large\s+language\s+models?|"
+            r"llms?|interfaces?|interoperability|sensors?|prototypes?|pipelines?)\b",
+            re.I,
+        ),
+    ),
+]
+_GAP_TYPE_PRIORITY = ["theoretical", "methodological", "empirical", "contextual", "technological"]
+
+
+def _gap_type_scores(text: str, terms: Sequence[str] = ()) -> Dict[str, int]:
+    haystack = " ".join([text or "", " ".join(terms or [])])
+    return {
+        gap_type: len(pattern.findall(haystack))
+        for gap_type, pattern in _GAP_TYPE_PATTERNS
+    }
+
+
+def classify_gap_type(text: str, terms: Sequence[str] = ()) -> str:
+    """Classify a potential gap into one of five deterministic cue-based types.
+
+    When no type-specific cue is detected the conservative fallback is
+    ``empirical`` (more empirical evidence is required) and the confidence
+    explanation notes that the classification is a default pending review.
+    """
+    scores = _gap_type_scores(text, terms)
+    best_score = max(scores.values()) if scores else 0
+    if best_score <= 0:
+        return "empirical"
+    for gap_type in _GAP_TYPE_PRIORITY:
+        if scores.get(gap_type, 0) == best_score:
+            return gap_type
+    return "empirical"
+
+
+def classify_gap_class(
+    *,
+    ai_assisted: bool,
+    supporting_papers: int,
+    directly_stated: bool,
+) -> str:
+    """Classify finding basis as explicit, inferred or unverified candidate.
+
+    Explicit Gap: directly stated author limitation/future-work excerpt.
+    Inferred Gap: synthesis across at least two papers (AI-assisted).
+    Unverified Candidate: single-paper AI candidate needing verification.
+    """
+    if not ai_assisted and directly_stated:
+        return "explicit"
+    if ai_assisted and supporting_papers >= 2:
+        return "inferred"
+    return "unverified_candidate"
+
+
+def _build_supporting_papers(
+    evidence_list: Sequence[GapEvidenceExcerpt],
+) -> List[GapSupportingPaper]:
+    grouped: Dict[str, Dict[str, Any]] = {}
+    for ev in evidence_list:
+        entry = grouped.setdefault(
+            ev.paper_id,
+            {
+                "paper_title": ev.paper_title,
+                "doi": None,
+                "providers": [],
+                "canonical_url": None,
+                "year": None,
+                "evidence_ids": [],
+                "sections": [],
+                "access_levels": [],
+                "extraction_methods": [],
+            },
+        )
+        if not entry["doi"] and ev.doi:
+            entry["doi"] = ev.doi
+        for provider in [ev.provider, *(ev.providers or [])]:
+            if provider and provider not in entry["providers"]:
+                entry["providers"].append(provider)
+        if not entry["canonical_url"] and ev.canonical_url:
+            entry["canonical_url"] = ev.canonical_url
+        if entry["year"] is None and ev.year is not None:
+            entry["year"] = ev.year
+        if ev.id not in entry["evidence_ids"]:
+            entry["evidence_ids"].append(ev.id)
+        if ev.section and ev.section not in entry["sections"]:
+            entry["sections"].append(ev.section)
+        if ev.access_level and ev.access_level not in entry["access_levels"]:
+            entry["access_levels"].append(ev.access_level)
+        if ev.extraction_method and ev.extraction_method not in entry["extraction_methods"]:
+            entry["extraction_methods"].append(ev.extraction_method)
+    return [
+        GapSupportingPaper(paper_id=paper_id, **entry)
+        for paper_id, entry in grouped.items()
+    ]
+
+
+def _build_evidence_coverage(
+    evidence_list: Sequence[GapEvidenceExcerpt],
+    *,
+    corpus_size: Optional[int],
+    contradictory_count: int = 0,
+) -> GapFindingEvidenceCoverage:
+    support_ids = {ev.paper_id for ev in evidence_list}
+    full_text = sum(1 for ev in evidence_list if ev.access_level == "full_text")
+    abstract = sum(1 for ev in evidence_list if ev.access_level == "abstract")
+    metadata = sum(1 for ev in evidence_list if ev.access_level == "metadata")
+    effective_corpus = corpus_size if isinstance(corpus_size, int) and corpus_size > 0 else len(support_ids)
+    ratio = round(len(support_ids) / effective_corpus, 3) if effective_corpus else 0.0
+    if len(support_ids) >= 3 and ratio >= 0.5:
+        coverage_label = "broad"
+    elif len(support_ids) >= 2:
+        coverage_label = "partial"
+    else:
+        coverage_label = "limited"
+    return GapFindingEvidenceCoverage(
+        corpus_size=effective_corpus,
+        supporting_papers_count=len(support_ids),
+        supporting_excerpts_count=len(evidence_list),
+        full_text_excerpts=full_text,
+        abstract_excerpts=abstract,
+        metadata_excerpts=metadata,
+        contradictory_evidence_count=contradictory_count,
+        supporting_paper_ratio=ratio,
+        coverage_label=coverage_label,
+    )
+
+
+def _confidence_explanation(
+    *,
+    strength: str,
+    support_count: int,
+    corpus_size: int,
+    evidence_list: Sequence[GapEvidenceExcerpt],
+    contradictory_count: int,
+    gap_class: str,
+    gap_type: str,
+    type_cue_found: bool,
+    ai_assisted: bool,
+) -> str:
+    levels = {
+        "full-text": sum(1 for ev in evidence_list if ev.access_level == "full_text"),
+        "abstract-level": sum(1 for ev in evidence_list if ev.access_level == "abstract"),
+        "metadata-level": sum(1 for ev in evidence_list if ev.access_level == "metadata"),
+    }
+    level_text = ", ".join(f"{count} {label}" for label, count in levels.items() if count)
+    origin_text = "AI-assisted synthesis" if ai_assisted else "deterministic evidence analysis"
+    type_text = GAP_TYPE_LABELS.get(gap_type, gap_type)
+    if not type_cue_found:
+        type_text += " (no strong type cue detected; default classification)"
+    return (
+        f"{strength.capitalize()} confidence within the retrieved corpus: {origin_text} "
+        f"finding classed as {GAP_CLASS_LABELS.get(gap_class, gap_class)} and {type_text}, "
+        f"supported by {support_count} of {corpus_size or support_count} retrieved paper(s) "
+        f"and {len(evidence_list)} excerpt(s) ({level_text or 'no excerpt levels recorded'}); "
+        f"{contradictory_count} contradictory excerpt(s) mapped in this corpus. "
+        f"{GAP_CONFIDENCE_DISCLAIMER}"
+    )
+
+
 def build_gap_findings(
     limitations: Sequence[GapEvidenceExcerpt],
     future_work: Sequence[GapEvidenceExcerpt],
+    *,
+    corpus_size: Optional[int] = None,
 ) -> List[GapFinding]:
     items: List[Tuple[str, GapEvidenceExcerpt]] = [
         ("limitation", ev) for ev in limitations
@@ -1003,6 +1221,30 @@ def build_gap_findings(
             "gap",
             f"{kind}|{','.join(sorted(ev.id for ev in evidence_list))}|{terms_phrase}",
         )
+        classification_text = " ".join(ev.excerpt for ev in evidence_list)
+        type_scores = _gap_type_scores(classification_text, terms)
+        type_cue_found = bool(type_scores) and max(type_scores.values()) > 0
+        gap_type = classify_gap_type(classification_text, terms)
+        gap_class = classify_gap_class(
+            ai_assisted=False,
+            supporting_papers=support_count,
+            directly_stated=True,
+        )
+        supporting_papers = _build_supporting_papers(evidence_list)
+        evidence_coverage = _build_evidence_coverage(
+            evidence_list, corpus_size=corpus_size
+        )
+        confidence_explanation = _confidence_explanation(
+            strength=strength,
+            support_count=support_count,
+            corpus_size=evidence_coverage.corpus_size,
+            evidence_list=evidence_list,
+            contradictory_count=0,
+            gap_class=gap_class,
+            gap_type=gap_type,
+            type_cue_found=type_cue_found,
+            ai_assisted=False,
+        )
         findings.append(
             GapFinding(
                 id=finding_id,
@@ -1010,13 +1252,24 @@ def build_gap_findings(
                 description=description,
                 label=GAP_LABEL,
                 kind=kind,
+                gap_type=gap_type,
+                gap_type_label=GAP_TYPE_LABELS[gap_type],
+                gap_class=gap_class,
+                gap_class_label=GAP_CLASS_LABELS[gap_class],
+                gap_class_note=GAP_CLASS_NOTES[gap_class],
                 origin="deterministic_evidence_analysis",
                 ai_assisted=False,
                 support_count=support_count,
                 evidence_strength=strength,
+                confidence_level=strength,
+                confidence_explanation=confidence_explanation,
+                confidence_is_proof=False,
                 terms=terms,
                 paper_ids=paper_ids,
+                supporting_papers=supporting_papers,
                 evidence=evidence_list,
+                contradictory_evidence=[],
+                evidence_coverage=evidence_coverage,
                 disclaimer=EVIDENCE_DISCLAIMER,
             )
         )
@@ -1102,6 +1355,8 @@ def validate_ai_suggestions(
     papers_by_id: Dict[str, GapPaperRecord],
     limitations: Sequence[GapEvidenceExcerpt],
     future_work: Sequence[GapEvidenceExcerpt],
+    *,
+    corpus_size: Optional[int] = None,
 ) -> Tuple[List[GapFinding], List[GapQuestion], List[GapAIRejectedClaim]]:
     """Validate AI suggestions against actual retrieved evidence and provenance.
 
@@ -1191,6 +1446,33 @@ def validate_ai_suggestions(
             "not a claim of global absence."
         )
         gap_id = _stable_id("gap-ai", f"{title}|{','.join(paper_ids)}|{rationale}")
+        strength = "moderate" if len(paper_ids) >= 2 else "limited"
+        gap_class = classify_gap_class(
+            ai_assisted=True,
+            supporting_papers=len(paper_ids),
+            directly_stated=False,
+        )
+        classification_text = " ".join(
+            [title, rationale, *(ev.excerpt for ev in evidence_list)]
+        )
+        type_scores = _gap_type_scores(classification_text, sorted(overlap)[:5])
+        type_cue_found = bool(type_scores) and max(type_scores.values()) > 0
+        gap_type = classify_gap_type(classification_text, sorted(overlap)[:5])
+        supporting_papers = _build_supporting_papers(evidence_list)
+        evidence_coverage = _build_evidence_coverage(
+            evidence_list, corpus_size=corpus_size
+        )
+        confidence_explanation = _confidence_explanation(
+            strength=strength,
+            support_count=len(paper_ids),
+            corpus_size=evidence_coverage.corpus_size,
+            evidence_list=evidence_list,
+            contradictory_count=0,
+            gap_class=gap_class,
+            gap_type=gap_type,
+            type_cue_found=type_cue_found,
+            ai_assisted=True,
+        )
         accepted_gaps.append(
             GapFinding(
                 id=gap_id,
@@ -1198,13 +1480,24 @@ def validate_ai_suggestions(
                 description=description,
                 label=GAP_LABEL,
                 kind=kind,
+                gap_type=gap_type,
+                gap_type_label=GAP_TYPE_LABELS[gap_type],
+                gap_class=gap_class,
+                gap_class_label=GAP_CLASS_LABELS[gap_class],
+                gap_class_note=GAP_CLASS_NOTES[gap_class],
                 origin="ai_assisted_suggestion",
                 ai_assisted=True,
                 support_count=len(paper_ids),
-                evidence_strength="limited",
+                evidence_strength=strength,
+                confidence_level=strength,
+                confidence_explanation=confidence_explanation,
+                confidence_is_proof=False,
                 terms=sorted(overlap)[:5],
                 paper_ids=paper_ids,
+                supporting_papers=supporting_papers,
                 evidence=evidence_list,
+                contradictory_evidence=[],
+                evidence_coverage=evidence_coverage,
                 disclaimer=EVIDENCE_DISCLAIMER,
             )
         )
@@ -1274,6 +1567,8 @@ __all__ = [
     "analyze_coverage",
     "build_deterministic_questions",
     "build_gap_findings",
+    "classify_gap_class",
+    "classify_gap_type",
     "content_terms",
     "derive_themes",
     "mine_evidence",

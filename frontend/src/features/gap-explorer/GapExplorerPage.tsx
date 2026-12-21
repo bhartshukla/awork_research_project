@@ -336,6 +336,13 @@ function CoverageAnalysisCard({ analysis }: { analysis: GapAnalysisResponse }) {
   );
 }
 
+function gapClassVariant(gapClass?: string): 'green' | 'blue' | 'amber' | 'neutral' {
+  if (gapClass === 'explicit') return 'green';
+  if (gapClass === 'inferred') return 'blue';
+  if (gapClass === 'unverified_candidate') return 'amber';
+  return 'neutral';
+}
+
 function FindingCard({
   finding,
   onInspect,
@@ -343,6 +350,23 @@ function FindingCard({
   finding: GapFinding;
   onInspect: (title: string, evidence: GapEvidenceExcerpt[]) => void;
 }) {
+  const gapClassLabel =
+    finding.gap_class_label ||
+    (finding.gap_class === 'explicit'
+      ? 'Explicit Gap'
+      : finding.gap_class === 'inferred'
+        ? 'Inferred Gap'
+        : finding.gap_class === 'unverified_candidate'
+          ? 'Unverified Candidate'
+          : finding.gap_class || 'Explicit Gap');
+  const gapTypeLabel = finding.gap_type_label || finding.gap_type || 'Gap type not classified';
+  const coverage = finding.evidence_coverage;
+  const supportingPapers = finding.supporting_papers || [];
+  const contradictory = finding.contradictory_evidence || [];
+  const allInspectedEvidence = [
+    ...finding.evidence,
+    ...contradictory.map((item) => item.evidence),
+  ];
   return (
     <Card>
       <CardContent className="space-y-2.5">
@@ -351,16 +375,106 @@ function FindingCard({
             {finding.label}
           </Badge>
           {finding.ai_assisted && <Badge variant="amber">AI-assisted synthesis</Badge>}
+          <Badge variant={gapClassVariant(finding.gap_class)} title={finding.gap_class_note}>
+            {gapClassLabel}
+          </Badge>
+          <Badge variant="neutral">{gapTypeLabel}</Badge>
           <Badge variant="neutral">{finding.kind.replace(/_/g, ' ')}</Badge>
           <Badge variant="neutral">Evidence strength: {finding.evidence_strength}</Badge>
           <Badge variant="neutral">
-            {finding.support_count} supporting excerpt{finding.support_count === 1 ? '' : 's'}
+            {finding.support_count} supporting paper{finding.support_count === 1 ? '' : 's'};{' '}
+            {finding.evidence.length} excerpt{finding.evidence.length === 1 ? '' : 's'}
           </Badge>
         </div>
         <h3 className="text-base font-semibold text-slate-900 dark:text-white">{finding.title}</h3>
         <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
           {finding.description}
         </p>
+        {finding.gap_class_note && (
+          <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+            <span className="font-medium">Gap class basis:</span> {finding.gap_class_note}
+          </p>
+        )}
+        {(coverage || finding.confidence_explanation) && (
+          <div className="rounded-md border border-slate-200 bg-slate-50/70 p-2.5 text-xs leading-relaxed text-slate-600 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-300">
+            {coverage && (
+              <p>
+                <span className="font-medium">Evidence coverage:</span>{' '}
+                {coverage.supporting_papers_count} of {coverage.corpus_size} retrieved paper(s)
+                {' '}({coverage.coverage_label}); {coverage.supporting_excerpts_count} excerpt(s)
+                {' '} = {coverage.full_text_excerpts} full-text, {coverage.abstract_excerpts}{' '}
+                abstract-level, {coverage.metadata_excerpts} metadata-level; contradictory mapped:{' '}
+                {coverage.contradictory_evidence_count}. {coverage.note}
+              </p>
+            )}
+            {finding.confidence_explanation && (
+              <p className="mt-1">
+                <span className="font-medium">Confidence explanation (not proof):</span>{' '}
+                {finding.confidence_explanation}
+              </p>
+            )}
+          </div>
+        )}
+        {supportingPapers.length > 0 && (
+          <div>
+            <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              Supporting papers
+            </h4>
+            <ul className="mt-1 space-y-1 text-xs text-slate-600 dark:text-slate-300">
+              {supportingPapers.map((paper) => (
+                <li key={paper.paper_id} data-testid="supporting-paper">
+                  <span className="font-medium text-slate-800 dark:text-slate-100">
+                    {paper.paper_title}
+                  </span>{' '}
+                  (paper ID: {paper.paper_id}; DOI: {paper.doi || 'not available'}; provider(s):{' '}
+                  {paper.providers.length > 0 ? paper.providers.join(', ') : 'unknown'}; year:{' '}
+                  {paper.year ?? 'not available'}; canonical URL:{' '}
+                  {paper.canonical_url || 'not available'}; access:{' '}
+                  {paper.access_levels.join(', ') || 'unknown'})
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <div>
+          <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            Contradictory evidence mapped ({contradictory.length})
+          </h4>
+          {contradictory.length === 0 ? (
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              None mapped in the retrieved corpus. This is not evidence of consensus beyond the
+              retrieved corpus.
+            </p>
+          ) : (
+            <div className="mt-1 space-y-2">
+              {contradictory.map((item, index) => (
+                <article
+                  key={`${item.evidence.id}-${index}`}
+                  className="rounded-md border border-amber-200 bg-amber-50/60 p-2.5 text-xs dark:border-amber-900/60 dark:bg-amber-950/20"
+                  data-testid="contradictory-evidence"
+                >
+                  <p className="font-medium text-amber-900 dark:text-amber-200">
+                    Contrast cue: {item.reason.replace(/_/g, ' ')}
+                    {item.matched_terms.length > 0
+                      ? ` (terms: ${item.matched_terms.join(', ')})`
+                      : ''}
+                  </p>
+                  <blockquote className="mt-1 border-l-2 border-amber-400 pl-2 italic text-slate-700 dark:text-slate-200">
+                    “{item.evidence.excerpt}”
+                  </blockquote>
+                  <p className="mt-1 text-slate-500 dark:text-slate-400">
+                    {item.evidence.paper_title} (paper ID: {item.evidence.paper_id}; DOI:{' '}
+                    {item.evidence.doi || 'not available'}; provider: {item.evidence.provider};
+                    year: {item.evidence.year ?? 'not available'}; section:{' '}
+                    {item.evidence.section}; access: {item.evidence.access_level}; extraction:{' '}
+                    {item.evidence.extraction_method}; extracted at: {item.evidence.extracted_at})
+                  </p>
+                  <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{item.note}</p>
+                </article>
+              ))}
+            </div>
+          )}
+        </div>
         {finding.terms.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
             {finding.terms.map((term) => (
@@ -376,9 +490,11 @@ function FindingCard({
             size="sm"
             variant="outline"
             icon={<FileSearch className="h-3.5 w-3.5" />}
-            onClick={() => onInspect(`Evidence for: ${finding.title}`, finding.evidence)}
+            onClick={() =>
+              onInspect(`Evidence for: ${finding.title}`, allInspectedEvidence)
+            }
           >
-            Inspect evidence ({finding.evidence.length})
+            Inspect evidence ({allInspectedEvidence.length})
           </Button>
         </div>
       </CardContent>

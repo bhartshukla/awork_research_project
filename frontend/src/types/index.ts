@@ -342,19 +342,64 @@ export interface GapCoverageAnalysis {
   underrepresented_areas: GapCoverageFacet[];
 }
 
+export interface GapSupportingPaper {
+  paper_id: string;
+  paper_title: string;
+  doi: string | null;
+  providers: string[];
+  canonical_url: string | null;
+  year: number | null;
+  evidence_ids: string[];
+  sections: string[];
+  access_levels: string[];
+  extraction_methods: string[];
+}
+
+export interface GapContradictoryEvidence {
+  evidence: GapEvidenceExcerpt;
+  reason: string;
+  matched_terms: string[];
+  note: string;
+}
+
+export interface GapFindingEvidenceCoverage {
+  scope: string;
+  corpus_size: number;
+  supporting_papers_count: number;
+  supporting_excerpts_count: number;
+  full_text_excerpts: number;
+  abstract_excerpts: number;
+  metadata_excerpts: number;
+  contradictory_evidence_count: number;
+  supporting_paper_ratio: number;
+  coverage_label: string;
+  note: string;
+}
+
 export interface GapFinding {
   id: string;
   title: string;
   description: string;
   label: string;
   kind: 'limitation' | 'future_work' | 'mixed' | 'ai_synthesis' | string;
+  gap_type?: string;
+  gap_type_label?: string;
+  gap_class?: 'explicit' | 'inferred' | 'unverified_candidate' | string;
+  gap_class_label?: string;
+  gap_class_note?: string;
   origin: 'deterministic_evidence_analysis' | 'ai_assisted_suggestion' | string;
   ai_assisted: boolean;
   support_count: number;
   evidence_strength: string;
+  confidence_level?: string;
+  confidence_explanation?: string;
+  confidence_is_proof?: boolean;
   terms: string[];
   paper_ids: string[];
+  supporting_papers?: GapSupportingPaper[];
   evidence: GapEvidenceExcerpt[];
+  contradictory_evidence?: GapContradictoryEvidence[];
+  evidence_coverage?: GapFindingEvidenceCoverage;
   disclaimer: string;
 }
 

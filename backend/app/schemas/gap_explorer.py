@@ -22,6 +22,36 @@ COVERAGE_METHOD_NOTE = (
     "full text. Facets are non-exclusive, may reflect retrieval/metadata coverage, and require "
     "human verification. No missing record is treated as evidence of absence."
 )
+GAP_TYPE_LABELS = {
+    "theoretical": "Theoretical gap",
+    "methodological": "Methodological gap",
+    "empirical": "Empirical gap",
+    "contextual": "Contextual gap",
+    "technological": "Technological gap",
+}
+GAP_CLASS_LABELS = {
+    "explicit": "Explicit Gap",
+    "inferred": "Inferred Gap",
+    "unverified_candidate": "Unverified Candidate",
+}
+GAP_CLASS_NOTES = {
+    "explicit": (
+        "The cited excerpt(s) explicitly state an author limitation or future-work need; "
+        "observed only in the retrieved corpus."
+    ),
+    "inferred": (
+        "Synthesised across at least two retrieved papers or excerpts; the gap is inferred "
+        "from the combined evidence, not necessarily stated as a gap by any single author."
+    ),
+    "unverified_candidate": (
+        "Candidate supported by limited or single-paper evidence only; requires verification "
+        "against the cited excerpt and wider literature."
+    ),
+}
+GAP_CONFIDENCE_DISCLAIMER = (
+    "Confidence reflects support within the retrieved corpus only and is not proof of a "
+    "research gap or of global absence. AI/model confidence is not proof."
+)
 
 
 class GapAnalysisRequest(BaseModel):
@@ -223,19 +253,76 @@ class GapCoverageAnalysis(BaseModel):
     underrepresented_areas: List[GapCoverageFacet] = Field(default_factory=list)
 
 
+class GapSupportingPaper(BaseModel):
+    """Paper-level grouping of supporting evidence with provenance retained."""
+
+    paper_id: str
+    paper_title: str
+    doi: Optional[str] = None
+    providers: List[str] = Field(default_factory=list)
+    canonical_url: Optional[str] = None
+    year: Optional[int] = None
+    evidence_ids: List[str] = Field(default_factory=list)
+    sections: List[str] = Field(default_factory=list)
+    access_levels: List[str] = Field(default_factory=list)
+    extraction_methods: List[str] = Field(default_factory=list)
+
+
+class GapContradictoryEvidence(BaseModel):
+    """An excerpt that may contradict or complicate a potential gap finding."""
+
+    evidence: GapEvidenceExcerpt
+    reason: str
+    matched_terms: List[str] = Field(default_factory=list)
+    note: str = (
+        "Lexically detected contrast only; inspect the cited excerpt and paper before "
+        "treating it as disconfirming evidence."
+    )
+
+
+class GapFindingEvidenceCoverage(BaseModel):
+    scope: str = "retrieved_corpus_only"
+    corpus_size: int = 0
+    supporting_papers_count: int = 0
+    supporting_excerpts_count: int = 0
+    full_text_excerpts: int = 0
+    abstract_excerpts: int = 0
+    metadata_excerpts: int = 0
+    contradictory_evidence_count: int = 0
+    supporting_paper_ratio: float = 0.0
+    coverage_label: str = "limited"  # limited | partial | broad
+    note: str = (
+        "Counts describe only the retrieved corpus and accessible excerpts for this analysis; "
+        "they are not global evidence coverage or proof of absence."
+    )
+
+
 class GapFinding(BaseModel):
     id: str
     title: str
     description: str
     label: str = GAP_LABEL
     kind: str = "limitation"  # limitation | future_work | mixed | ai_synthesis
+    gap_type: str = "empirical"  # theoretical | methodological | empirical | contextual | technological
+    gap_type_label: str = GAP_TYPE_LABELS["empirical"]
+    gap_class: str = "explicit"  # explicit | inferred | unverified_candidate
+    gap_class_label: str = GAP_CLASS_LABELS["explicit"]
+    gap_class_note: str = GAP_CLASS_NOTES["explicit"]
     origin: str = "deterministic_evidence_analysis"
     ai_assisted: bool = False
     support_count: int = 0
     evidence_strength: str = "limited"  # limited | moderate
+    confidence_level: str = "limited"  # limited | moderate
+    confidence_explanation: str = ""
+    confidence_is_proof: bool = False
     terms: List[str] = Field(default_factory=list)
     paper_ids: List[str] = Field(default_factory=list)
+    supporting_papers: List[GapSupportingPaper] = Field(default_factory=list)
     evidence: List[GapEvidenceExcerpt] = Field(default_factory=list)
+    contradictory_evidence: List[GapContradictoryEvidence] = Field(default_factory=list)
+    evidence_coverage: GapFindingEvidenceCoverage = Field(
+        default_factory=GapFindingEvidenceCoverage
+    )
     disclaimer: str = EVIDENCE_DISCLAIMER
 
 

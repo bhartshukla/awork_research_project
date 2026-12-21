@@ -57,8 +57,8 @@ Each task is implemented, tested, diff-reviewed, committed with a conventional c
 | # | Task | Scope | Status |
 |---|---|---|---|
 | 1 | Repository inspection & implementation plan | This document and development log | Completed |
-| 2 | Research coverage analysis (Feature D) | Deterministic methods/datasets/populations/topics/trends/under-represented analysis; API schema; UI; notes/report; tests | In progress |
-| 3 | Gap classification & evidence integrity (Feature G) | Gap type taxonomy; Explicit/Inferred/Unverified classification; evidence coverage; confidence explanation; contradictory evidence links; UI; notes/report; tests | Pending |
+| 2 | Research coverage analysis (Feature D) | Deterministic methods/datasets/populations/topics/trends/under-represented analysis; API schema; UI; notes/report; tests | Completed |
+| 3 | Gap classification & evidence integrity (Feature G) | Gap type taxonomy; Explicit/Inferred/Unverified classification; evidence coverage; confidence explanation; contradictory evidence links; UI; notes/report; tests | In progress |
 | 4 | Contradiction detection & overclaim rejection | Cross-paper lexical contradiction mapping; AI global-absence overclaim rejection; tests | Pending |
 | 5 | PDF page provenance & expanded full-text discovery | Page number from exact PDF page text lookup; OpenAlex OA locations; Unpaywall multi-location; tests | Pending |
 | 6 | DOAJ adapter & Shodhganga evaluation | Real DOAJ API adapter with normalization/tests/health; documented Shodhganga decision | Pending |
@@ -70,4 +70,5 @@ Each task is implemented, tested, diff-reviewed, committed with a conventional c
 | Task | Commit SHA | Message | Branch | Push | Tests executed |
 |---|---|---|---|---|---|
 | 1 | 69914e9 | docs(research): add Phase 6A audit and incremental plan | main | Pushed to origin/main | Backend 53 passed; frontend 34 passed (baseline) |
-| 2 | _pending_ | feat(gap-explorer): add corpus-scoped coverage analysis | main | _pending_ | Backend 57 passed; frontend 35 passed; tsc clean |
+| 2 | 56f46f5 | feat(gap-explorer): add corpus-scoped coverage analysis | main | Pushed to origin/main | Backend 57 passed; frontend 35 passed; tsc clean |
+| 3 | _pending_ | feat(gap-explorer): classify gaps with evidence coverage and confidence | main | _pending_ | Backend 63 passed; frontend 36 passed; tsc clean |

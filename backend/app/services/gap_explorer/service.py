@@ -508,7 +508,9 @@ class GapExplorerService:
         papers_by_id = {record.id: record for record in paper_records}
         themes = derive_themes(paper_records)
         coverage_analysis = analyze_coverage(paper_records, full_texts_by_paper)
-        gaps = build_gap_findings(limitations, future_work)
+        gaps = build_gap_findings(
+            limitations, future_work, corpus_size=len(paper_records)
+        )
         questions = build_deterministic_questions(gaps)
         timeline.append(
             self._timeline_step(
@@ -581,7 +583,11 @@ class GapExplorerService:
                         )
                     else:
                         accepted_gaps, accepted_questions, rejected = validate_ai_suggestions(
-                            parsed, papers_by_id, limitations, future_work
+                            parsed,
+                            papers_by_id,
+                            limitations,
+                            future_work,
+                            corpus_size=len(paper_records),
                         )
                         ai_status.rejected_claims = rejected
                         if accepted_gaps or accepted_questions:
@@ -1074,6 +1080,68 @@ class GapExplorerService:
         return "\n".join(lines)
 
     @staticmethod
+    def _finding_detail_lines(gap: Dict[str, Any]) -> List[str]:
+        evidence_coverage = gap.get("evidence_coverage") or {}
+        lines: List[str] = [
+            f"- Gap class: {gap.get('gap_class_label') or gap.get('gap_class', 'explicit')} "
+            f"({gap.get('gap_class', 'explicit')}) — {gap.get('gap_class_note', '')}",
+            f"- Gap type: {gap.get('gap_type_label') or gap.get('gap_type', 'empirical')} "
+            f"({gap.get('gap_type', 'empirical')})",
+            f"- Support: {gap.get('support_count', 0)} paper(s); "
+            f"{len(gap.get('evidence') or [])} excerpt(s); "
+            f"evidence strength: {gap.get('evidence_strength', 'limited')}; "
+            "confidence is not proof",
+            f"- Confidence explanation: {gap.get('confidence_explanation', '')}",
+        ]
+        if evidence_coverage:
+            lines.append(
+                "- Evidence coverage: "
+                f"{evidence_coverage.get('supporting_papers_count', 0)} of "
+                f"{evidence_coverage.get('corpus_size', 0)} retrieved paper(s) "
+                f"({evidence_coverage.get('coverage_label', 'limited')}); "
+                f"{evidence_coverage.get('supporting_excerpts_count', 0)} excerpt(s) = "
+                f"{evidence_coverage.get('full_text_excerpts', 0)} full-text, "
+                f"{evidence_coverage.get('abstract_excerpts', 0)} abstract-level, "
+                f"{evidence_coverage.get('metadata_excerpts', 0)} metadata-level; "
+                f"contradictory mapped: "
+                f"{evidence_coverage.get('contradictory_evidence_count', 0)}; "
+                f"scope: {evidence_coverage.get('scope', 'retrieved_corpus_only')}."
+            )
+        supporting_papers = gap.get("supporting_papers") or []
+        if supporting_papers:
+            lines.append("- Supporting papers:")
+            for paper in supporting_papers:
+                lines.append(
+                    f"  - {paper.get('paper_title') or 'Untitled'} "
+                    f"(paper ID: {paper.get('paper_id')}; "
+                    f"DOI: {paper.get('doi') or 'not available'}; "
+                    f"provider(s): {', '.join(paper.get('providers') or []) or 'unknown'}; "
+                    f"canonical URL: {paper.get('canonical_url') or 'not available'}; "
+                    f"year: {paper.get('year') if paper.get('year') is not None else 'not available'}; "
+                    f"evidence IDs: {', '.join(paper.get('evidence_ids') or []) or 'none'}; "
+                    f"access levels: {', '.join(paper.get('access_levels') or []) or 'unknown'}; "
+                    f"extraction methods: {', '.join(paper.get('extraction_methods') or []) or 'unknown'})"
+                )
+        contradictions = gap.get("contradictory_evidence") or []
+        if contradictions:
+            lines.append("- Contradictory evidence mapped in the retrieved corpus:")
+            for item in contradictions:
+                lines.append(
+                    f"  - Reason: {item.get('reason', '')}; "
+                    f"matched terms: {', '.join(item.get('matched_terms') or []) or 'none'}; "
+                    f"note: {item.get('note', '')}"
+                )
+                lines.append(
+                    GapExplorerService._evidence_markdown(item.get("evidence") or {})
+                )
+        else:
+            lines.append(
+                "- Contradictory evidence: none mapped in the retrieved corpus "
+                "(this is not evidence of consensus beyond the retrieved corpus)."
+            )
+        return lines
+
+    @staticmethod
     def _coverage_analysis_lines(record: Dict[str, Any], heading: str) -> List[str]:
         analysis = record.get("coverage_analysis") or {}
         if not analysis:
@@ -1167,10 +1235,7 @@ class GapExplorerService:
             lines.append(f"### {index}. {gap.get('title', 'Potential gap')}")
             lines.append(f"- Label: {gap.get('label', GAP_LABEL)}")
             lines.append(f"- Origin: {origin}")
-            lines.append(
-                f"- Support: {gap.get('support_count', 0)} paper(s); "
-                f"evidence strength: {gap.get('evidence_strength', 'limited')}"
-            )
+            lines.extend(self._finding_detail_lines(gap))
             lines.append(f"- Description: {gap.get('description', '')}")
             lines.append("- Evidence with provenance:")
             for ev in gap.get("evidence") or []:
@@ -1354,10 +1419,7 @@ class GapExplorerService:
             gap_lines.append(f"### {index}. {gap.get('title', 'Potential gap')}")
             gap_lines.append(f"- Label: {gap.get('label', GAP_LABEL)}")
             gap_lines.append(f"- Origin: {origin}")
-            gap_lines.append(
-                f"- Support: {gap.get('support_count', 0)} paper(s); "
-                f"evidence strength: {gap.get('evidence_strength', 'limited')}"
-            )
+            gap_lines.extend(self._finding_detail_lines(gap))
             gap_lines.append(f"- Description: {gap.get('description', '')}")
             gap_lines.append("- Evidence with provenance:")
             for ev in gap.get("evidence") or []:

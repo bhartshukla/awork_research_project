@@ -44,12 +44,48 @@ function makeFinding(overrides: Partial<GapFinding> = {}): GapFinding {
       'Across 2 retrieved papers, the authors report evaluation limited to English-language corpora.',
     label: GAP_LABEL,
     kind: 'limitation',
+    gap_type: 'contextual',
+    gap_type_label: 'Contextual gap',
+    gap_class: 'explicit',
+    gap_class_label: 'Explicit Gap',
+    gap_class_note:
+      'The cited excerpt(s) explicitly state an author limitation or future-work need; observed only in the retrieved corpus.',
     origin: 'deterministic_evidence_analysis',
     ai_assisted: false,
     support_count: 2,
     evidence_strength: 'moderate',
+    confidence_level: 'moderate',
+    confidence_explanation:
+      'Moderate confidence within the retrieved corpus: deterministic evidence analysis finding classed as Explicit Gap and Contextual gap, supported by 2 of 3 retrieved paper(s) and 2 excerpt(s) (1 full-text, 1 abstract-level); 0 contradictory excerpt(s) mapped in this corpus. Confidence reflects support within the retrieved corpus only and is not proof of a research gap or of global absence. AI/model confidence is not proof.',
+    confidence_is_proof: false,
     terms: ['english-language', 'corpora'],
     paper_ids: ['openalex:W1', 'crossref:10.1000/def'],
+    supporting_papers: [
+      {
+        paper_id: 'openalex:W1',
+        paper_title: 'Evidence Grounding in Literature Reviews',
+        doi: '10.1000/abc',
+        providers: ['openalex', 'crossref'],
+        canonical_url: 'https://example.org/a',
+        year: 2023,
+        evidence_ids: ['ev-1'],
+        sections: ['limitations'],
+        access_levels: ['full_text'],
+        extraction_methods: ['jats_xml_section_heading'],
+      },
+      {
+        paper_id: 'crossref:10.1000/def',
+        paper_title: 'Open Corpus Evaluation',
+        doi: '10.5555/def',
+        providers: ['crossref'],
+        canonical_url: 'https://example.org/b',
+        year: 2024,
+        evidence_ids: ['ev-2'],
+        sections: ['abstract'],
+        access_levels: ['abstract'],
+        extraction_methods: ['abstract_limitation_cue_sentence'],
+      },
+    ],
     evidence: [
       makeEvidence(),
       makeEvidence({
@@ -67,6 +103,20 @@ function makeFinding(overrides: Partial<GapFinding> = {}): GapFinding {
         extraction_method: 'abstract_limitation_cue_sentence',
       }),
     ],
+    contradictory_evidence: [],
+    evidence_coverage: {
+      scope: 'retrieved_corpus_only',
+      corpus_size: 3,
+      supporting_papers_count: 2,
+      supporting_excerpts_count: 2,
+      full_text_excerpts: 1,
+      abstract_excerpts: 1,
+      metadata_excerpts: 0,
+      contradictory_evidence_count: 0,
+      supporting_paper_ratio: 0.667,
+      coverage_label: 'partial',
+      note: 'Counts describe only the retrieved corpus and accessible excerpts for this analysis; they are not global evidence coverage or proof of absence.',
+    },
     disclaimer:
       'Coverage, themes and gaps reflect only the retrieved corpus for this analysis, not the global literature. A potential gap is not proof that research is absent.',
     ...overrides,
@@ -981,6 +1031,87 @@ describe('GapExplorerPage', () => {
     expect(screen.getByText('Method: Surveys & questionnaires')).toBeInTheDocument();
     expect(screen.getAllByText(/not proof that research is absent/).length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText(/Supporting papers:/).length).toBeGreaterThan(0);
+  });
+
+  it('displays gap class, type, evidence coverage, confidence and contradictory evidence', async () => {
+    const user = userEvent.setup();
+    mockGets();
+    const analysis = makeAnalysis({
+      gaps: [
+        makeFinding({
+          gap_class: 'inferred',
+          gap_class_label: 'Inferred Gap',
+          gap_class_note:
+            'Synthesised across at least two retrieved papers or excerpts; the inferred gap is not necessarily stated by any single author.',
+          gap_type: 'methodological',
+          gap_type_label: 'Methodological gap',
+          ai_assisted: true,
+          confidence_explanation:
+            'Moderate confidence within the retrieved corpus: AI-assisted synthesis finding classed as Inferred Gap and Methodological gap, supported by 2 of 3 retrieved paper(s) and 2 excerpt(s) (1 full-text, 1 abstract-level); 1 contradictory excerpt(s) mapped in this corpus. Confidence reflects support within the retrieved corpus only and is not proof of a research gap or of global absence. AI/model confidence is not proof.',
+          contradictory_evidence: [
+            {
+              evidence: makeEvidence({
+                id: 'ev-contra',
+                paper_id: 'crossref:10.1000/ghi',
+                paper_title: 'Contradicting Paper',
+                doi: '10.1000/ghi',
+                provider: 'crossref',
+                providers: ['crossref'],
+                canonical_url: 'https://example.org/ghi',
+                year: 2025,
+                section: 'results',
+                excerpt: 'In contrast, the multilingual evaluation includes twelve languages.',
+                access_level: 'abstract',
+                extraction_method: 'abstract_cue_sentence',
+              }),
+              reason: 'contrastive_cue',
+              matched_terms: ['evaluation', 'multilingual'],
+              note: 'Lexically detected contrast only; inspect the cited excerpt and paper before treating it as disconfirming evidence.',
+            },
+          ],
+          evidence_coverage: {
+            scope: 'retrieved_corpus_only',
+            corpus_size: 3,
+            supporting_papers_count: 2,
+            supporting_excerpts_count: 2,
+            full_text_excerpts: 1,
+            abstract_excerpts: 1,
+            metadata_excerpts: 0,
+            contradictory_evidence_count: 1,
+            supporting_paper_ratio: 0.667,
+            coverage_label: 'partial',
+            note: 'Counts describe only the retrieved corpus and accessible excerpts for this analysis; they are not global evidence coverage or proof of absence.',
+          },
+        }),
+      ],
+    });
+    vi.spyOn(apiModule.api, 'post').mockResolvedValue({ data: analysis } as never);
+
+    renderPage();
+    await screen.findByText(/Last checked:/);
+    await user.type(screen.getByLabelText(/Research Topic/i), 'classified gap query');
+    await user.click(screen.getByRole('button', { name: /Analyze Research Gaps/i }));
+
+    expect(await screen.findByText('Inferred Gap')).toBeInTheDocument();
+    expect(screen.getByText('Methodological gap')).toBeInTheDocument();
+    expect(screen.getByText(/Gap class basis:/)).toBeInTheDocument();
+    expect(screen.getByText(/Evidence coverage:/)).toBeInTheDocument();
+    expect(screen.getAllByText(/2 of 3 retrieved paper\(s\)/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/Confidence explanation \(not proof\):/)).toBeInTheDocument();
+    expect(screen.getAllByTestId('supporting-paper').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText('Contradictory evidence mapped (1)')).toBeInTheDocument();
+    expect(screen.getByText(/Contrast cue: contrastive cue/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/In contrast, the multilingual evaluation includes twelve languages\./)
+    ).toBeInTheDocument();
+    expect(screen.getAllByText(/Contradicting Paper/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByTestId('contradictory-evidence').length).toBe(1);
+
+    await user.click(screen.getByRole('button', { name: /Inspect evidence \(3\)/i }));
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      within(dialog).getByText(/In contrast, the multilingual evaluation includes twelve languages\./)
+    ).toBeInTheDocument();
   });
 
   it('loads saved analyses from history and runs a live provider probe', async () => {
