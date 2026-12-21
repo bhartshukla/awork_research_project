@@ -313,6 +313,35 @@ export interface GapCoverage {
   ai_assisted_questions: number;
 }
 
+export interface GapCoverageFacet {
+  id: string;
+  label: string;
+  facet_type: string;
+  paper_count: number;
+  paper_ids: string[];
+  basis: string;
+  explanation: string;
+}
+
+export interface GapYearTrend {
+  year: number;
+  paper_count: number;
+}
+
+export interface GapCoverageAnalysis {
+  scope: string;
+  note: string;
+  method_note: string;
+  corpus_size: number;
+  topics: GapCoverageFacet[];
+  methods: GapCoverageFacet[];
+  datasets: GapCoverageFacet[];
+  populations: GapCoverageFacet[];
+  publication_trends: GapYearTrend[];
+  publication_trend_note: string;
+  underrepresented_areas: GapCoverageFacet[];
+}
+
 export interface GapFinding {
   id: string;
   title: string;
@@ -403,6 +432,7 @@ export interface GapAnalysisResponse {
   papers: GapPaperRecord[];
   themes: GapTheme[];
   coverage: GapCoverage;
+  coverage_analysis?: GapCoverageAnalysis;
   evidence: GapEvidenceExcerpt[];
   limitations: GapEvidenceExcerpt[];
   future_work: GapEvidenceExcerpt[];
@@ -459,6 +489,7 @@ export interface GapSupportingEvidence {
   topic: string;
   retrieved_at: string | null;
   coverage: GapCoverage;
+  coverage_analysis?: GapCoverageAnalysis;
   evidence: GapEvidenceExcerpt[];
   limitations: GapEvidenceExcerpt[];
   future_work: GapEvidenceExcerpt[];

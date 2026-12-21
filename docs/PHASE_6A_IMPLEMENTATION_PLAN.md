@@ -56,8 +56,8 @@ Each task is implemented, tested, diff-reviewed, committed with a conventional c
 
 | # | Task | Scope | Status |
 |---|---|---|---|
-| 1 | Repository inspection & implementation plan | This document and development log | In progress |
-| 2 | Research coverage analysis (Feature D) | Deterministic methods/datasets/populations/topics/trends/under-represented analysis; API schema; UI; notes/report; tests | Pending |
+| 1 | Repository inspection & implementation plan | This document and development log | Completed |
+| 2 | Research coverage analysis (Feature D) | Deterministic methods/datasets/populations/topics/trends/under-represented analysis; API schema; UI; notes/report; tests | In progress |
 | 3 | Gap classification & evidence integrity (Feature G) | Gap type taxonomy; Explicit/Inferred/Unverified classification; evidence coverage; confidence explanation; contradictory evidence links; UI; notes/report; tests | Pending |
 | 4 | Contradiction detection & overclaim rejection | Cross-paper lexical contradiction mapping; AI global-absence overclaim rejection; tests | Pending |
 | 5 | PDF page provenance & expanded full-text discovery | Page number from exact PDF page text lookup; OpenAlex OA locations; Unpaywall multi-location; tests | Pending |
@@ -69,4 +69,5 @@ Each task is implemented, tested, diff-reviewed, committed with a conventional c
 ## 3. Development log
 | Task | Commit SHA | Message | Branch | Push | Tests executed |
 |---|---|---|---|---|---|
-| 1 | _pending_ | docs(research): add Phase 6A audit and incremental plan | main | _pending_ | Backend 53 passed; frontend 34 passed (baseline) |
+| 1 | 69914e9 | docs(research): add Phase 6A audit and incremental plan | main | Pushed to origin/main | Backend 53 passed; frontend 34 passed (baseline) |
+| 2 | _pending_ | feat(gap-explorer): add corpus-scoped coverage analysis | main | _pending_ | Backend 57 passed; frontend 35 passed; tsc clean |

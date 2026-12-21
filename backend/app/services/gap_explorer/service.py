@@ -36,6 +36,7 @@ from app.schemas.gap_explorer import (
     GapAnalysisStatusResponse,
     GapAnalysisSummary,
     GapCoverage,
+    GapCoverageAnalysis,
     GapEvidenceExcerpt,
     GapFinding,
     GapPaperRecord,
@@ -51,6 +52,7 @@ from app.services.citations.service import CitationService
 from app.services.gap_explorer.ai_synthesis import GapAISynthesizer
 from app.services.gap_explorer.fulltext import FullTextService, sanitize_url
 from app.services.gap_explorer.mining import (
+    analyze_coverage,
     build_deterministic_questions,
     build_gap_findings,
     clean_excerpt,
@@ -339,6 +341,7 @@ class GapExplorerService:
                     providers_requested=selected,
                     note=EVIDENCE_DISCLAIMER,
                 ).model_dump(),
+                "coverage_analysis": GapCoverageAnalysis().model_dump(),
                 "evidence": [],
                 "limitations": [],
                 "future_work": [],
@@ -435,6 +438,7 @@ class GapExplorerService:
         limitations: List[GapEvidenceExcerpt] = []
         future_work: List[GapEvidenceExcerpt] = []
         seen_evidence_ids: set = set()
+        full_texts_by_paper: Dict[str, str] = {}
 
         for paper, ft in zip(ranked, full_text_results):
             provider = _provider_for(paper)
@@ -443,6 +447,7 @@ class GapExplorerService:
             abstract_available = bool(paper.abstract)
             if ft_status == "retrieved":
                 analysis_level = "full_text"
+                full_texts_by_paper[paper.id] = str(ft.get("text") or "")
             elif abstract_available:
                 analysis_level = "abstract"
             else:
@@ -502,6 +507,7 @@ class GapExplorerService:
         all_evidence = list(limitations) + list(future_work)
         papers_by_id = {record.id: record for record in paper_records}
         themes = derive_themes(paper_records)
+        coverage_analysis = analyze_coverage(paper_records, full_texts_by_paper)
         gaps = build_gap_findings(limitations, future_work)
         questions = build_deterministic_questions(gaps)
         timeline.append(
@@ -509,6 +515,18 @@ class GapExplorerService:
                 "evidence_extracted",
                 f"Extracted {len(limitations)} limitation excerpt(s) and {len(future_work)} future-work excerpt(s)",
                 70,
+            )
+        )
+        timeline.append(
+            self._timeline_step(
+                "coverage_analyzed",
+                (
+                    f"Analyzed coverage across {coverage_analysis.corpus_size} paper(s): "
+                    f"{len(coverage_analysis.methods)} method facet(s), "
+                    f"{len(coverage_analysis.datasets)} dataset facet(s), "
+                    f"{len(coverage_analysis.populations)} population facet(s)"
+                ),
+                75,
             )
         )
         timeline.append(
@@ -770,6 +788,7 @@ class GapExplorerService:
             "papers": [p.model_dump() for p in paper_records],
             "themes": [t.model_dump() for t in themes],
             "coverage": coverage.model_dump(),
+            "coverage_analysis": coverage_analysis.model_dump(),
             "evidence": [e.model_dump() for e in all_evidence],
             "limitations": [e.model_dump() for e in limitations],
             "future_work": [e.model_dump() for e in future_work],
@@ -854,6 +873,7 @@ class GapExplorerService:
                 "papers": [],
                 "themes": [],
                 "coverage": GapCoverage().model_dump(),
+                "coverage_analysis": GapCoverageAnalysis().model_dump(),
                 "evidence": [],
                 "limitations": [],
                 "future_work": [],
@@ -898,6 +918,7 @@ class GapExplorerService:
                 "papers": [],
                 "themes": [],
                 "coverage": GapCoverage().model_dump(),
+                "coverage_analysis": GapCoverageAnalysis().model_dump(),
                 "evidence": [],
                 "limitations": [],
                 "future_work": [],
@@ -984,6 +1005,9 @@ class GapExplorerService:
             topic=str(req.get("topic") or ""),
             retrieved_at=record.get("retrieved_at"),
             coverage=coverage,
+            coverage_analysis=GapCoverageAnalysis(
+                **(record.get("coverage_analysis") or {})
+            ),
             evidence=[GapEvidenceExcerpt(**e) for e in (record.get("evidence") or [])],
             limitations=[GapEvidenceExcerpt(**e) for e in (record.get("limitations") or [])],
             future_work=[GapEvidenceExcerpt(**e) for e in (record.get("future_work") or [])],
@@ -1049,6 +1073,51 @@ class GapExplorerService:
         lines.append(f"    - Extraction method: {ev.get('extraction_method', '')}")
         return "\n".join(lines)
 
+    @staticmethod
+    def _coverage_analysis_lines(record: Dict[str, Any], heading: str) -> List[str]:
+        analysis = record.get("coverage_analysis") or {}
+        if not analysis:
+            return []
+        corpus_size = int(analysis.get("corpus_size") or 0)
+
+        def facet_line(facets: List[Dict[str, Any]]) -> str:
+            if not facets:
+                return "None detected in the retrieved corpus."
+            parts: List[str] = []
+            for facet in facets[:10]:
+                ids = ", ".join(facet.get("paper_ids") or []) or "no supporting paper IDs"
+                parts.append(
+                    f"{facet.get('label', 'Unlabelled facet')} "
+                    f"({facet.get('paper_count', 0)}/{corpus_size} retrieved paper(s); "
+                    f"paper IDs: {ids}; basis: {facet.get('basis', 'not recorded')})"
+                )
+            return "; ".join(parts)
+
+        trends = analysis.get("publication_trends") or []
+        trend_text = (
+            "; ".join(
+                f"{item.get('year')}: {item.get('paper_count', 0)} paper(s)"
+                for item in trends
+            )
+            if trends
+            else "No publication years available in retrieved metadata."
+        )
+        lines = [
+            heading,
+            f"- Scope: {analysis.get('scope', 'observed_retrieved_corpus_only')} ({corpus_size} retrieved paper(s))",
+            f"- Topics: {facet_line(analysis.get('topics') or [])}",
+            f"- Methods: {facet_line(analysis.get('methods') or [])}",
+            f"- Datasets: {facet_line(analysis.get('datasets') or [])}",
+            f"- Populations: {facet_line(analysis.get('populations') or [])}",
+            f"- Publication-year distribution: {trend_text}",
+            f"- Publication trend note: {analysis.get('publication_trend_note', '')}",
+            f"- Under-represented within retrieved corpus: {facet_line(analysis.get('underrepresented_areas') or [])}",
+            f"- Coverage note: {analysis.get('note', '')}",
+            f"- Method note: {analysis.get('method_note', '')}",
+            "",
+        ]
+        return lines
+
     def _findings_markdown(
         self,
         record: Dict[str, Any],
@@ -1082,8 +1151,13 @@ class GapExplorerService:
             f"- Gap status: {record.get('gap_status', 'insufficient_evidence')} — "
             f"{record.get('evidence_status_message', '')}",
             "",
-            "## Potential Gaps in the Retrieved Literature",
         ]
+        lines.extend(
+            self._coverage_analysis_lines(
+                record, "## Observed Coverage Analysis (retrieved corpus only)"
+            )
+        )
+        lines.append("## Potential Gaps in the Retrieved Literature")
         for index, gap in enumerate(selected_gaps, start=1):
             origin = (
                 "AI-assisted synthesis (verify against cited evidence)"
@@ -1259,6 +1333,12 @@ class GapExplorerService:
                 )
         else:
             literature_lines.append("- No recurring indexed topics were available in the retrieved metadata.")
+        literature_lines.append("")
+        literature_lines.extend(
+            self._coverage_analysis_lines(
+                record, "### Observed Coverage Analysis (retrieved corpus only)"
+            )
+        )
 
         gap_lines: List[str] = [
             "> **Potential gaps in the retrieved literature.** These findings are derived only "

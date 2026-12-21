@@ -12,6 +12,16 @@ EVIDENCE_DISCLAIMER = (
     "Coverage, themes and gaps reflect only the retrieved corpus for this analysis, "
     "not the global literature. A potential gap is not proof that research is absent."
 )
+COVERAGE_ANALYSIS_NOTE = (
+    "Coverage facets are detected only from the retrieved corpus (metadata, abstracts "
+    "and legally accessible full text). Under-represented or undetected facets describe "
+    "this retrieved corpus only and are not proof that research is absent from the wider literature."
+)
+COVERAGE_METHOD_NOTE = (
+    "Deterministic phrase/cue detection over titles, abstracts, indexed topics and accessible "
+    "full text. Facets are non-exclusive, may reflect retrieval/metadata coverage, and require "
+    "human verification. No missing record is treated as evidence of absence."
+)
 
 
 class GapAnalysisRequest(BaseModel):
@@ -182,6 +192,37 @@ class GapCoverage(BaseModel):
     ai_assisted_questions: int = 0
 
 
+class GapCoverageFacet(BaseModel):
+    """A corpus-scoped facet (topic, method, dataset, population or under-represented area)."""
+
+    id: str
+    label: str
+    facet_type: str = "topic"  # topic | method | dataset | population | underrepresented
+    paper_count: int = 0
+    paper_ids: List[str] = Field(default_factory=list)
+    basis: str = "deterministic_text_cue"
+    explanation: str = ""
+
+
+class GapYearTrend(BaseModel):
+    year: int
+    paper_count: int
+
+
+class GapCoverageAnalysis(BaseModel):
+    scope: str = "observed_retrieved_corpus_only"
+    note: str = COVERAGE_ANALYSIS_NOTE
+    method_note: str = COVERAGE_METHOD_NOTE
+    corpus_size: int = 0
+    topics: List[GapCoverageFacet] = Field(default_factory=list)
+    methods: List[GapCoverageFacet] = Field(default_factory=list)
+    datasets: List[GapCoverageFacet] = Field(default_factory=list)
+    populations: List[GapCoverageFacet] = Field(default_factory=list)
+    publication_trends: List[GapYearTrend] = Field(default_factory=list)
+    publication_trend_note: str = ""
+    underrepresented_areas: List[GapCoverageFacet] = Field(default_factory=list)
+
+
 class GapFinding(BaseModel):
     id: str
     title: str
@@ -268,6 +309,7 @@ class GapAnalysisResponse(BaseModel):
     papers: List[GapPaperRecord] = Field(default_factory=list)
     themes: List[GapTheme] = Field(default_factory=list)
     coverage: GapCoverage = Field(default_factory=GapCoverage)
+    coverage_analysis: GapCoverageAnalysis = Field(default_factory=GapCoverageAnalysis)
     evidence: List[GapEvidenceExcerpt] = Field(default_factory=list)
     limitations: List[GapEvidenceExcerpt] = Field(default_factory=list)
     future_work: List[GapEvidenceExcerpt] = Field(default_factory=list)
@@ -324,6 +366,7 @@ class SupportingEvidenceResponse(BaseModel):
     topic: str
     retrieved_at: Optional[str] = None
     coverage: GapCoverage
+    coverage_analysis: GapCoverageAnalysis = Field(default_factory=GapCoverageAnalysis)
     evidence: List[GapEvidenceExcerpt] = Field(default_factory=list)
     limitations: List[GapEvidenceExcerpt] = Field(default_factory=list)
     future_work: List[GapEvidenceExcerpt] = Field(default_factory=list)

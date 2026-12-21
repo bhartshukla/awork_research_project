@@ -15,14 +15,19 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from app.schemas.gap_explorer import (
     AI_GAP_SUGGESTION_LABEL,
+    COVERAGE_ANALYSIS_NOTE,
+    COVERAGE_METHOD_NOTE,
     EVIDENCE_DISCLAIMER,
     GAP_LABEL,
     GapAIRejectedClaim,
+    GapCoverageAnalysis,
+    GapCoverageFacet,
     GapEvidenceExcerpt,
     GapFinding,
     GapPaperRecord,
     GapQuestion,
     GapTheme,
+    GapYearTrend,
 )
 from app.schemas.paper import NormalizedPaper
 
@@ -330,6 +335,474 @@ def mine_evidence(
             add_by_cues(sentence, "abstract", abstract_access, abstract_method_prefix)
 
     return limitations, future_work
+
+
+_METHOD_LEXICON: List[Tuple[str, str, re.Pattern[str]]] = [
+    (
+        "machine_learning",
+        "Machine learning & AI methods",
+        re.compile(
+            r"\b(?:machine\s+learning|deep\s+learning|neural\s+networks?|transformers?|"
+            r"large\s+language\s+models?|llms?|supervised\s+learning|unsupervised\s+learning|"
+            r"reinforcement\s+learning|classifiers?|random\s+forests?|support\s+vector\s+machines?|"
+            r"bert|gpt|fine[- ]tuning)\b",
+            re.I,
+        ),
+    ),
+    (
+        "experiment_benchmark",
+        "Experiments & benchmarking",
+        re.compile(
+            r"\b(?:experiments?|experimental|benchmarks?|ablation|controlled\s+trials?|"
+            r"randomi[sz]ed\s+controlled|a/b\s+tests?|evaluation\s+setup)\b",
+            re.I,
+        ),
+    ),
+    (
+        "survey_questionnaire",
+        "Surveys & questionnaires",
+        re.compile(
+            r"\b(?:surveys?|questionnaires?|likert|self[- ]reported|respondents?)\b",
+            re.I,
+        ),
+    ),
+    (
+        "qualitative_interviews",
+        "Qualitative methods & interviews",
+        re.compile(
+            r"\b(?:interviews?|focus\s+groups?|thematic\s+analysis|ethnograph(?:y|ic)|"
+            r"qualitative|case\s+stud(?:y|ies))\b",
+            re.I,
+        ),
+    ),
+    (
+        "systematic_review_meta",
+        "Reviews & meta-analyses",
+        re.compile(
+            r"\b(?:systematic\s+reviews?|meta[- ]analys[ie]s|scoping\s+reviews?|"
+            r"literature\s+reviews?|bibliometric\s+analysis)\b",
+            re.I,
+        ),
+    ),
+    (
+        "simulation_modeling",
+        "Simulation & computational modelling",
+        re.compile(
+            r"\b(?:simulations?|simulated|mathematical\s+models?|computational\s+models?|"
+            r"agent[- ]based|monte\s+carlo)\b",
+            re.I,
+        ),
+    ),
+    (
+        "statistical_analysis",
+        "Statistical analysis",
+        re.compile(
+            r"\b(?:regression|statistical\s+analysis|anova|chi[- ]square|"
+            r"correlation\s+analysis|structural\s+equation|bayesian)\b",
+            re.I,
+        ),
+    ),
+    (
+        "mixed_methods",
+        "Mixed methods",
+        re.compile(r"\b(?:mixed[- ]methods?|triangulation)\b", re.I),
+    ),
+    (
+        "theoretical_conceptual",
+        "Theoretical & conceptual analysis",
+        re.compile(
+            r"\b(?:theoretical\s+framework|conceptual\s+framework|conceptual\s+model|"
+            r"theoretical\s+analysis|formal\s+proof|axiomatic)\b",
+            re.I,
+        ),
+    ),
+]
+
+_POPULATION_LEXICON: List[Tuple[str, str, re.Pattern[str]]] = [
+    (
+        "children_adolescents",
+        "Children & adolescents",
+        re.compile(r"\b(?:children|child|adolescents?|youths?|pediatric|paediatric|teenagers?)\b", re.I),
+    ),
+    (
+        "students_learners",
+        "Students & learners",
+        re.compile(r"\b(?:students?|learners?|undergraduates?|graduates?|pupils?|trainees?)\b", re.I),
+    ),
+    (
+        "educators_teachers",
+        "Educators & teachers",
+        re.compile(r"\b(?:teachers?|educators?|instructors?|faculty|tutors?)\b", re.I),
+    ),
+    (
+        "patients_clinical",
+        "Patients & clinical populations",
+        re.compile(r"\b(?:patients?|clinical\s+populations?|hospitali[sz]ed|outpatients?|inpatients?)\b", re.I),
+    ),
+    (
+        "older_adults",
+        "Older adults",
+        re.compile(r"\b(?:older\s+adults?|elderly|seniors?|ageing|aging\s+population)\b", re.I),
+    ),
+    (
+        "workers_professionals",
+        "Workers & professionals",
+        re.compile(r"\b(?:workers?|employees?|workforce|professionals?|practitioners?)\b", re.I),
+    ),
+    (
+        "general_public",
+        "General public & communities",
+        re.compile(r"\b(?:general\s+public|community\s+sample|citizens?|general\s+population)\b", re.I),
+    ),
+    (
+        "animals_preclinical",
+        "Animals & preclinical models",
+        re.compile(r"\b(?:mice|rats?|rodents?|animals?|livestock|zebrafish)\b", re.I),
+    ),
+    (
+        "underserved_groups",
+        "Rural, low-income or underserved groups",
+        re.compile(
+            r"\b(?:low[- ]income|rural|marginali[sz]ed|underserved|refugees?|indigenous|"
+            r"disabilit(?:y|ies)|minorit(?:y|ies))\b",
+            re.I,
+        ),
+    ),
+]
+
+_GENERIC_DATASET_NAMES = {
+    "the", "this", "these", "those", "our", "their", "its", "a", "an", "in", "for",
+    "we", "it", "study", "paper", "research", "data", "dataset", "datasets", "corpus",
+    "benchmark", "table", "figure", "section", "results", "analysis", "model", "models",
+    "method", "methods", "approach", "task", "tasks", "english", "multiple", "several",
+    "proposed", "new", "same", "real", "synthetic", "public", "open", "large", "small",
+    "existing", "standard", "single", "combined", "training", "test", "validation",
+}
+
+_DATASET_LIST_PATTERN = re.compile(
+    r"(?i:\b(?:datasets?|corpora|corpus|benchmarks?)\b)\s*"
+    r"(?:such\s+as|including|like|:)\s*"
+    r"([A-Z][A-Za-z0-9+._-]{1,}(?:\s*(?:,|and|&)\s*[A-Z][A-Za-z0-9+._-]{1,})*)"
+)
+_DATASET_CALLED_PATTERN = re.compile(
+    r"(?i:\b(?:datasets?|corpora|corpus|benchmarks?)\b)\s+"
+    r"(?i:called|named|termed)\s+[\"'“”]?"
+    r"([A-Z][A-Za-z0-9+._-]{1,}(?:\s+[A-Z][A-Za-z0-9+._-]{1,}){0,2})"
+)
+_DATASET_USAGE_PATTERN = re.compile(
+    r"(?i:\b(?:using|uses|use|used|evaluat(?:e|ed|es|ing)|trained|tested|validated)\b)\s+"
+    r"(?:(?i:on|with|using)\s+)?(?:(?i:the)\s+)?[\"'“”]?"
+    r"([A-Z][A-Za-z0-9+._-]{1,}(?:\s+[A-Z][A-Za-z0-9+._-]{1,}){0,2})\s+"
+    r"(?i:\b(?:datasets?|corpora|corpus|benchmarks?)\b)"
+)
+_DATASET_PREP_PATTERN = re.compile(
+    r"(?i:\b(?:on|using|with|from)\b)\s+(?:(?i:the)\s+)?[\"'“”]?"
+    r"([A-Z][A-Za-z0-9+._-]{1,}(?:\s+[A-Z][A-Za-z0-9+._-]{1,}){0,2})\s+"
+    r"(?i:\b(?:datasets?|corpora|corpus|benchmarks?)\b)"
+)
+
+
+def _clean_dataset_name(raw: str) -> Optional[str]:
+    name = re.sub(r"\s+", " ", raw or "").strip(" .,;:()[]'\"“”")
+    if not name or len(name) < 2 or len(name) > 70:
+        return None
+    first = re.split(r"[\s-]", name.lower())[0]
+    if first in _GENERIC_DATASET_NAMES or name.lower() in _GENERIC_DATASET_NAMES:
+        return None
+    if not re.match(r"^[A-Za-z]", name):
+        return None
+    return name
+
+
+def _extract_dataset_mentions(text: str) -> List[str]:
+    names: List[str] = []
+    if not text:
+        return names
+    for match in _DATASET_LIST_PATTERN.finditer(text):
+        for part in re.split(r"\s*(?:,|and|&)\s*", match.group(1)):
+            cleaned = _clean_dataset_name(part)
+            if cleaned and cleaned not in names:
+                names.append(cleaned)
+    for pattern in (
+        _DATASET_CALLED_PATTERN,
+        _DATASET_USAGE_PATTERN,
+        _DATASET_PREP_PATTERN,
+    ):
+        for match in pattern.finditer(text):
+            cleaned = _clean_dataset_name(match.group(1))
+            if cleaned and cleaned not in names:
+                names.append(cleaned)
+    return names
+
+
+def _facet_explanation(label_kind: str, count: int, corpus_size: int) -> str:
+    return (
+        f"Detected in {count} of {corpus_size} retrieved paper(s) using deterministic "
+        f"{label_kind} cues. This is an observed corpus facet, not a global literature claim."
+    )
+
+
+def _match_lexicon_facets(
+    papers: Sequence[GapPaperRecord],
+    full_texts: Dict[str, str],
+    lexicon: List[Tuple[str, str, re.Pattern[str]]],
+    *,
+    facet_type: str,
+) -> List[GapCoverageFacet]:
+    entries: Dict[str, Dict[str, Any]] = {}
+    for paper in papers:
+        short_text = f"{paper.title} {paper.abstract or ''}"
+        full_text = (full_texts.get(paper.id) or "")[:60_000]
+        for key, label, pattern in lexicon:
+            location = (
+                "title_abstract"
+                if pattern.search(short_text)
+                else "full_text"
+                if full_text and pattern.search(full_text)
+                else None
+            )
+            if location is None:
+                continue
+            entry = entries.setdefault(key, {"label": label, "paper_ids": [], "bases": set()})
+            if paper.id not in entry["paper_ids"]:
+                entry["paper_ids"].append(paper.id)
+                entry["bases"].add(location)
+    facets: List[GapCoverageFacet] = []
+    for key, entry in entries.items():
+        bases = entry["bases"]
+        if bases == {"title_abstract", "full_text"}:
+            basis = "title_abstract_and_full_text"
+        elif bases == {"full_text"}:
+            basis = "full_text"
+        else:
+            basis = "title_abstract"
+        count = len(entry["paper_ids"])
+        facets.append(
+            GapCoverageFacet(
+                id=_stable_id(f"coverage-{facet_type}", key),
+                label=entry["label"],
+                facet_type=facet_type,
+                paper_count=count,
+                paper_ids=entry["paper_ids"],
+                basis=basis,
+                explanation=_facet_explanation(facet_type, count, len(papers)),
+            )
+        )
+    facets.sort(key=lambda item: (-item.paper_count, item.label))
+    return facets
+
+
+def _coverage_topics(papers: Sequence[GapPaperRecord]) -> List[GapCoverageFacet]:
+    themes = derive_themes(papers)
+    return [
+        GapCoverageFacet(
+            id=theme.id,
+            label=theme.label,
+            facet_type="topic",
+            paper_count=theme.paper_count,
+            paper_ids=list(theme.paper_ids),
+            basis=theme.basis,
+            explanation=_facet_explanation("topic", theme.paper_count, len(papers)),
+        )
+        for theme in themes
+    ]
+
+
+def _coverage_datasets(
+    papers: Sequence[GapPaperRecord], full_texts: Dict[str, str]
+) -> List[GapCoverageFacet]:
+    entries: Dict[str, Dict[str, Any]] = {}
+    for paper in papers:
+        short_text = f"{paper.title} {paper.abstract or ''}"
+        short_names = _extract_dataset_mentions(short_text)
+        full_names = _extract_dataset_mentions((full_texts.get(paper.id) or "")[:60_000])
+        for name in short_names + [n for n in full_names if n not in short_names]:
+            key = name.lower()
+            entry = entries.setdefault(key, {"label": name, "paper_ids": [], "bases": set()})
+            if paper.id not in entry["paper_ids"]:
+                entry["paper_ids"].append(paper.id)
+                entry["bases"].add("title_abstract" if name in short_names else "full_text")
+    facets: List[GapCoverageFacet] = []
+    for key, entry in entries.items():
+        bases = entry["bases"]
+        basis = (
+            "title_abstract_and_full_text"
+            if bases == {"title_abstract", "full_text"}
+            else "full_text"
+            if bases == {"full_text"}
+            else "title_abstract"
+        )
+        count = len(entry["paper_ids"])
+        facets.append(
+            GapCoverageFacet(
+                id=_stable_id("coverage-dataset", key),
+                label=entry["label"],
+                facet_type="dataset",
+                paper_count=count,
+                paper_ids=entry["paper_ids"],
+                basis=basis,
+                explanation=_facet_explanation("explicitly named dataset", count, len(papers)),
+            )
+        )
+    facets.sort(key=lambda item: (-item.paper_count, item.label))
+    return facets[:10]
+
+
+def _coverage_underrepresented(
+    papers: Sequence[GapPaperRecord],
+    topics: Sequence[GapCoverageFacet],
+    methods: Sequence[GapCoverageFacet],
+    datasets: Sequence[GapCoverageFacet],
+    populations: Sequence[GapCoverageFacet],
+) -> List[GapCoverageFacet]:
+    corpus_size = len(papers)
+    if corpus_size == 0:
+        return []
+    detected: List[Tuple[str, GapCoverageFacet]] = []
+    for facet_type, facets in (
+        ("method", methods),
+        ("population", populations),
+        ("dataset", datasets),
+        ("topic", topics),
+    ):
+        for facet in facets:
+            detected.append((facet_type, facet))
+
+    underrepresented: List[GapCoverageFacet] = []
+    for facet_type, facet in detected:
+        if corpus_size < 3:
+            continue
+        if facet.paper_count >= corpus_size:
+            continue
+        threshold = max(1, int(corpus_size * 0.2))
+        if facet.paper_count > threshold:
+            continue
+        underrepresented.append(
+            GapCoverageFacet(
+                id=_stable_id("coverage-under", f"{facet_type}|{facet.label}"),
+                label=f"{facet_type.replace('_', ' ').title()}: {facet.label}",
+                facet_type="underrepresented",
+                paper_count=facet.paper_count,
+                paper_ids=list(facet.paper_ids),
+                basis="low_support_in_retrieved_corpus",
+                explanation=(
+                    f"Observed in only {facet.paper_count} of {corpus_size} retrieved paper(s); "
+                    "under-represented within this retrieved corpus only, not proof of absence "
+                    "in the wider literature."
+                ),
+            )
+        )
+    underrepresented.sort(key=lambda item: (item.paper_count, item.label))
+    underrepresented = underrepresented[:6]
+
+    detected_methods = {facet.label for facet in methods}
+    detected_populations = {facet.label for facet in populations}
+    undetected: List[GapCoverageFacet] = []
+    for key, label, _ in _METHOD_LEXICON:
+        if label in detected_methods:
+            continue
+        undetected.append(
+            GapCoverageFacet(
+                id=_stable_id("coverage-undetected-method", key),
+                label=f"Method: {label}",
+                facet_type="underrepresented",
+                paper_count=0,
+                paper_ids=[],
+                basis="not_detected_in_retrieved_corpus",
+                explanation=(
+                    f"No explicit cue for this method was detected across {corpus_size} retrieved "
+                    "paper(s). This may reflect search scope, metadata or full-text availability "
+                    "and is not evidence of absence in the wider literature."
+                ),
+            )
+        )
+    for key, label, _ in _POPULATION_LEXICON:
+        if label in detected_populations:
+            continue
+        undetected.append(
+            GapCoverageFacet(
+                id=_stable_id("coverage-undetected-population", key),
+                label=f"Population: {label}",
+                facet_type="underrepresented",
+                paper_count=0,
+                paper_ids=[],
+                basis="not_detected_in_retrieved_corpus",
+                explanation=(
+                    f"No explicit cue for this population was detected across {corpus_size} retrieved "
+                    "paper(s). This may reflect search scope, metadata or full-text availability "
+                    "and is not evidence of absence in the wider literature."
+                ),
+            )
+        )
+    undetected.sort(key=lambda item: item.label)
+    combined = underrepresented + undetected[:max(0, 10 - len(underrepresented))]
+    return combined[:10]
+
+
+def analyze_coverage(
+    papers: Sequence[GapPaperRecord],
+    full_texts: Optional[Dict[str, str]] = None,
+) -> GapCoverageAnalysis:
+    """Deterministic corpus-scoped coverage analysis (Feature D).
+
+    Topics, methods, datasets, populations and publication-year distributions are
+    derived only from retrieved records and accessible full text. Under-represented
+    facets explicitly describe the retrieved corpus only.
+    """
+    texts = {k: v for k, v in (full_texts or {}).items() if isinstance(v, str) and v}
+    corpus_size = len(papers)
+    topics = _coverage_topics(papers) if papers else []
+    methods = _match_lexicon_facets(
+        papers, texts, _METHOD_LEXICON, facet_type="method"
+    )
+    populations = _match_lexicon_facets(
+        papers, texts, _POPULATION_LEXICON, facet_type="population"
+    )
+    datasets = _coverage_datasets(papers, texts)
+
+    year_counts: Counter = Counter(
+        int(p.publication_year)
+        for p in papers
+        if isinstance(p.publication_year, int) and p.publication_year > 0
+    )
+    publication_trends = [
+        GapYearTrend(year=year, paper_count=count)
+        for year, count in sorted(year_counts.items())
+    ]
+    if publication_trends:
+        dated = sum(item.paper_count for item in publication_trends)
+        peak_year, peak_count = max(
+            publication_trends, key=lambda item: (item.paper_count, -item.year)
+        ).year, max(item.paper_count for item in publication_trends)
+        trend_note = (
+            f"Observed publication years span {publication_trends[0].year}-"
+            f"{publication_trends[-1].year} across {dated} dated paper(s); the most frequent "
+            f"retrieved year is {peak_year} ({peak_count} paper(s)). This distribution reflects "
+            "only the retrieved corpus; missing years or small counts may reflect retrieval and "
+            "search limits, not global publication trends or absence of research."
+        )
+    else:
+        trend_note = (
+            "No publication years were available in the retrieved metadata. Publication trends "
+            "cannot be assessed for this corpus."
+        )
+
+    underrepresented = _coverage_underrepresented(
+        papers, topics, methods, datasets, populations
+    )
+    return GapCoverageAnalysis(
+        scope="observed_retrieved_corpus_only",
+        note=COVERAGE_ANALYSIS_NOTE,
+        method_note=COVERAGE_METHOD_NOTE,
+        corpus_size=corpus_size,
+        topics=topics,
+        methods=methods,
+        datasets=datasets,
+        populations=populations,
+        publication_trends=publication_trends,
+        publication_trend_note=trend_note,
+        underrepresented_areas=underrepresented,
+    )
 
 
 def derive_themes(papers: Sequence[GapPaperRecord]) -> List[GapTheme]:
@@ -798,6 +1271,7 @@ def validate_ai_suggestions(
 __all__ = [
     "AI_GAP_SUGGESTION_LABEL",
     "GAP_LABEL",
+    "analyze_coverage",
     "build_deterministic_questions",
     "build_gap_findings",
     "content_terms",

@@ -230,6 +230,74 @@ function makeAnalysis(overrides: Partial<GapAnalysisResponse> = {}): GapAnalysis
       questions_total: 1,
       ai_assisted_questions: 0,
     },
+    coverage_analysis: {
+      scope: 'observed_retrieved_corpus_only',
+      note: 'Coverage facets are detected only from the retrieved corpus and are not proof that research is absent from the wider literature.',
+      method_note: 'Deterministic phrase/cue detection over titles, abstracts, indexed topics and accessible full text.',
+      corpus_size: 3,
+      topics: [
+        {
+          id: 'cov-topic-1',
+          label: 'Provenance',
+          facet_type: 'topic',
+          paper_count: 2,
+          paper_ids: ['openalex:W1'],
+          basis: 'indexed_topic',
+          explanation: 'Detected in 2 of 3 retrieved paper(s).',
+        },
+      ],
+      methods: [
+        {
+          id: 'cov-method-1',
+          label: 'Machine learning & AI methods',
+          facet_type: 'method',
+          paper_count: 1,
+          paper_ids: ['openalex:W1'],
+          basis: 'title_abstract',
+          explanation: 'Detected in 1 of 3 retrieved paper(s).',
+        },
+      ],
+      datasets: [
+        {
+          id: 'cov-dataset-1',
+          label: 'SQuAD',
+          facet_type: 'dataset',
+          paper_count: 1,
+          paper_ids: ['openalex:W1'],
+          basis: 'title_abstract',
+          explanation: 'Detected in 1 of 3 retrieved paper(s).',
+        },
+      ],
+      populations: [
+        {
+          id: 'cov-pop-1',
+          label: 'Students & learners',
+          facet_type: 'population',
+          paper_count: 1,
+          paper_ids: ['openalex:W1'],
+          basis: 'title_abstract',
+          explanation: 'Detected in 1 of 3 retrieved paper(s).',
+        },
+      ],
+      publication_trends: [
+        { year: 2023, paper_count: 1 },
+        { year: 2024, paper_count: 1 },
+      ],
+      publication_trend_note:
+        'Observed publication years span 2023-2024 across 2 dated paper(s); reflects only the retrieved corpus.',
+      underrepresented_areas: [
+        {
+          id: 'cov-under-1',
+          label: 'Method: Surveys & questionnaires',
+          facet_type: 'underrepresented',
+          paper_count: 0,
+          paper_ids: [],
+          basis: 'not_detected_in_retrieved_corpus',
+          explanation:
+            'No explicit cue for this method was detected across 3 retrieved paper(s); not evidence of absence.',
+        },
+      ],
+    },
     evidence: [
       makeEvidence(),
       makeEvidence({
@@ -464,7 +532,7 @@ describe('GapExplorerPage', () => {
     // Overview, coverage, themes, gaps, questions.
     expect(screen.getByText(/Analysis of 3 retrieved papers/)).toBeInTheDocument();
     expect(screen.getAllByText(/Observed corpus coverage/i).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText('Provenance')).toBeInTheDocument();
+    expect(screen.getAllByText('Provenance').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText(GAP_LABEL).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('Limited English-language evaluation')).toBeInTheDocument();
     expect(screen.getByText('Suggested research question (evidence-derived)')).toBeInTheDocument();
@@ -888,6 +956,31 @@ describe('GapExplorerPage', () => {
     await user.click(screen.getByRole('button', { name: /Try Again/i }));
     expect(await screen.findByText('Analysis completed')).toBeInTheDocument();
     expect(attempts).toBe(2);
+  });
+
+  it('renders corpus-scoped coverage analysis with facets, trends and disclaimers', async () => {
+    const user = userEvent.setup();
+    mockGets();
+    vi.spyOn(apiModule.api, 'post').mockResolvedValue({ data: makeAnalysis() } as never);
+
+    renderPage();
+    await screen.findByText(/Last checked:/);
+    await user.type(screen.getByLabelText(/Research Topic/i), 'coverage facets query');
+    await user.click(screen.getByRole('button', { name: /Analyze Research Gaps/i }));
+
+    expect(await screen.findByText('Coverage Analysis in the Retrieved Corpus')).toBeInTheDocument();
+    expect(screen.getByText('Research topics')).toBeInTheDocument();
+    expect(screen.getByText('Methods detected')).toBeInTheDocument();
+    expect(screen.getByText('Datasets explicitly named')).toBeInTheDocument();
+    expect(screen.getByText('Populations detected')).toBeInTheDocument();
+    expect(screen.getByText('Machine learning & AI methods')).toBeInTheDocument();
+    expect(screen.getByText('SQuAD')).toBeInTheDocument();
+    expect(screen.getByText('Students & learners')).toBeInTheDocument();
+    expect(screen.getByText('2023: 1 paper(s)')).toBeInTheDocument();
+    expect(screen.getByText(/Observed publication years span 2023-2024/)).toBeInTheDocument();
+    expect(screen.getByText('Method: Surveys & questionnaires')).toBeInTheDocument();
+    expect(screen.getAllByText(/not proof that research is absent/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/Supporting papers:/).length).toBeGreaterThan(0);
   });
 
   it('loads saved analyses from history and runs a live provider probe', async () => {

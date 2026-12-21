@@ -536,6 +536,11 @@ def test_full_analysis_dedupes_enriches_and_produces_provenance_gaps() -> None:
     assert metadata_only["id"] not in evidence_paper_ids
     assert result["themes"]
     assert any(theme["label"] == "Provenance" for theme in result["themes"])
+    coverage_analysis = result["coverage_analysis"]
+    assert coverage_analysis["scope"] == "observed_retrieved_corpus_only"
+    assert coverage_analysis["corpus_size"] == 3
+    assert any(topic["label"] == "Provenance" for topic in coverage_analysis["topics"])
+    assert [trend["year"] for trend in coverage_analysis["publication_trends"]] == [2022, 2023, 2024]
     assert result["questions"]
     assert all("suggest" in q["label"].lower() for q in result["questions"])
     assert result["ai"]["status"] == "not_requested"
@@ -908,6 +913,7 @@ def test_api_analysis_lifecycle_ownership_notes_report_and_refresh(
     assert "DOI:" in saved_data["note"]["content"]
     assert "Access level:" in saved_data["note"]["content"]
     assert "Extracted at:" in saved_data["note"]["content"]
+    assert "Observed Coverage Analysis (retrieved corpus only)" in saved_data["note"]["content"]
     assert "Suggested Research Questions" in saved_data["note"]["content"]
     notes = client.get("/api/v1/notes", headers=auth_headers_user1).json()
     assert [n["id"] for n in notes] == [saved_data["note"]["id"]]
@@ -939,6 +945,7 @@ def test_api_analysis_lifecycle_ownership_notes_report_and_refresh(
     assert "Canonical URL:" in section_text
     assert "Extraction method:" in section_text
     assert "Observed Themes" in section_text
+    assert "Observed Coverage Analysis (retrieved corpus only)" in section_text
     assert "Suggested Research Questions" in section_text
     reports = client.get("/api/v1/reports", headers=auth_headers_user1).json()
     assert [r["id"] for r in reports] == [rep["id"]]

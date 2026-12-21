@@ -32,6 +32,8 @@ import type {
   GapAnalysisRequest,
   GapAnalysisResponse,
   GapAnalysisSummary,
+  GapCoverageAnalysis,
+  GapCoverageFacet,
   GapEvidenceExcerpt,
   GapFinding,
   GapPaperRecord,
@@ -196,6 +198,141 @@ function AIStatusBanner({ ai }: { ai: GapAIStatus }) {
         </div>
       </div>
     </div>
+  );
+}
+
+function CoverageFacetGroup({
+  title,
+  facets,
+  paperTitles,
+  emptyLabel,
+}: {
+  title: string;
+  facets: GapCoverageFacet[];
+  paperTitles: Record<string, string>;
+  emptyLabel: string;
+}) {
+  return (
+    <div>
+      <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+        {title}
+      </h3>
+      {facets.length === 0 ? (
+        <p className="text-sm text-slate-500 dark:text-slate-400">{emptyLabel}</p>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          {facets.map((facet) => {
+            const paperRefs = facet.paper_ids.map((id) => paperTitles[id] || id);
+            const shownRefs = paperRefs.slice(0, 2);
+            return (
+              <div
+                key={facet.id}
+                className="max-w-full rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-800"
+                title={paperRefs.join(' | ') || undefined}
+                data-testid="coverage-facet"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-medium text-slate-800 dark:text-slate-100">
+                    {facet.label}
+                  </span>
+                  <Badge variant={facet.paper_count > 0 ? 'blue' : 'neutral'}>
+                    {facet.paper_count} paper(s)
+                  </Badge>
+                </div>
+                {facet.paper_ids.length > 0 && (
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                    Supporting papers:{' '}
+                    {shownRefs.join('; ')}
+                    {paperRefs.length > shownRefs.length
+                      ? ` +${paperRefs.length - shownRefs.length} more`
+                      : ''}
+                  </p>
+                )}
+                {facet.explanation && (
+                  <p className="mt-1 text-[11px] leading-snug text-slate-500 dark:text-slate-400">
+                    {facet.explanation}
+                  </p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CoverageAnalysisCard({ analysis }: { analysis: GapAnalysisResponse }) {
+  const coverageAnalysis: GapCoverageAnalysis | undefined = analysis.coverage_analysis;
+  if (!coverageAnalysis) return null;
+  const paperTitles: Record<string, string> = Object.fromEntries(
+    analysis.papers.map((paper) => [paper.id, paper.title])
+  );
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Coverage Analysis in the Retrieved Corpus</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-300">
+          {coverageAnalysis.note}
+        </p>
+        <CoverageFacetGroup
+          title="Research topics"
+          facets={coverageAnalysis.topics}
+          paperTitles={paperTitles}
+          emptyLabel="No recurring topics were identified in the retrieved corpus."
+        />
+        <CoverageFacetGroup
+          title="Methods detected"
+          facets={coverageAnalysis.methods}
+          paperTitles={paperTitles}
+          emptyLabel="No explicit method cues were detected in the retrieved corpus."
+        />
+        <CoverageFacetGroup
+          title="Datasets explicitly named"
+          facets={coverageAnalysis.datasets}
+          paperTitles={paperTitles}
+          emptyLabel="No explicitly named datasets were detected in the retrieved corpus."
+        />
+        <CoverageFacetGroup
+          title="Populations detected"
+          facets={coverageAnalysis.populations}
+          paperTitles={paperTitles}
+          emptyLabel="No explicit population cues were detected in the retrieved corpus."
+        />
+        <div>
+          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            Publication-year distribution
+          </h3>
+          {coverageAnalysis.publication_trends.length === 0 ? (
+            <p className="text-sm text-slate-500 dark:text-slate-400">
+              No publication years were available in the retrieved metadata.
+            </p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {coverageAnalysis.publication_trends.map((trend) => (
+                <Badge key={trend.year} variant="neutral">
+                  {trend.year}: {trend.paper_count} paper(s)
+                </Badge>
+              ))}
+            </div>
+          )}
+          <p className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+            {coverageAnalysis.publication_trend_note}
+          </p>
+        </div>
+        <CoverageFacetGroup
+          title="Under-represented within the retrieved corpus"
+          facets={coverageAnalysis.underrepresented_areas}
+          paperTitles={paperTitles}
+          emptyLabel="No under-represented facets were flagged for this corpus."
+        />
+        <p className="text-[11px] italic text-slate-500 dark:text-slate-400">
+          {coverageAnalysis.method_note}
+        </p>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -1148,6 +1285,8 @@ export function GapExplorerPage() {
               )}
             </CardContent>
           </Card>
+
+          <CoverageAnalysisCard analysis={analysis} />
 
           <section aria-label="Potential gaps">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
