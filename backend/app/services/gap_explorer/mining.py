@@ -214,6 +214,37 @@ def _publication_title(title: str, limit: int = 80) -> str:
     return clean[: limit - 3].rstrip() + "..."
 
 
+def _normalize_for_page_match(text: str) -> str:
+    return re.sub(r"\s+", " ", text or "").strip().casefold()
+
+
+def exact_pdf_page_number(
+    sentence: str, pages: Sequence[Dict[str, Any]]
+) -> Optional[int]:
+    """Return the PDF page number only when the sentence matches exactly one page.
+
+    Matching is whitespace-normalized, case-insensitive exact substring matching
+    against per-page PDF text. If the sentence is absent or appears on multiple
+    pages, no page number is returned. Page numbers are never inferred.
+    """
+    needle = _normalize_for_page_match(sentence)
+    if len(needle) < 25 or not pages:
+        return None
+    matched: List[int] = []
+    for page in pages:
+        if not isinstance(page, dict):
+            continue
+        number = page.get("page")
+        text = page.get("text")
+        if not isinstance(number, int) or not isinstance(text, str) or not text:
+            continue
+        if needle in _normalize_for_page_match(text) and number not in matched:
+            matched.append(number)
+    if len(matched) == 1:
+        return matched[0]
+    return None
+
+
 def mine_evidence(
     paper: NormalizedPaper,
     full_text: Dict[str, Any],
@@ -224,6 +255,11 @@ def mine_evidence(
     canonical_url = _canonical_url(paper)
     providers = list(paper.providers or [provider])
     doi = paper.doi.lower() if paper.doi else None
+    pdf_pages: List[Dict[str, Any]] = [
+        page
+        for page in (full_text.get("pages") or [])
+        if isinstance(page, dict) and full_text.get("format") == "pdf"
+    ]
 
     limitations: List[GapEvidenceExcerpt] = []
     future_work: List[GapEvidenceExcerpt] = []
@@ -262,6 +298,7 @@ def mine_evidence(
             access_level=access_level,
             extracted_at=extracted_at,
             extraction_method=method,
+            page_number=exact_pdf_page_number(sentence, pdf_pages),
             truncated=truncated,
         )
         if kind == "limitation":
@@ -1185,6 +1222,7 @@ def _build_contradiction_candidates(
     full_texts: Dict[str, str],
     *,
     extracted_at: str,
+    full_text_pages: Optional[Dict[str, Sequence[Dict[str, Any]]]] = None,
     max_sentences_per_paper: int = 400,
     full_text_char_limit: int = 120_000,
 ) -> List[Tuple[GapEvidenceExcerpt, Set[str]]]:
@@ -1224,7 +1262,11 @@ def _build_contradiction_candidates(
         doi = paper.doi.lower() if paper.doi else None
 
         def add_sentence(
-            sentence: str, section: str, access_level: str, method: str
+            sentence: str,
+            section: str,
+            access_level: str,
+            method: str,
+            pages: Optional[Sequence[Dict[str, Any]]] = None,
         ) -> None:
             if len(sentence.strip()) < 25:
                 return
@@ -1259,6 +1301,9 @@ def _build_contradiction_candidates(
                         access_level=access_level,
                         extracted_at=extracted_at,
                         extraction_method=method,
+                        page_number=exact_pdf_page_number(
+                            sentence, pages or []
+                        ),
                         truncated=truncated,
                     ),
                     terms,
@@ -1276,12 +1321,14 @@ def _build_contradiction_candidates(
 
         full_text = (full_texts.get(paper_id) or "")[:full_text_char_limit]
         if full_text:
+            pages = (full_text_pages or {}).get(paper_id) or []
             for sentence in split_sentences(full_text)[:max_sentences_per_paper]:
                 add_sentence(
                     sentence,
                     "full_text",
                     "full_text",
                     "full_text_contradiction_cue_sentence",
+                    pages,
                 )
     return candidates
 
@@ -1346,6 +1393,7 @@ def attach_contradictions_to_findings(
     full_texts: Optional[Dict[str, str]] = None,
     *,
     extracted_at: str,
+    full_text_pages: Optional[Dict[str, Sequence[Dict[str, Any]]]] = None,
     max_per_finding: int = 2,
 ) -> List[GapFinding]:
     """Map cross-paper contradicting/complicating excerpts onto findings.
@@ -1360,6 +1408,7 @@ def attach_contradictions_to_findings(
         future_work,
         full_texts or {},
         extracted_at=extracted_at,
+        full_text_pages=full_text_pages,
     )
     if not candidates:
         return list(gaps)
@@ -1883,6 +1932,7 @@ __all__ = [
     "content_terms",
     "derive_themes",
     "detect_contradictions_for_gap",
+    "exact_pdf_page_number",
     "mine_evidence",
     "parse_ai_json",
     "salient_terms",

@@ -425,6 +425,7 @@ class FullTextService:
                 "format": "pdf",
                 "text": text[:MAX_FULLTEXT_CHARS],
                 "sections": sections,
+                "pages": list(extracted.get("pages") or []),
             }
         looks_xml = stripped.startswith(b"<?xml") or b"<article" in stripped[:4000] or kind == "xml"
         if looks_xml and not stripped[:500].lower().startswith(b"<!doctype html"):
@@ -433,7 +434,12 @@ class FullTextService:
             except Exception as exc:  # pragma: no cover - decode with replace rarely fails
                 raise FullTextUnsupported("Full-text XML could not be decoded.") from exc
             full_text, sections = parse_jats_xml(text)
-            return {"format": "jats_xml", "text": full_text, "sections": sections}
+            return {
+                "format": "jats_xml",
+                "text": full_text,
+                "sections": sections,
+                "pages": [],
+            }
         if stripped[:500].lower().startswith(b"<!doctype html") or stripped[:200].lower().startswith(b"<html"):
             raise FullTextUnsupported(
                 "Exposed URL returned an HTML landing page; landing pages are not scraped."
@@ -458,6 +464,7 @@ class FullTextService:
                 "format": parsed["format"],
                 "text": parsed["text"],
                 "sections": parsed["sections"],
+                "pages": list(parsed.get("pages") or []),
                 "chars": len(parsed["text"]),
                 "source_url": sanitize_url(url),
                 "error": None,
@@ -484,6 +491,7 @@ class FullTextService:
             "format": None,
             "text": "",
             "sections": {},
+            "pages": [],
             "chars": 0,
             "source_url": None,
             "error": message,
@@ -505,20 +513,29 @@ class FullTextService:
                 return result
             last_result = result
 
-        # Optionally ask Unpaywall for an open-access PDF location for DOIs that
-        # did not expose a usable full-text URL.
+        # Optionally ask Unpaywall for every open-access location reported for
+        # DOIs that did not expose a usable full-text URL.
         if paper.doi and getattr(self.unpaywall, "configured", False):
             try:
                 location = await self.unpaywall.lookup_oa_location(paper.doi)
             except Exception:
                 location = None
-            pdf_url = location.get("pdf_url") if isinstance(location, dict) else None
-            if (
-                isinstance(pdf_url, str)
-                and pdf_url
-                and pdf_url not in tried_urls
-                and is_safe_public_url(pdf_url)
-            ):
+            pdf_urls: List[str] = []
+            if isinstance(location, dict):
+                raw_urls = list(location.get("pdf_urls") or [])
+                if location.get("pdf_url"):
+                    raw_urls.insert(0, location.get("pdf_url"))
+                for raw_url in raw_urls:
+                    if (
+                        isinstance(raw_url, str)
+                        and raw_url
+                        and raw_url not in pdf_urls
+                        and raw_url not in tried_urls
+                        and is_safe_public_url(raw_url)
+                    ):
+                        pdf_urls.append(raw_url)
+            for pdf_url in pdf_urls:
+                tried_urls.add(pdf_url)
                 result = await self._try_candidate(pdf_url, "pdf")
                 if result["status"] == "retrieved":
                     return result

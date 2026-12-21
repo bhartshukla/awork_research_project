@@ -48,6 +48,7 @@ Notes:
 - Unsupported HTML landing pages are never scraped; PDF section splitting maps headings such as Limitations/Future Work and falls back to abstract-level evidence.
 - Explicit states: `retrieved`, `not_available`, `too_large`, `unsupported_type`, `failed`, `not_attempted`.
 - Observed live run (2026-12-19): 6 retrieved papers, all 6 with OA PDF full text parsed (`pdf`), 44 evidence excerpts (43 full-text, 1 abstract), all 44 with complete provenance fields and no inferred page numbers. PDF extraction can contain layout artifacts (e.g., hyphenation or replacement characters) because excerpts remain verbatim.
+- Code update (2026-12-21, mocked tests only, live run not repeated): PDF retrieval now retains per-page extracted text (`pages`) and assigns optional `page_number` only on an exact unique page-text match (null otherwise); OpenAlex normalization collects additional OA `locations` PDF URLs; Unpaywall lookup exposes all OA locations/PDF URLs and full-text retrieval tries each safe candidate. Existing 2026-12-19 live observations above predate this change.
 
 ## AI (optional local Ollama)
 

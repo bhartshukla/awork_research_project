@@ -143,6 +143,7 @@ class GapEvidenceExcerpt(BaseModel):
     access_level: str  # full_text | abstract | metadata
     extracted_at: str
     extraction_method: str
+    page_number: Optional[int] = None  # only from exact PDF page text match; never inferred
     truncated: bool = False
 
 

@@ -80,7 +80,18 @@ class OpenAlexProvider(AcademicProvider):
             ]
 
         full_text_urls: List[str] = []
-        for candidate in (best_oa.get("pdf_url"), primary_loc.get("pdf_url"), pdf_url):
+        raw_locations = [best_oa, primary_loc]
+        for location in work.get("locations") or []:
+            if isinstance(location, dict):
+                raw_locations.append(location)
+        candidate_urls: List[Any] = [
+            best_oa.get("pdf_url"),
+            primary_loc.get("pdf_url"),
+            pdf_url,
+        ]
+        for location in raw_locations:
+            candidate_urls.append(location.get("pdf_url"))
+        for candidate in candidate_urls:
             if isinstance(candidate, str) and candidate and candidate not in full_text_urls:
                 full_text_urls.append(candidate)
 

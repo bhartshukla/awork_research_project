@@ -467,7 +467,10 @@ function FindingCard({
                     {item.evidence.doi || 'not available'}; provider: {item.evidence.provider};
                     year: {item.evidence.year ?? 'not available'}; section:{' '}
                     {item.evidence.section}; access: {item.evidence.access_level}; extraction:{' '}
-                    {item.evidence.extraction_method}; extracted at: {item.evidence.extracted_at})
+                    {item.evidence.extraction_method}; page:{' '}
+                    {item.evidence.page_number != null
+                      ? `Page ${item.evidence.page_number} (exact PDF page text match)`
+                      : 'not available'}; extracted at: {item.evidence.extracted_at})
                   </p>
                   <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{item.note}</p>
                 </article>

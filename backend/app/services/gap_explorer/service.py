@@ -403,6 +403,7 @@ class GapExplorerService:
                             "format": None,
                             "text": "",
                             "sections": {},
+                            "pages": [],
                             "chars": 0,
                             "source_url": None,
                             "error": "Full-text retrieval failed unexpectedly.",
@@ -440,6 +441,7 @@ class GapExplorerService:
         future_work: List[GapEvidenceExcerpt] = []
         seen_evidence_ids: set = set()
         full_texts_by_paper: Dict[str, str] = {}
+        pages_by_paper: Dict[str, List[Dict[str, Any]]] = {}
 
         for paper, ft in zip(ranked, full_text_results):
             provider = _provider_for(paper)
@@ -449,6 +451,10 @@ class GapExplorerService:
             if ft_status == "retrieved":
                 analysis_level = "full_text"
                 full_texts_by_paper[paper.id] = str(ft.get("text") or "")
+                if ft.get("format") == "pdf":
+                    pages_by_paper[paper.id] = [
+                        page for page in (ft.get("pages") or []) if isinstance(page, dict)
+                    ]
             elif abstract_available:
                 analysis_level = "abstract"
             else:
@@ -460,6 +466,7 @@ class GapExplorerService:
                     "status": ft_status,
                     "text": ft.get("text") or "",
                     "sections": ft.get("sections") or {},
+                    "pages": ft.get("pages") or [],
                     "format": ft.get("format"),
                 },
                 extracted_at,
@@ -614,6 +621,7 @@ class GapExplorerService:
             future_work,
             full_texts_by_paper,
             extracted_at=extracted_at,
+            full_text_pages=pages_by_paper,
         )
 
         timeline.append(
@@ -1087,6 +1095,9 @@ class GapExplorerService:
         lines.append(f"    - Year: {ev.get('year') if ev.get('year') is not None else 'not available'}")
         lines.append(f"    - Section: {ev.get('section', '')}")
         lines.append(f"    - Access level: {ev.get('access_level', '')}")
+        lines.append(
+            f"    - Page number: {ev.get('page_number') if ev.get('page_number') is not None else 'not available (not inferred)'}"
+        )
         lines.append(f"    - Extracted at: {ev.get('extracted_at', '')}")
         lines.append(f"    - Extraction method: {ev.get('extraction_method', '')}")
         return "\n".join(lines)

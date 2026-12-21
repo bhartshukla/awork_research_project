@@ -660,6 +660,34 @@ describe('GapExplorerPage', () => {
     expect(within(dialog).getByText(/Page numbers are not inferred/i)).toBeInTheDocument();
   });
 
+  it('shows a PDF page number only when the excerpt matched that page exactly', async () => {
+    const user = userEvent.setup();
+    mockGets();
+    const analysis = makeAnalysis({
+      gaps: [
+        makeFinding({
+          evidence: [makeEvidence({ page_number: 2 })],
+          support_count: 1,
+        }),
+      ],
+    });
+    vi.spyOn(apiModule.api, 'post').mockResolvedValue({ data: analysis } as never);
+
+    renderPage();
+    await screen.findByText(/Last checked:/);
+    await user.type(screen.getByLabelText(/Research Topic/i), 'pdf page provenance');
+    await user.click(screen.getByRole('button', { name: /Analyze Research Gaps/i }));
+    await screen.findByText('Analysis completed');
+
+    await user.click(screen.getAllByRole('button', { name: /Inspect evidence \(1\)/i })[0]);
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      within(dialog).getByText('Page 2 (exact PDF page text match)')
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByText(/Not available/)).not.toBeInTheDocument();
+    expect(within(dialog).getByText(/Page numbers are not inferred/i)).toBeInTheDocument();
+  });
+
   it('saves supported findings to Notes and creates a report from supported findings', async () => {
     const user = userEvent.setup();
     mockGets();

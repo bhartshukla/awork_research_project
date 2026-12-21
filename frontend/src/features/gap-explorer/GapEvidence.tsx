@@ -56,6 +56,14 @@ export function EvidenceExcerptCard({ evidence }: { evidence: GapEvidenceExcerpt
           <dd className="break-words">{evidence.extraction_method.replace(/_/g, ' ')}</dd>
         </div>
         <div className="flex gap-1">
+          <dt className="font-medium text-slate-600 dark:text-slate-300">Page number:</dt>
+          <dd>
+            {evidence.page_number != null
+              ? `Page ${evidence.page_number} (exact PDF page text match)`
+              : 'Not available (not inferred)'}
+          </dd>
+        </div>
+        <div className="flex gap-1">
           <dt className="font-medium text-slate-600 dark:text-slate-300">Extracted at:</dt>
           <dd>{formatProvenanceTime(evidence.extracted_at)}</dd>
         </div>
@@ -112,7 +120,8 @@ export function EvidenceInspectorModal({
       <div className="space-y-3">
         <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
           Excerpts are verbatim evidence from the retrieved corpus. Coverage reflects only the
-          retrieved papers, not the global literature. Page numbers are not inferred.
+          retrieved papers, not the global literature. Page numbers are not inferred; a page is
+          shown only when the excerpt matched that PDF page's extracted text exactly.
         </p>
         {items.length === 0 ? (
           <p className="text-sm text-slate-500 dark:text-slate-400">

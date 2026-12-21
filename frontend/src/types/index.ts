@@ -234,6 +234,7 @@ export interface GapEvidenceExcerpt {
   access_level: 'full_text' | 'abstract' | 'metadata' | string;
   extracted_at: string;
   extraction_method: string;
+  page_number?: number | null;
   truncated: boolean;
 }
 

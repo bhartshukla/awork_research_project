@@ -1,6 +1,6 @@
 import asyncio
 import time
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 import httpx
 
@@ -147,23 +147,71 @@ class UnpaywallClient:
                 self._set_state(ProviderStates.REQUEST_FAILED, "Unpaywall returned invalid JSON.")
                 return None
 
-            best = data.get("best_oa_location") or {}
+            raw_locations = []
+            seen_location_keys: set = set()
+
+            def add_location(loc: Any) -> None:
+                if not isinstance(loc, dict) or not loc:
+                    return
+                key = (
+                    loc.get("url_for_pdf"),
+                    loc.get("url_for_landing_page") or loc.get("url"),
+                )
+                if key == (None, None) or key in seen_location_keys:
+                    return
+                seen_location_keys.add(key)
+                raw_locations.append(loc)
+
+            add_location(data.get("best_oa_location"))
+            for loc in data.get("oa_locations") or []:
+                add_location(loc)
+
             result: Optional[Dict[str, Any]] = None
-            if data.get("is_oa") and isinstance(best, dict):
-                pdf_url = best.get("url_for_pdf")
-                landing = best.get("url_for_landing_page") or best.get("url")
-                if pdf_url or landing:
-                    result = {
-                        "pdf_url": pdf_url,
-                        "landing_url": landing,
-                        "license": best.get("license"),
-                        "version": best.get("version"),
-                        "host_type": best.get("host_type"),
-                        "is_oa": True,
+            pdf_urls: list[str] = []
+            summaries: List[Dict[str, Any]] = []
+            for loc in raw_locations:
+                pdf_url = loc.get("url_for_pdf")
+                landing = loc.get("url_for_landing_page") or loc.get("url")
+                if isinstance(pdf_url, str) and pdf_url and pdf_url not in pdf_urls:
+                    pdf_urls.append(pdf_url)
+                if not isinstance(pdf_url, str) and not isinstance(landing, str):
+                    continue
+                summaries.append(
+                    {
+                        "pdf_url": pdf_url if isinstance(pdf_url, str) else None,
+                        "landing_url": landing if isinstance(landing, str) else None,
+                        "license": loc.get("license"),
+                        "version": loc.get("version"),
+                        "host_type": loc.get("host_type"),
                     }
+                )
+            if data.get("is_oa") and summaries:
+                primary = raw_locations[0]
+                primary_pdf = primary.get("url_for_pdf")
+                primary_landing = primary.get("url_for_landing_page") or primary.get("url")
+                result = {
+                    "pdf_url": (
+                        primary_pdf
+                        if isinstance(primary_pdf, str) and primary_pdf
+                        else (pdf_urls[0] if pdf_urls else None)
+                    ),
+                    "landing_url": (
+                        primary_landing if isinstance(primary_landing, str) else None
+                    ),
+                    "license": primary.get("license"),
+                    "version": primary.get("version"),
+                    "host_type": primary.get("host_type"),
+                    "is_oa": True,
+                    "pdf_urls": pdf_urls,
+                    "locations": summaries,
+                }
             self._set_state(
                 ProviderStates.AVAILABLE if result else ProviderStates.NO_RESULTS,
-                "Open-access location found" if result else "No open-access location reported",
+                (
+                    f"{len(summaries)} open-access location(s) found"
+                    if result
+                    else "No open-access location reported"
+                ),
             )
             self._cache[clean_doi] = (time.monotonic(), result)
             return result
