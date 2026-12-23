@@ -1,6 +1,36 @@
 # AWORK.RE — Test Report
 
-**Last updated:** 2026-12-19 (Phase 6A Research Gap Explorer)`n**Scope:** Frontend (Vitest + TypeScript + Vite build + ESLint), Backend (pytest), controlled live provider/full-text probe, and Ollama-availability check. Phase 3 browser QA and the earlier hardening pass are kept below as historical snapshots.
+**Last updated:** 2026-12-23 (Public Research Intelligence transformation)
+
+**Scope of latest run:** account-free public research platform — frontend cleanup/rebuild and backend public `/api/v1/research-intelligence/*` API. All runs below are automated mocked/isolated tests; no live external provider validation was performed in this run.
+
+## Public Research Intelligence transformation run (2026-12-23)
+
+### Automated tests
+- **Backend pytest:** `backend\.venv\Scripts\python.exe -m pytest backend\tests -q` → **92 passed, 2 skipped** (opt-in live provider tests skipped; pre-existing pytest-asyncio/Swig deprecation warnings; PowerShell may show exit code 1 because of stderr warnings while the summary shows 0 failures).
+  - `tests/test_public_research.py`: unauthenticated access, public job queue/poll lifecycle, session-token isolation (wrong/missing token → 404), expiry purge, active-job and retention limits, per-client rate limiting with `Retry-After`, `PUBLIC_RESEARCH_ENABLED=false` → 503, `PUBLIC_RESEARCH_ALLOW_AI=false` → 400, input validation (extra account/project fields rejected, topic/years/provider checks), partial provider failure reporting, export Markdown/JSON contents and non-ready export 400, safe generic 500 without stack traces, CORS preflight allowing `X-Research-Session`.
+- **Frontend Vitest:** `npm test` → **22 passed** across 5 files:
+  - `LandingPage.test.tsx` (3): public nav with no login/account/dashboard destinations, hero topic validation and navigation to `/research?topic=...&autostart=1`, FAQ expansion/evidence scope copy.
+  - `ResearchPage.test.tsx` (11): auto-start from homepage topic and full 10-section report, partial provider failure status, gap label + expandable evidence, references from retrieved metadata, real backend stage polling without fake percentages, reload reattach to sessionStorage job without restarting, 404 expiry notice/session clear, manual validation/submit, start error + retry, failed job stages + retry, Markdown/JSON export with `X-Research-Session` and print PDF, export error alert, insufficient-evidence empty states, provider status load failure tolerated.
+  - `researchForm.test.ts` (3): form validation and request building without account/workspace fields.
+  - `apiErrors.test.ts` (3): safe API error extraction, network/rate-limit messages, 404 session detection.
+  - `ProgressStages.test.tsx` (2): real stage labels, no fabricated progress bar/percentages, starting state.
+- **ESLint:** `npm run lint` → 0 errors, 0 warnings.
+- **TypeScript/build:** `npm run build` (`tsc -b && vite build`) → passed (1681 modules, `dist/assets/index-*.js` 353.26 kB / gzip 110.32 kB). `frontend/package.json` / `package-lock.json` removed unused `firebase`, `recharts`, `react-markdown`, `remark-gfm`, `pdfjs-dist` and `date-fns`; `npm audit` still reports 5 vulnerabilities in remaining dev/build dependencies (not addressed in this change).
+
+### Deliberately removed
+- Frontend: auth/login/profile/account menu, guest identity/workspace/Firestore mirror, dashboard/sidebar, old pages (Projects, Discover, Library, PDF Reader, Paper Analysis, Compare, AI Assistant, Citations, Notes, Reports, Settings), old landing demo images, and old tests for those features.
+- Backend old authenticated endpoints were kept intact (not exercised by the public UI); public jobs never write to Firestore or the JSON store.
+
+### Not executed in this run
+- No Playwright/Cypress/browser E2E or real-device responsive check; UI behavior is verified in jsdom/RTL plus build/lint only.
+- No live provider or Ollama validation for the public API in this run (opt-in live harness remains skipped by default).
+
+---
+
+## Historical Phase 6A Research Gap Explorer run (2026-12-19, superseded)
+
+**Scope:** Frontend (Vitest + TypeScript + Vite build + ESLint), Backend (pytest), controlled live provider/full-text probe, and Ollama-availability check. Earlier browser QA and hardening passes are kept below as historical snapshots.
 
 ## Phase 6A Research Gap Explorer run (2026-12-19)
 

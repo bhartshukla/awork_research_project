@@ -125,3 +125,24 @@ session token) -> evidence inspection -> export (Markdown / JSON / print PDF)`.
 
 Each milestone is committed separately with only its files staged and pushed to
 `origin/main`, verifying the remote SHA.
+
+## 4. Implementation Status (2026-12-23)
+
+All milestones are implemented and pushed:
+
+- Milestone 1: `e0702b1` `docs(product): add research intelligence transformation audit and roadmap`.
+- Public API engine, session isolation, rate limits, safe errors and report exports: `d98ddae` `feat(research): add public evidence-backed research intelligence API`; CORS header follow-up `ce0e5ae` `fix(api): allow public research session header in CORS`.
+- Frontend public shell, landing page, `/research` workflow, evidence-first report, expandable potential gaps, Markdown/JSON export and print PDF: `1abf9af` `feat(frontend): launch public research intelligence experience`.
+
+Final verification:
+
+- Backend: `pytest backend/tests -q` → **92 passed, 2 skipped** (opt-in live provider tests skipped offline).
+- Frontend: `npm test` → **22 passed** across 5 files; `npm run lint` → clean; `npm run build` → passed.
+- Changes vs. original target: the dedicated "Public API hardening" milestone was folded into the public API commit and CORS follow-up; PDF export is browser print/save-as-PDF only (no server PDF library); public jobs and rate limits are in-memory and require a single backend worker process.
+
+### Known limitations
+
+- No browser/E2E test run (jsdom + Testing Library only); responsive layout was not browser-verified in this transformation.
+- Public jobs live in process memory and are lost on restart; horizontal scaling would need a shared job store.
+- Optional local AI remains unavailable unless Ollama is running locally; deterministic results do not depend on it.
+

@@ -2,70 +2,151 @@
 
 Base URL: `/api/v1`
 
-All endpoints except `/health` and `/health/services` require `Authorization: Bearer <Firebase_ID_Token>` (or `dev-local:<uid>:<email>:<name>` in local development mode).
+## Public Research Intelligence API (no authentication)
 
-## Endpoints
+These endpoints power the public `/research` workflow. They require **no `Authorization` header** and never touch Firestore, the local JSON store or any user workspace. Each analysis is a temporary in-memory job protected by a one-time session token and expires automatically.
+
+### `GET /research-intelligence/providers`
+
+Returns configured academic provider status (`probed: false`, no live probe for anonymous visitors) and optional local AI availability.
+
+- Rate limit bucket: `RATE_LIMIT_PROVIDERS_PER_WINDOW` (default 30 / 60 s per client).
+- Returns `503` with error code `PUBLIC_RESEARCH_DISABLED` when `PUBLIC_RESEARCH_ENABLED=false`.
+
+### `POST /research-intelligence/analyses`
+
+Validates and queues a public research analysis. Returns **`202 Accepted`** immediately.
+
+Request body (extra fields such as user/project IDs are rejected):
+
+| Field | Type | Rules |
+|---|---|---|
+| `topic` | string | required, 3–300 chars after whitespace normalization |
+| `research_question` | string \| null | optional, max 1000 chars |
+| `keywords` | string[] | optional, max 20 unique items, each up to 120 chars |
+| `domain` | string \| null | optional, max 120 chars |
+| `year_from` / `year_to` | int \| null | 1800–2100; `year_from <= year_to` |
+| `max_papers` | int | default 12, 1–25 |
+| `providers` | string[] \| null | optional subset of supported providers; default all |
+| `include_full_text` | bool | default `true` |
+| `use_ai` | bool | default `false`; optional local Ollama only |
+
+Response (`202`):
+
+```json
+{
+  "analysis_id": "uuid",
+  "session_token": "random-one-time-token",
+  "status": "running",
+  "stages": []
+}
+```
+
+- The session token is shown only in this response; store it only for the current tab.
+- Rate limit bucket: `RATE_LIMIT_ANALYZE_PER_WINDOW` (default 6 / 60 s per client). Returns `429` with `Retry-After`.
+- Concurrency: if `PUBLIC_RESEARCH_MAX_ACTIVE_JOBS` (default 3) jobs are running, returns `429` with `Retry-After: 5`. If retained jobs reach `PUBLIC_RESEARCH_MAX_RETAINED_JOBS` (default 200), returns `503` with `Retry-After: 5`.
+- `use_ai: true` returns `400` when `PUBLIC_RESEARCH_ALLOW_AI=false`.
+- `422` for validation errors; `400` for an unknown provider.
+
+### `GET /research-intelligence/analyses/{analysis_id}`
+
+Requires header `X-Research-Session: <session_token>`. Unknown IDs, wrong/missing tokens and expired jobs all return `404` with the same safe message to prevent enumeration.
+
+Response:
+
+```json
+{
+  "analysis_id": "uuid",
+  "status": "running | completed | failed",
+  "stages": [{ "key": "retrieval_started", "label": "Querying selected academic sources" }],
+  "result": null,
+  "error": null,
+  "expires_in_seconds": 1780
+}
+```
+
+- `stages` are real pipeline checkpoints; there are no estimated percentages.
+- `result` is populated only when `status == "completed"` and contains the full evidence-preserving analysis: `status` (`completed | partial | no_results | failed`), `gap_status`, `evidence_status_message`, `overview`, `corpus_note`, `providers_requested`, `provider_statuses`, `provider_errors`, `papers`, `themes`, `coverage`, `coverage_analysis`, `evidence`, `limitations`, `future_work`, `gaps`, `questions`, optional validated `ai_theme_interpretations` / `ai_future_work_interpretations`, and `ai` status. No `userId` or workspace data is included.
+- `error` is populated only when `status == "failed"` with a safe message.
+- Rate limit bucket: `RATE_LIMIT_STATUS_PER_WINDOW` (default 180 / 60 s per client).
+- Jobs expire after `PUBLIC_RESEARCH_JOB_TTL_SECONDS` (default 1800 s); expired jobs are purged and return `404`.
+
+### `GET /research-intelligence/analyses/{analysis_id}/export?format=markdown|json`
+
+Requires header `X-Research-Session: <session_token>`. `format` defaults to `markdown`.
+
+- `markdown` → `text/markdown; charset=utf-8`, attachment filename `awork-research-report-{short_id}.md`.
+- `json` → `application/json; charset=utf-8`, attachment filename `awork-research-report-{short_id}.json`.
+- Returns `400` “The analysis is not ready for export.” if the job is not completed.
+- Returns `404` for unknown/expired sessions.
+- Both exports preserve references and evidence provenance; PDF export is performed client-side via browser print.
+
+### Scientific rules enforced in responses
+
+Every finding is labeled **“Potential gap in the retrieved literature”** with provenance (`paper_id`, DOI when available, provider(s), canonical URL, year, section, verbatim excerpt, access level, extraction timestamp, extraction method and optional exact-match page number). `coverage`, `confidence_level` and `confidence_is_proof: false` describe only the retrieved corpus; they are not proof of global absence or novelty. Optional AI suggestions are labeled and only retained after validation against cited excerpts; global-absence/novelty overclaims are rejected with reason `global_absence_or_novelty_overclaim`.
+
+### Public configuration (`backend/.env`)
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `PUBLIC_RESEARCH_ENABLED` | `true` | Feature switch for all public research-intelligence endpoints |
+| `PUBLIC_RESEARCH_ALLOW_AI` | `true` | Whether public analyses may request optional local Ollama synthesis |
+| `PUBLIC_RESEARCH_MAX_ACTIVE_JOBS` | `3` | Concurrent running public analyses |
+| `PUBLIC_RESEARCH_MAX_RETAINED_JOBS` | `200` | In-memory job retention cap |
+| `PUBLIC_RESEARCH_JOB_TTL_SECONDS` | `1800` | Temporary job lifetime (min 30) |
+| `RATE_LIMIT_ENABLED` | `true` | Enable in-memory sliding-window limits |
+| `RATE_LIMIT_WINDOW_SECONDS` | `60` | Window size |
+| `RATE_LIMIT_ANALYZE_PER_WINDOW` | `6` | `POST /analyses` per client per window |
+| `RATE_LIMIT_STATUS_PER_WINDOW` | `180` | Polling `GET` per client per window |
+| `RATE_LIMIT_PROVIDERS_PER_WINDOW` | `30` | Provider status requests per client per window |
+| `RATE_LIMIT_EXPORT_PER_WINDOW` | `30` | Export requests per client per window |
+| `RATE_LIMIT_MAX_TRACKED_CLIENTS` | `10000` | Bound on limiter key map |
+
+**Deployment note:** public jobs and rate-limit counters are process-local memory. Run the public API in a single backend worker process (or use sticky routing); a restart clears active jobs.
+
+### CORS and errors
+
+- CORS allows configured origins with `Authorization`, `Content-Type` and `X-Research-Session` headers.
+- Unhandled server errors return `500` JSON `{ "error": { "code": "INTERNAL_ERROR", "message": "An unexpected error occurred. Please try again.", "details": null } }` with no stack traces or internal details.
+
+---
+
+# Legacy Authenticated API (kept for backward compatibility)
+
+These endpoints remain in the backend and are not used by the public frontend. Except for `/health`, they require `Authorization: Bearer <Firebase_ID_Token>` (or a dev-only `dev-local:<uid>:<email>:<name>` token when Firebase Admin is unconfigured outside production). They persist data via Firestore or the local development JSON store and enforce per-user ownership.
 
 ### Health & Auth
-- `GET /health` — Application health check.
-- `GET /health/services` — Status of Firebase Admin, Ollama AI, OpenAlex, Semantic Scholar, Crossref, arXiv, Europe PMC, PubMed, CORE (optional), DOAJ (public), and Unpaywall (optional).
-- `GET /auth/me` — Returns authenticated user identity.
+- `GET /health` — application health check (public).
+- `GET /health/services` — status of Firebase Admin, Ollama and academic providers.
+- `GET /auth/me` — authenticated user identity.
 
-### Projects
-- `GET /projects` — List user's research projects.
-- `POST /projects` — Create a research project.
-- `GET /projects/{id}` — Get a single project (403 if owned by another user).
-- `PATCH /projects/{id}` — Update project fields/status/progress.
-- `DELETE /projects/{id}` — Delete a project.
+### Projects, Research, Papers, PDF
+- `GET/POST /projects`, `GET/PATCH/DELETE /projects/{id}` — user research projects.
+- `GET /research/providers`, `GET /research/search`, `GET /research/papers/{paper_id}` — academic discovery with deduplication.
+- `GET/POST /papers`, `GET/PATCH/DELETE /papers/{id}` — personal paper library.
+- `POST /pdf/extract`, `POST /pdf/analyze` (upload ≤ 20 MB validated PDF or pasted text), `GET /pdf/analyses`, `DELETE /pdf/analyses/{id}`.
 
-### Academic Discovery
-- `GET /research/providers` — List supported academic APIs.
-- `GET /research/search?q=...&providers=...&year_from=...&year_to=...&author=...&open_access=...&sort=...&page=...` — Unified search with deduplication.
-- `GET /research/papers/{paper_id}` — Fetch single paper details by provider ID or DOI.
+### AI Assistant (optional local Ollama)
+- `GET /ai/status`, `POST /ai/chat`, `POST /ai/summarize`, `POST /ai/analyze-paper`, `POST /ai/compare-papers`, `POST /ai/generate-research-questions`, `POST /ai/literature-review`.
 
-### Paper Library
-- `GET /papers` — List saved papers.
-- `POST /papers` — Save a paper.
-- `GET /papers/{id}` — Get saved paper.
-- `PATCH /papers/{id}` — Update tags, notes, project links, read/important flags.
-- `DELETE /papers/{id}` — Remove saved paper.
+### Citations, Notes, Reports, Activity, Workspace
+- `POST /citations/generate`, `POST /citations/lookup`.
+- `GET/POST /notes`, `PATCH/DELETE /notes/{id}`.
+- `GET/POST /reports`, `POST /reports/draft`, `GET/PATCH/DELETE /reports/{id}`.
+- `GET /activity`.
+- `GET /workspace/export`, `DELETE /workspace/reset` — export or purge all records owned by the active identity, including `gap_analyses`.
 
-### PDF & Analysis
-- `POST /pdf/extract` — Multipart PDF upload; validates `.pdf` + `%PDF` signature + size <= 20 MB; returns metadata, full text, and per-page text.
-- `POST /pdf/analyze` — Extract and analyze PDF or pasted text into 12 structured sections + TF-IDF keywords.
-- `GET /pdf/analyses` — List saved analyses.
-- `DELETE /pdf/analyses/{id}` — Delete a saved analysis.
+### Research Gap Explorer (authenticated)
+All endpoints require authentication, enforce ownership and persist analyses.
 
-### AI Assistant (Ollama)
-- `GET /ai/status` — Check Ollama availability and configured model.
-- `POST /ai/chat` — Multi-turn research chat with optional paper/PDF context.
-- `POST /ai/summarize` — Structured summary.
-- `POST /ai/analyze-paper` — AI-assisted section extraction.
-- `POST /ai/compare-papers` — Compare 2–5 papers.
-- `POST /ai/generate-research-questions` — Generate research questions.
-- `POST /ai/literature-review` — Literature review outline from provided papers.
+- `POST /gap-explorer/analyses` — run a persisted research gap analysis synchronously. Body: `topic` (required, 3–300 chars), `research_question`, `keywords` (max 20), `domain`, `year_from`, `year_to`, `max_papers` (1–25, default 12), `providers` (subset of `openalex`, `semantic_scholar`, `crossref`, `arxiv`, `europe_pmc`, `pubmed`, `core`, `doaj`; default all), `include_full_text` (default true), `use_ai` (default true; optional local Ollama only), `project_id` (must be owned). Returns the persisted analysis with `status` (`completed | partial | no_results | failed`), provider statuses/errors, papers, themes, corpus coverage, `coverage_analysis` (corpus-scoped topics, method cues, datasets, population cues, publication-year distribution, under-represented/undetected facets with disclaimers), verbatim excerpts, deterministic gaps, questions and AI status.
+- `GET /gap-explorer/analyses` — list the active user's saved analyses.
+- `GET /gap-explorer/analyses/{analysis_id}` — full persisted analysis.
+- `GET /gap-explorer/analyses/{analysis_id}/status` — status/progress snapshot.
+- `GET /gap-explorer/analyses/{analysis_id}/evidence` — coverage, excerpts, limitations, future work and paper provenance.
+- `POST /gap-explorer/analyses/{analysis_id}/refresh` — re-run retrieval/analysis, incrementing `analysis_version`.
+- `POST /gap-explorer/analyses/{analysis_id}/save-notes` — save supported findings/questions to Research Notes.
+- `POST /gap-explorer/analyses/{analysis_id}/create-report` — create a Research Report with references from retrieved metadata.
+- `GET /gap-explorer/providers/health?probe=true|false` — provider and local AI health; `probe=true` sends a lightweight live request to each configured provider.
 
-### Citations, Notes, Reports & Activity
-- `POST /citations/generate` — Format APA 7, MLA 9, IEEE, Chicago citations + missing metadata warnings.
-- `POST /citations/lookup` — Lookup DOI metadata via Crossref.
-- `GET /notes`, `POST /notes`, `PATCH /notes/{id}`, `DELETE /notes/{id}`
-- `GET /reports`, `POST /reports`, `POST /reports/draft`, `GET /reports/{id}`, `PATCH /reports/{id}`, `DELETE /reports/{id}`
-- `GET /activity` — Recent user activity feed.
-- `GET /workspace/export` — Export all records owned by the active identity, including `gap_analyses`.
-- `DELETE /workspace/reset` — Delete all records owned by the active identity, including `gap_analyses`.
-
-### Research Gap Explorer (Phase 6A)
-All endpoints require authentication (guest dev token in local development) and enforce per-user ownership. Analysis IDs owned by another user return 403.
-
-- `POST /gap-explorer/analyses` — Run a research gap analysis. Body fields: `topic` (required, 3–300 chars), `research_question`, `keywords` (max 20), `domain`, `year_from`, `year_to`, `max_papers` (1–25, default 12), `providers` (subset of `openalex`, `semantic_scholar`, `crossref`, `arxiv`, `europe_pmc`, `pubmed`, `core`, `doaj`; default all), `include_full_text` (default true), `use_ai` (default true; optional local Ollama only), `project_id` (must be owned). Returns the persisted analysis with status `completed | partial | no_results | failed`, progress/timeline, provider statuses/errors, deduplicated papers, observed themes, corpus coverage, `coverage_analysis` (corpus-scoped topics, deterministic method cues, explicitly named datasets, population cues, publication-year distribution, and under-represented/undetected facets with paper IDs and disclaimers), verbatim evidence excerpts with provenance, deterministic gap findings, suggested research questions, and AI status. `coverage_analysis` is also included in saved-note markdown and generated report sections. Synchronous completion response; progress/timeline are persisted for status polling/UI display.
-- `GET /gap-explorer/analyses` — List the active user's saved analyses (summaries).
-- `GET /gap-explorer/analyses/{analysis_id}` — Full persisted analysis.
-- `GET /gap-explorer/analyses/{analysis_id}/status` — Analysis status/progress snapshot.
-- `GET /gap-explorer/analyses/{analysis_id}/evidence` — Supporting evidence: coverage, all excerpts, limitations, future work, and paper records with provenance.
-- `POST /gap-explorer/analyses/{analysis_id}/refresh` — Re-run retrieval and analysis for the saved request; increments `analysis_version` and preserves saved note/report IDs and ownership.
-- `POST /gap-explorer/analyses/{analysis_id}/save-notes` — Save supported findings (and optionally suggested questions) to Research Notes. Optional body: `finding_ids`, `include_questions` (default true), `title`, `project_id`. Returns 400 when no evidence-backed findings exist or selected IDs are invalid.
-- `POST /gap-explorer/analyses/{analysis_id}/create-report` — Create a Research Report from supported findings with real references generated from retrieved paper metadata. Optional body: `finding_ids`, `include_questions`, `title`, `project_id`. Returns 400 when no supported findings exist.
-- `GET /gap-explorer/providers/health?probe=true|false` — Provider health/status states for OpenAlex, Semantic Scholar, Crossref, arXiv, Europe PMC, PubMed, CORE, DOAJ, and Unpaywall, plus local Ollama availability. `probe=true` sends a lightweight live request to each configured provider.
-
-Every excerpt carries `paper_id`, DOI (if available), provider(s), canonical URL, year, section, verbatim excerpt, access level (`full_text | abstract | metadata`), extraction timestamp, extraction method, and optional `page_number`. `page_number` is populated only when the excerpt sentence is an exact whitespace-normalized case-insensitive substring match on exactly one page of a retrieved PDF's extracted per-page text; it is `null` for XML/abstract evidence, absent matches, or ambiguous multi-page matches, and is never inferred or estimated. OpenAlex normalization collects PDF URLs from all reported OA `locations` in addition to primary/best locations, and the optional Unpaywall lookup returns all reported OA locations and PDF URLs; full-text retrieval tries those candidate locations sequentially until one succeeds. Gap findings are labeled **“Potential gap in the retrieved literature”** and evidence excerpts retain `paper_id`, DOI (if available), provider(s), canonical URL, year, section, verbatim excerpt, access level, extraction timestamp, and extraction method; page numbers are never inferred. Each finding includes `gap_type` (`theoretical | methodological | empirical | contextual | technological`) with a label, `gap_class` (`explicit | inferred | unverified_candidate`) with the labels `Explicit Gap`, `Inferred Gap`, `Unverified Candidate` and a basis note, `supporting_papers`, `contradictory_evidence` (lexically detected contrasts with provenance; empty when none mapped), `evidence_coverage` (corpus size, supporting papers/excerpts, access-level breakdown, ratio, coverage label, contradictory count), `confidence_level`, `confidence_explanation`, and `confidence_is_proof: false`. `contradictory_evidence` is populated by a conservative cross-paper lexical scan of retrieved abstracts and accessible full text for contrast/null-result/resolution cues sharing salient terms with a finding; each mapped item keeps full provenance and a note that it is a lexical contrast candidate, not proof of disconfirmation, and never overwrites supporting evidence or removes a finding. Contradictory mappings are included in saved-note markdown and report sections. AI gap suggestions and research questions that assert global absence, that no prior research exists, first/only-study claims, confirmed gaps, or guaranteed novelty are rejected with reason `global_absence_or_novelty_overclaim` and deterministic results are preserved. Optional validated AI theme/future-work interpretations are returned additively as `ai_theme_interpretations` and `ai_future_work_interpretations`: theme interpretations must cite an existing deterministic theme and only paper IDs in that theme; future-work interpretations must cite papers with actual author-stated future-work excerpts and are returned with those verbatim excerpts and provenance; both require lexical grounding in cited evidence, reject overclaims with the same reasons, cap at 5 items, never overwrite deterministic themes/excerpts, and are labeled AI-assisted interpretations with disclaimers (not findings/author claims/proof). `ai` reports `theme_interpretation_count` and `future_work_interpretation_count` alongside gap/question counts and rejected claims; saved Notes and created Reports include validated interpretations with explicit verification disclaimers. Confidence reflects support only within the retrieved corpus and is not proof of a research gap or global absence; AI/model confidence is not proof. AI-assisted items are labeled as suggestions or AI-assisted interpretations and are only retained after validation against cited evidence. Coverage reflects only the observed retrieved corpus, not global literature coverage. `coverage_analysis` under-represented/undetected facets are explicitly corpus-scoped and are not evidence of absence in the wider literature.
-
+Evidence rules (both APIs): every excerpt carries `paper_id`, DOI (if available), provider(s), canonical URL, year, section, verbatim excerpt, access level (`full_text | abstract | metadata`), extraction timestamp, extraction method and optional `page_number` (only from an exact unique whitespace-normalized case-insensitive match on one page of retrieved PDF text; never inferred). Gap findings include `gap_type` (`theoretical | methodological | empirical | contextual | technological`), `gap_class` (`explicit | inferred | unverified_candidate`), `supporting_papers`, conservative `contradictory_evidence` candidates, `evidence_coverage`, `confidence_level`, `confidence_explanation` and `confidence_is_proof: false`. AI gap suggestions, questions and theme/future-work interpretations are retained only after lexical/provenance validation against cited excerpts and are rejected with `global_absence_or_novelty_overclaim` when they assert global absence, first/only studies, confirmed gaps or guaranteed novelty. Saved notes and created reports include validated interpretations with verification disclaimers.
