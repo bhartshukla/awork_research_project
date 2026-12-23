@@ -24,6 +24,12 @@
   max-width: 100%;
 }
 
+/* Keep in-page anchor targets clear of the sticky header. */
+.landing-page section[id],
+.landing-page main[id] {
+  scroll-margin-top: 76px;
+}
+
 .landing-page :where(a, button):focus-visible {
   outline: 2px solid var(--landing-blue);
   outline-offset: 3px;

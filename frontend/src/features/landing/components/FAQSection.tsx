@@ -3,80 +3,60 @@ import { ChevronDown } from 'lucide-react';
 import { FAQ_ITEMS } from '../content';
 
 export function FAQSection() {
-  const [openIndex, setOpenIndex] = useState<number | null>(0);
+  const [openIndex, setOpenIndex] = useState<number>(0);
 
   return (
     <section
       id="faq"
       aria-labelledby="faq-heading"
-      className="scroll-mt-24 bg-white py-20 sm:py-24"
+      className="border-b border-[#E5EAF2] bg-white py-16 sm:py-20"
     >
-      <div className="mx-auto grid w-full max-w-[1200px] gap-10 px-5 sm:px-8 lg:grid-cols-[0.72fr_1.28fr] lg:gap-14 lg:px-10">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#2F5AD9]">
-            FAQ
-          </p>
-          <h2
-            id="faq-heading"
-            className="mt-4 text-balance text-3xl font-semibold leading-[1.1] tracking-[-0.035em] text-[#101B35] sm:text-4xl lg:text-[2.65rem]"
-          >
-            Questions before you start.
-          </h2>
-          <p className="mt-4 max-w-xl text-base leading-relaxed text-[#566277] sm:text-[17px]">
-            What AWORK.RE is, how it handles sources and AI, and what to know about evidence, guest
-            data and research gaps.
-          </p>
+      <div className="mx-auto w-full max-w-[900px] px-5 sm:px-8 lg:px-10">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#2F5AD9]">
+          Frequently asked questions
+        </p>
+        <h2
+          id="faq-heading"
+          className="mt-3 text-[clamp(1.75rem,3.2vw,2.4rem)] font-semibold tracking-[-0.035em] text-[#101B35]"
+        >
+          What to know before you rely on a finding.
+        </h2>
 
-          <div className="mt-8 border-l-2 border-[#DCE4F0] pl-4">
-            <p className="text-[13px] leading-relaxed text-[#475467]">
-              Take labels like{' '}
-              <span className="font-semibold text-[#172033]">insufficient evidence</span>,{' '}
-              <span className="font-semibold text-[#172033]">partial results</span> and{' '}
-              <span className="font-semibold text-[#172033]">metadata-derived</span> seriously. They
-              show where a claim still needs checking.
-            </p>
-          </div>
-        </div>
-
-        <div className="divide-y divide-[#E5EAF2] overflow-hidden rounded-xl border border-[#DCE4F0] bg-white">
+        <div className="mt-8 divide-y divide-[#E5EAF2] rounded-xl border border-[#E5EAF2] bg-[#FAFBFE]">
           {FAQ_ITEMS.map((item, index) => {
             const isOpen = openIndex === index;
-            const questionId = `faq-question-${index}`;
-            const answerId = `faq-answer-${index}`;
-
+            const panelId = `faq-panel-${index}`;
+            const buttonId = `faq-button-${index}`;
             return (
-              <div key={item.question}>
+              <div key={item.question} className="px-5">
                 <h3>
                   <button
-                    id={questionId}
+                    id={buttonId}
                     type="button"
                     aria-expanded={isOpen}
-                    aria-controls={answerId}
-                    onClick={() => setOpenIndex(isOpen ? null : index)}
-                    className="flex min-h-[64px] w-full items-center justify-between gap-4 px-5 py-4 text-left transition-colors hover:bg-[#FAFBFE] sm:px-6"
+                    aria-controls={panelId}
+                    onClick={() => setOpenIndex(isOpen ? -1 : index)}
+                    className="flex w-full items-center justify-between gap-4 py-4 text-left text-[15px] font-semibold text-[#101B35]"
                   >
-                    <span className="text-[14.5px] font-semibold leading-snug tracking-[-0.005em] text-[#172033] sm:text-[15px]">
-                      {item.question}
-                    </span>
-                    <span
-                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#DCE4F0] bg-[#F8FAFD] text-[#475467] transition-transform duration-200 ${
+                    <span>{item.question}</span>
+                    <ChevronDown
+                      className={`h-4 w-4 shrink-0 text-[#566277] transition-transform ${
                         isOpen ? 'rotate-180' : ''
                       }`}
                       aria-hidden="true"
-                    >
-                      <ChevronDown className="h-4 w-4" />
-                    </span>
+                    />
                   </button>
                 </h3>
-                <div
-                  id={answerId}
-                  role="region"
-                  aria-labelledby={questionId}
-                  hidden={!isOpen}
-                  className="px-5 pb-5 text-[13.5px] leading-[1.72] text-[#566277] sm:px-6 sm:pr-14"
-                >
-                  {item.answer}
-                </div>
+                {isOpen && (
+                  <div
+                    id={panelId}
+                    role="region"
+                    aria-labelledby={buttonId}
+                    className="pb-4 text-sm leading-relaxed text-[#475467]"
+                  >
+                    {item.answer}
+                  </div>
+                )}
               </div>
             );
           })}

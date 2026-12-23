@@ -5,66 +5,41 @@ export function HowItWorksSection() {
     <section
       id="how-it-works"
       aria-labelledby="how-it-works-heading"
-      className="scroll-mt-24 bg-white py-20 sm:py-24"
+      className="border-b border-[#E5EAF2] bg-white py-16 sm:py-20"
     >
-      <div className="mx-auto w-full max-w-[1200px] px-5 sm:px-8 lg:px-10">
-        <div className="max-w-3xl">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#2F5AD9]">
-            How AWORK.RE works
-          </p>
+      <div className="mx-auto w-full max-w-[1240px] px-5 sm:px-8 lg:px-10">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#2F5AD9]">
+          How it works
+        </p>
+        <div className="mt-3 max-w-2xl">
           <h2
             id="how-it-works-heading"
-            className="mt-4 text-balance text-3xl font-semibold leading-[1.1] tracking-[-0.035em] text-[#101B35] sm:text-4xl lg:text-[2.65rem]"
+            className="text-[clamp(1.75rem,3.2vw,2.4rem)] font-semibold tracking-[-0.035em] text-[#101B35]"
           >
-            From a research topic to a research direction.
+            From a research topic to evidence-backed questions.
           </h2>
-          <p className="mt-4 max-w-2xl text-base leading-relaxed text-[#566277] sm:text-[17px]">
-            Four stages connect the workflow. Analyze is the core intelligence step, where
-            retrieved literature becomes themes, potential gaps and evidence-backed questions.
+          <p className="mt-3 text-[15.5px] leading-relaxed text-[#475467]">
+            One guided workflow. No dashboard, no setup and no account.
           </p>
         </div>
 
-        <ol className="mt-12 grid gap-px overflow-hidden rounded-xl border border-[#DCE4F0] bg-[#DCE4F0] md:grid-cols-2 lg:grid-cols-4">
-          {WORKFLOW_STAGES.map((stage) => {
-            const highlighted = Boolean(stage.highlight);
-            return (
-              <li
-                key={stage.step}
-                className={`flex flex-col p-6 sm:p-7 ${
-                  highlighted ? 'bg-[#101B35] text-white' : 'bg-white'
-                }`}
-              >
-                <div className="flex min-h-6 items-center justify-between gap-3">
-                  <span
-                    className={`text-[11px] font-semibold tabular-nums tracking-[0.16em] ${
-                      highlighted ? 'text-[#9BB5FF]' : 'text-[#2F5AD9]'
-                    }`}
-                  >
-                    {stage.step}
-                  </span>
-                  {highlighted && (
-                    <span className="rounded-md border border-[#2B437A] bg-[#17284F] px-2 py-0.5 text-[10px] font-semibold text-[#C9D4E8]">
-                      Core intelligence stage
-                    </span>
-                  )}
-                </div>
-                <h3
-                  className={`mt-4 text-xl font-semibold tracking-[-0.02em] ${
-                    highlighted ? 'text-white' : 'text-[#172033]'
-                  }`}
-                >
-                  {stage.title}
-                </h3>
-                <p
-                  className={`mt-2 text-[13.5px] leading-relaxed ${
-                    highlighted ? 'text-[#C9D4E8]' : 'text-[#566277]'
-                  }`}
-                >
-                  {stage.description}
-                </p>
-              </li>
-            );
-          })}
+        <ol className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          {WORKFLOW_STAGES.map((stage) => (
+            <li
+              key={stage.step}
+              className="rounded-xl border border-[#E5EAF2] bg-[#FAFBFE] p-5"
+            >
+              <span className="text-xs font-semibold tabular-nums text-[#3867F5]">
+                {stage.step}
+              </span>
+              <h3 className="mt-2 text-[15px] font-semibold leading-snug text-[#101B35]">
+                {stage.title}
+              </h3>
+              <p className="mt-2 text-[13.5px] leading-relaxed text-[#566277]">
+                {stage.description}
+              </p>
+            </li>
+          ))}
         </ol>
       </div>
     </section>

@@ -1,167 +1,4 @@
-export type ProjectStatus =
-  | 'Planning'
-  | 'Literature Review'
-  | 'Research in Progress'
-  | 'Analysis'
-  | 'Completed'
-  | 'Archived';
-
-export interface UserProfile {
-  uid: string;
-  email: string | null;
-  displayName: string | null;
-  photoURL: string | null;
-  createdAt: string;
-  researchInterests: string[];
-  preferredDomains: string[];
-  isDevUser: boolean;
-}
-
-export interface ResearchProject {
-  id: string;
-  userId: string;
-  title: string;
-  description: string;
-  research_domain: string;
-  objectives: string[];
-  research_questions: string[];
-  keywords: string[];
-  status: ProjectStatus;
-  progress: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface NormalizedPaper {
-  id: string;
-  title: string;
-  abstract: string | null;
-  authors: string[];
-  publication_year: number | null;
-  doi: string | null;
-  source: string;
-  journal: string | null;
-  citation_count: number | null;
-  url: string | null;
-  pdf_url: string | null;
-  is_open_access: boolean | null;
-  topics: string[];
-  // Additive fields returned by the backend provider layer (optional for
-  // backwards compatibility with existing saved/imported paper objects).
-  providers?: string[];
-  external_ids?: Record<string, string>;
-  full_text_urls?: string[];
-  references?: string[];
-  metadata?: Record<string, unknown>;
-}
-
-export interface SavedPaper extends NormalizedPaper {
-  userId: string;
-  project_ids: string[];
-  tags: string[];
-  notes: string;
-  is_read: boolean;
-  is_important: boolean;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface SearchResponse {
-  query: string;
-  total: number;
-  page: number;
-  page_size: number;
-  providers_queried: string[];
-  provider_errors: { provider: string; message: string }[];
-  results: NormalizedPaper[];
-  has_more?: boolean;
-}
-
-export interface PaperAnalysis {
-  id: string;
-  userId: string;
-  paper_id: string | null;
-  project_id: string | null;
-  title: string;
-  abstract: string | null;
-  overview: string | null;
-  research_problem: string | null;
-  research_objectives: string[];
-  research_questions: string[];
-  methodology: string | null;
-  dataset_and_tools: string | null;
-  main_findings: string[];
-  limitations: string[];
-  future_scope: string[];
-  keywords: string[];
-  references: string[];
-  unavailable_sections: string[];
-  extraction_method: string;
-  notes: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface ResearchNote {
-  id: string;
-  userId: string;
-  title: string;
-  content: string;
-  tags: string[];
-  project_id: string | null;
-  paper_id: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface ReportSection {
-  key: string;
-  title: string;
-  content: string;
-  is_ai_draft: boolean;
-}
-
-export interface ResearchReport {
-  id: string;
-  userId: string;
-  title: string;
-  project_id: string | null;
-  paper_ids: string[];
-  selected_sections: string[];
-  sections: ReportSection[];
-  references: string[];
-  createdAt: string;
-  updatedAt: string;
-}
-
-export type CitationStyle = 'APA7' | 'MLA9' | 'IEEE' | 'CHICAGO';
-
-export interface CitationEntry {
-  style: CitationStyle;
-  formatted: string;
-  is_complete: boolean;
-  missing_fields: string[];
-}
-
-export interface AIResponse {
-  available: boolean;
-  model: string;
-  content: string;
-  source_distinction: string;
-  error: string | null;
-}
-
-export interface ActivityItem {
-  id: string;
-  type: string;
-  title: string;
-  entityId: string;
-  createdAt: string;
-}
-
-// ---------------------------------------------------------------------------
-// Phase 6A: Research Gap Explorer
-// ---------------------------------------------------------------------------
+// Public Research Intelligence types. No user, profile or workspace models.
 
 export type GapProviderState =
   | 'available'
@@ -178,18 +15,13 @@ export interface GapProviderStatus {
   id: string;
   name: string;
   description?: string;
-  docs_url?: string;
-  kind?: string;
   configured: boolean;
   state: GapProviderState;
   state_label: string;
   message: string;
   requires_api_key?: boolean;
-  api_key_env?: string | null;
   supports_full_text?: boolean;
-  full_text_note?: string;
   last_checked?: string | null;
-  latency_ms?: number | null;
   result_count?: number | null;
 }
 
@@ -206,7 +38,7 @@ export interface GapProviderHealth {
   note: string;
 }
 
-export interface GapAnalysisRequest {
+export interface ResearchRequest {
   topic: string;
   research_question?: string | null;
   keywords?: string[];
@@ -217,7 +49,19 @@ export interface GapAnalysisRequest {
   providers?: string[] | null;
   include_full_text?: boolean;
   use_ai?: boolean;
-  project_id?: string | null;
+}
+
+export interface ResearchStage {
+  key: string;
+  label: string;
+}
+
+export interface PublicResearchJobStart {
+  analysis_id: string;
+  session_token: string;
+  status: string;
+  stages: ResearchStage[];
+  poll_interval_ms: number;
 }
 
 export interface GapEvidenceExcerpt {
@@ -268,7 +112,6 @@ export interface GapPaperRecord {
   limitation_count: number;
   future_work_count: number;
   reference_count: number;
-  metadata?: Record<string, unknown>;
 }
 
 export interface GapTheme {
@@ -287,7 +130,6 @@ export interface GapAIThemeInterpretation {
   interpretation: string;
   paper_ids: string[];
   matched_terms: string[];
-  origin: string;
   ai_assisted: boolean;
   disclaimer: string;
 }
@@ -298,7 +140,6 @@ export interface GapAIFutureWorkInterpretation {
   paper_ids: string[];
   matched_terms: string[];
   evidence: GapEvidenceExcerpt[];
-  origin: string;
   ai_assisted: boolean;
   disclaimer: string;
 }
@@ -405,13 +246,13 @@ export interface GapFinding {
   title: string;
   description: string;
   label: string;
-  kind: 'limitation' | 'future_work' | 'mixed' | 'ai_synthesis' | string;
+  kind: string;
   gap_type?: string;
   gap_type_label?: string;
-  gap_class?: 'explicit' | 'inferred' | 'unverified_candidate' | string;
+  gap_class?: string;
   gap_class_label?: string;
   gap_class_note?: string;
-  origin: 'deterministic_evidence_analysis' | 'ai_assisted_suggestion' | string;
+  origin: string;
   ai_assisted: boolean;
   support_count: number;
   evidence_strength: string;
@@ -450,15 +291,7 @@ export interface GapAIStatus {
   available: boolean | null;
   used: boolean;
   model: string;
-  status:
-    | 'not_requested'
-    | 'unavailable'
-    | 'skipped_no_evidence'
-    | 'used'
-    | 'no_valid_suggestions'
-    | 'invalid_response'
-    | 'request_failed'
-    | string;
+  status: string;
   details: string;
   error: string | null;
   suggestion_count: number;
@@ -468,33 +301,16 @@ export interface GapAIStatus {
   rejected_claims: GapAIRejectedClaim[];
 }
 
-export interface GapTimelineStep {
-  stage: string;
-  label: string;
-  timestamp: string;
-  percent: number;
-}
-
-export interface GapProgress {
-  stage: string;
-  percent: number;
-  message: string;
-  timeline: GapTimelineStep[];
-}
-
-export interface GapAnalysisResponse {
+export interface PublicResearchAnalysis {
   id: string;
-  userId: string;
   createdAt: string;
   updatedAt: string;
-  request: GapAnalysisRequest;
-  status: 'completed' | 'partial' | 'no_results' | 'failed' | 'running' | string;
+  request: ResearchRequest;
+  status: 'completed' | 'partial' | 'no_results' | 'failed' | string;
   gap_status: 'supported' | 'insufficient_evidence' | string;
   evidence_status_message: string;
   overview: string;
   corpus_note: string;
-  progress: GapProgress;
-  analysis_version: number;
   retrieved_at: string | null;
   completed_at: string | null;
   providers_requested: string[];
@@ -503,7 +319,7 @@ export interface GapAnalysisResponse {
   papers: GapPaperRecord[];
   themes: GapTheme[];
   coverage: GapCoverage;
-  coverage_analysis?: GapCoverageAnalysis;
+  coverage_analysis: GapCoverageAnalysis;
   evidence: GapEvidenceExcerpt[];
   limitations: GapEvidenceExcerpt[];
   future_work: GapEvidenceExcerpt[];
@@ -512,89 +328,15 @@ export interface GapAnalysisResponse {
   ai_theme_interpretations: GapAIThemeInterpretation[];
   ai_future_work_interpretations: GapAIFutureWorkInterpretation[];
   ai: GapAIStatus;
-  saved_note_ids: string[];
-  created_report_ids: string[];
-  refresh_count: number;
 }
 
-export interface GapAnalysisSummary {
-  id: string;
-  topic: string;
-  research_question: string | null;
-  status: string;
-  gap_status: string;
-  papers_count: number;
-  gaps_count: number;
-  questions_count: number;
-  evidence_count: number;
-  analysis_version: number;
-  retrieved_at: string | null;
-  createdAt: string;
-  updatedAt: string;
-  ai_status: string;
-}
-
-export interface GapAnalysisStatus {
-  id: string;
-  status: string;
-  gap_status: string;
-  progress: GapProgress;
-  stage: string;
-  percent: number;
-  message: string;
-  analysis_version: number;
-  retrieved_at: string | null;
-  completed_at: string | null;
-  updated_at: string;
-  papers_count: number;
-  evidence_count: number;
-  gaps_count: number;
-  questions_count: number;
-  providers_requested: string[];
-  provider_statuses: GapProviderStatus[];
-  provider_errors: { provider: string; message: string }[];
-  ai: GapAIStatus;
-  evidence_status_message: string;
-}
-
-export interface GapSupportingEvidence {
+export interface PublicResearchJobStatus {
   analysis_id: string;
-  topic: string;
-  retrieved_at: string | null;
-  coverage: GapCoverage;
-  coverage_analysis?: GapCoverageAnalysis;
-  evidence: GapEvidenceExcerpt[];
-  limitations: GapEvidenceExcerpt[];
-  future_work: GapEvidenceExcerpt[];
-  papers: GapPaperRecord[];
-  disclaimer: string;
+  status: 'running' | 'completed' | 'failed' | string;
+  stages: ResearchStage[];
+  result: PublicResearchAnalysis | null;
+  error: string | null;
+  expires_in_seconds: number;
 }
 
-export interface SaveGapFindingsPayload {
-  finding_ids?: string[];
-  include_questions?: boolean;
-  title?: string;
-  project_id?: string | null;
-}
-
-export interface CreateGapReportPayload {
-  finding_ids?: string[];
-  include_questions?: boolean;
-  title?: string;
-  project_id?: string | null;
-}
-
-export interface SaveFindingsResponse {
-  analysis_id: string;
-  note: ResearchNote;
-  saved_finding_ids: string[];
-  saved_question_count: number;
-}
-
-export interface CreateReportResponse {
-  analysis_id: string;
-  report: ResearchReport;
-  cited_paper_ids: string[];
-  supported_finding_ids: string[];
-}
-
+export type ExportFormat = 'markdown' | 'json';

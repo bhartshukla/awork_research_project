@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
 import { NAV_LINKS } from '../content';
 
-const workspaceCta =
+const ctaClass =
   'inline-flex min-h-11 items-center justify-center rounded-lg bg-[#3867F5] font-semibold text-white transition-colors hover:bg-[#2F5AD9]';
 
 export function LandingNavbar() {
@@ -57,8 +57,8 @@ export function LandingNavbar() {
 
   return (
     <>
-      <header className="sticky top-0 z-50 border-b border-[#E5EAF2] bg-white">
-        <div className="mx-auto flex h-[72px] w-full max-w-[1240px] items-center justify-between gap-4 px-4 sm:px-8 lg:px-10">
+      <header className="sticky top-0 z-50 border-b border-[#E5EAF2] bg-white/95 backdrop-blur">
+        <div className="mx-auto flex h-[68px] w-full max-w-[1240px] items-center justify-between gap-4 px-4 sm:px-8 lg:px-10">
           <Link
             to="/"
             aria-label="AWORK.RE home"
@@ -74,7 +74,7 @@ export function LandingNavbar() {
             {NAV_LINKS.map((item) => (
               <a
                 key={item.href}
-                href={item.href}
+                href={`/${item.href}`}
                 className="rounded-md py-2 text-[13.5px] font-medium text-[#566277] transition-colors hover:text-[#172033]"
               >
                 {item.label}
@@ -83,8 +83,8 @@ export function LandingNavbar() {
           </nav>
 
           <div className="flex items-center gap-2">
-            <Link to="/dashboard" className={`${workspaceCta} px-3 text-xs sm:px-4 sm:text-sm`}>
-              Open Workspace
+            <Link to="/research" className={`${ctaClass} px-3.5 text-xs sm:px-4 sm:text-sm`}>
+              Start Research
             </Link>
             <button
               ref={triggerRef}
@@ -110,7 +110,7 @@ export function LandingNavbar() {
           aria-label="Site navigation"
           className="fixed inset-0 z-[60] flex flex-col bg-white lg:hidden"
         >
-          <div className="flex h-[72px] shrink-0 items-center justify-between border-b border-[#E5EAF2] px-4 sm:px-8">
+          <div className="flex h-[68px] shrink-0 items-center justify-between border-b border-[#E5EAF2] px-4 sm:px-8">
             <Link
               to="/"
               aria-label="AWORK.RE home"
@@ -133,12 +133,12 @@ export function LandingNavbar() {
             </button>
           </div>
 
-          <nav aria-label="Mobile navigation" className="flex-1 overflow-y-auto px-4 py-8 sm:px-8">
+          <nav aria-label="Mobile navigation" className="flex-1 overflow-y-auto px-4 py-6 sm:px-8">
             <div className="space-y-1">
               {NAV_LINKS.map((item) => (
                 <a
                   key={item.href}
-                  href={item.href}
+                  href={`/${item.href}`}
                   onClick={() => setMobileOpen(false)}
                   className="flex min-h-12 items-center rounded-lg px-3 text-[17px] font-semibold text-[#172033] transition-colors hover:bg-[#F6F8FC]"
                 >
@@ -149,14 +149,14 @@ export function LandingNavbar() {
 
             <div className="mt-8 border-t border-[#E5EAF2] pt-6">
               <Link
-                to="/dashboard"
+                to="/research"
                 onClick={() => setMobileOpen(false)}
-                className={`${workspaceCta} w-full px-4 text-sm`}
+                className={`${ctaClass} w-full px-4 text-sm`}
               >
-                Open Workspace
+                Start Research
               </Link>
               <p className="mt-3 text-center text-xs leading-relaxed text-[#566277]">
-                Guest-first access. No mandatory registration.
+                Public access. No account required.
               </p>
             </div>
           </nav>
