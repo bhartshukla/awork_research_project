@@ -448,6 +448,20 @@ def test_expired_jobs_are_purged_and_unavailable(public_client: TestClient) -> N
     assert analysis_id not in public_research._jobs
 
 
+def test_cors_preflight_allows_public_research_session_header(public_client: TestClient) -> None:
+    response = public_client.options(
+        f"{ENDPOINT}/analyses/some-id",
+        headers={
+            "Origin": "http://localhost:5173",
+            "Access-Control-Request-Method": "GET",
+            "Access-Control-Request-Headers": "x-research-session",
+        },
+    )
+    assert response.status_code == 200
+    allowed = response.headers.get("access-control-allow-headers", "").lower()
+    assert "x-research-session" in allowed
+
+
 def test_unhandled_errors_return_safe_json(public_client: TestClient) -> None:
     class _BrokenService:
         async def provider_health(self, *, probe: bool = False):
