@@ -11,6 +11,7 @@ from app.api.v1 import (
     papers,
     pdf,
     projects,
+    public_research,
     reports,
     research,
     workspace,
@@ -18,6 +19,7 @@ from app.api.v1 import (
 
 api_router = APIRouter()
 api_router.include_router(health.router)
+api_router.include_router(public_research.router)
 api_router.include_router(auth.router)
 api_router.include_router(projects.router)
 api_router.include_router(research.router)

@@ -47,6 +47,22 @@ class Settings(BaseSettings):
     FULLTEXT_MAX_CONCURRENT_DOWNLOADS: int = 3
     GAP_MAX_PAPERS: int = 25
 
+    # Public, account-free Research Intelligence API
+    PUBLIC_RESEARCH_ENABLED: bool = True
+    PUBLIC_RESEARCH_ALLOW_AI: bool = True
+    PUBLIC_RESEARCH_MAX_ACTIVE_JOBS: int = 3
+    PUBLIC_RESEARCH_JOB_TTL_SECONDS: int = 1800
+    PUBLIC_RESEARCH_MAX_RETAINED_JOBS: int = 200
+
+    # In-memory sliding-window rate limits for public endpoints
+    RATE_LIMIT_ENABLED: bool = True
+    RATE_LIMIT_WINDOW_SECONDS: int = 60
+    RATE_LIMIT_ANALYZE_PER_WINDOW: int = 6
+    RATE_LIMIT_STATUS_PER_WINDOW: int = 180
+    RATE_LIMIT_PROVIDERS_PER_WINDOW: int = 30
+    RATE_LIMIT_EXPORT_PER_WINDOW: int = 30
+    RATE_LIMIT_MAX_TRACKED_CLIENTS: int = 10000
+
     @field_validator("APP_ENV")
     @classmethod
     def validate_app_env(cls, v: str) -> str:

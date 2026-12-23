@@ -11,7 +11,8 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import re
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+import uuid
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 from urllib.parse import urlsplit
 
 from app.core.config import get_settings
@@ -290,13 +291,36 @@ class GapExplorerService:
     def _timeline_step(stage: str, label: str, percent: int) -> GapTimelineStep:
         return GapTimelineStep(stage=stage, label=label, percent=percent, timestamp=utc_now_iso())
 
+    @staticmethod
+    def _emit_stage(
+        on_stage: Optional[Callable[[str, str], None]], stage: str, label: str
+    ) -> None:
+        """Report a real pipeline checkpoint. Never invents progress percentages."""
+        if on_stage is None:
+            return
+        try:
+            on_stage(stage, label)
+        except Exception:
+            logger.debug("Stage callback failed for stage %s", stage)
+
     # ------------------------------------------------------------------ analysis
-    async def _run_analysis(self, request: GapAnalysisRequest, *, refresh: bool) -> Dict[str, Any]:
+    async def _run_analysis(
+        self,
+        request: GapAnalysisRequest,
+        *,
+        refresh: bool,
+        on_stage: Optional[Callable[[str, str], None]] = None,
+    ) -> Dict[str, Any]:
         selected = self._resolve_providers(request)
         query = self._build_query(request)
         timeline: List[GapTimelineStep] = [
             self._timeline_step("retrieval_started", f"Started retrieval across {len(selected)} academic provider(s)", 10)
         ]
+        self._emit_stage(
+            on_stage,
+            "retrieval_started",
+            f"Searching {len(selected)} academic source(s) and collecting literature",
+        )
 
         filters = SearchFilters(
             year_from=request.year_from,
@@ -315,6 +339,9 @@ class GapExplorerService:
             )
         except Exception as exc:
             logger.warning("Gap Explorer retrieval failed: %s", type(exc).__name__)
+            self._emit_stage(
+                on_stage, "analysis_failed", "Academic retrieval failed before literature could be collected"
+            )
             now = utc_now_iso()
             timeline.append(
                 self._timeline_step("analysis_failed", "Retrieval failed before any papers could be analyzed", 100)
@@ -376,6 +403,11 @@ class GapExplorerService:
         deduped = self._deduplicate(raw_papers)
         ranked = self._rank_papers(deduped, request)
         retrieved_at = utc_now_iso()
+        self._emit_stage(
+            on_stage,
+            "retrieval_completed",
+            f"Collected {len(raw_papers)} record(s) and deduplicated them to {len(ranked)} unique paper(s)",
+        )
         timeline.append(
             self._timeline_step(
                 "retrieval_completed",
@@ -417,6 +449,15 @@ class GapExplorerService:
                     )
                 else:
                     full_text_results.append(dict(item))
+        self._emit_stage(
+            on_stage,
+            "fulltext_completed",
+            (
+                f"Checked open-access full text for {len(ranked)} paper(s); extracting available evidence"
+                if request.include_full_text
+                else "Full-text retrieval disabled; extracting evidence from abstracts and metadata"
+            ),
+        )
         timeline.append(
             self._timeline_step(
                 "fulltext_completed",
@@ -526,6 +567,11 @@ class GapExplorerService:
             limitations, future_work, corpus_size=len(paper_records)
         )
         questions = build_deterministic_questions(gaps)
+        self._emit_stage(
+            on_stage,
+            "evidence_extracted",
+            f"Extracted {len(limitations)} author-reported limitation(s) and {len(future_work)} future-work excerpt(s)",
+        )
         timeline.append(
             self._timeline_step(
                 "evidence_extracted",
@@ -544,6 +590,16 @@ class GapExplorerService:
                 ),
                 75,
             )
+        )
+        self._emit_stage(
+            on_stage,
+            "coverage_analyzed",
+            f"Analyzed the literature landscape and coverage across {coverage_analysis.corpus_size} paper(s)",
+        )
+        self._emit_stage(
+            on_stage,
+            "gaps_derived",
+            f"Identified {len(gaps)} potential gap(s) in the retrieved literature and {len(questions)} research question(s)",
         )
         timeline.append(
             self._timeline_step(
@@ -663,6 +719,15 @@ class GapExplorerService:
             full_text_pages=pages_by_paper,
         )
 
+        self._emit_stage(
+            on_stage,
+            "ai_checked" if request.use_ai else "ai_skipped",
+            (
+                f"Optional local AI synthesis status: {ai_status.status}"
+                if request.use_ai
+                else "Deterministic evidence analysis complete; optional AI not requested"
+            ),
+        )
         timeline.append(
             self._timeline_step(
                 "ai_checked" if request.use_ai else "ai_skipped",
@@ -839,6 +904,11 @@ class GapExplorerService:
             timeline=timeline,
         )
         completed_at = utc_now_iso()
+        self._emit_stage(
+            on_stage,
+            "completed",
+            f"Analysis complete: {len(paper_records)} paper(s), {len(gaps)} potential gap(s), {len(questions)} research question(s)",
+        )
 
         return {
             "status": status,
@@ -931,6 +1001,82 @@ class GapExplorerService:
         return payload
 
     # ------------------------------------------------------------------ public API
+    async def run_public_analysis(
+        self,
+        request: GapAnalysisRequest,
+        *,
+        on_stage: Optional[Callable[[str, str], None]] = None,
+    ) -> Dict[str, Any]:
+        """Run the evidence analysis for an anonymous public visitor.
+
+        Nothing is persisted to any user workspace, repository or database.
+        The caller keeps the returned record in bounded temporary memory only.
+        """
+        if request.project_id:
+            raise BadRequestException("Public analyses do not support project_id.")
+        self._resolve_providers(request)
+        started_at = utc_now_iso()
+        analysis_id = str(uuid.uuid4())
+        try:
+            results = await self._run_analysis(request, refresh=False, on_stage=on_stage)
+        except BadRequestException:
+            raise
+        except Exception as exc:
+            logger.warning("Public research analysis failed: %s", type(exc).__name__)
+            now = utc_now_iso()
+            message = (
+                "The analysis failed before completion. No findings were produced."
+            )
+            results = {
+                "status": "failed",
+                "gap_status": "insufficient_evidence",
+                "evidence_status_message": message,
+                "overview": message,
+                "corpus_note": EVIDENCE_DISCLAIMER,
+                "progress": GapProgress(
+                    stage="failed",
+                    percent=100,
+                    message=message,
+                    timeline=[
+                        GapTimelineStep(
+                            stage="failed",
+                            label="Analysis failed before completion",
+                            timestamp=now,
+                            percent=100,
+                        )
+                    ],
+                ).model_dump(),
+                "retrieved_at": started_at,
+                "completed_at": now,
+                "providers_requested": self._safe_selected_providers(request),
+                "provider_statuses": [],
+                "provider_errors": [],
+                "papers": [],
+                "themes": [],
+                "coverage": GapCoverage().model_dump(),
+                "coverage_analysis": GapCoverageAnalysis().model_dump(),
+                "evidence": [],
+                "limitations": [],
+                "future_work": [],
+                "gaps": [],
+                "questions": [],
+                "ai_theme_interpretations": [],
+                "ai_future_work_interpretations": [],
+                "ai": GapAIStatus(
+                    requested=request.use_ai,
+                    model=str(getattr(self.ai, "model", "") or ""),
+                    status="not_requested" if not request.use_ai else "skipped_no_evidence",
+                    details="Analysis failed before AI synthesis.",
+                ).model_dump(),
+            }
+        return {
+            "id": analysis_id,
+            "createdAt": started_at,
+            "updatedAt": utc_now_iso(),
+            "request": request.model_dump(),
+            **results,
+        }
+
     async def start_analysis(
         self, user_id: str, request: GapAnalysisRequest
     ) -> Dict[str, Any]:
