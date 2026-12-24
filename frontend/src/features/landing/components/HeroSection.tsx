@@ -3,14 +3,16 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Search } from 'lucide-react';
 
 const REPORT_SECTIONS = [
-  'Overview & corpus coverage',
-  'Literature landscape',
-  'Research themes',
-  'Author-reported limitations',
-  'Future directions',
-  'Potential research gaps',
-  'Evidence-linked research questions',
-  'References & evidence trail',
+  'Research Overview',
+  'Literature Landscape',
+  'Research Themes',
+  'Author-Reported Limitations',
+  'Future Research Directions',
+  'Potential Research Gaps',
+  'Evidence-Backed Research Questions',
+  'Supporting Evidence',
+  'References',
+  'Export',
 ];
 
 export function HeroSection() {
@@ -95,7 +97,7 @@ export function HeroSection() {
               </p>
             ) : (
               <p id="hero-topic-hint" className="mt-2 text-xs text-[#566277]">
-                Optional details, filters and provider controls are available on the research page.
+                Optional details, refinements and filters are available on the research page.
               </p>
             )}
           </form>
@@ -126,7 +128,7 @@ export function HeroSection() {
                 <li
                   key={section}
                   className={`flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-[13px] font-medium ${
-                    section === 'Potential research gaps'
+                    section === 'Potential Research Gaps'
                       ? 'border-[#B9C8F5] bg-[#EEF2FF] text-[#1F3F9E]'
                       : 'border-[#E5EAF2] bg-[#FAFBFE] text-[#334155]'
                   }`}

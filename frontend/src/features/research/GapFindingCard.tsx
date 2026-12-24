@@ -51,7 +51,6 @@ export function GapFindingCard({
             {gapClassLabel(finding)}
           </Badge>
           {finding.gap_type_label && <Badge variant="neutral">{finding.gap_type_label}</Badge>}
-          {finding.ai_assisted && <Badge variant="amber">AI-assisted synthesis</Badge>}
         </div>
 
         <h3 className="mt-2.5 text-[17px] font-semibold leading-snug text-[#101B35]">

@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import type {
   ExportFormat,
-  GapAIFutureWorkInterpretation,
   GapCoverageFacet,
   GapFinding,
   GapPaperRecord,
@@ -42,13 +41,13 @@ import {
 } from './format';
 
 const SECTION_LINKS = [
-  { id: 'report-overview', label: 'Overview' },
+  { id: 'report-overview', label: 'Research Overview' },
   { id: 'report-landscape', label: 'Literature Landscape' },
   { id: 'report-themes', label: 'Research Themes' },
-  { id: 'report-limitations', label: 'Limitations' },
-  { id: 'report-future-directions', label: 'Future Directions' },
-  { id: 'report-gaps', label: 'Potential Gaps' },
-  { id: 'report-questions', label: 'Research Questions' },
+  { id: 'report-limitations', label: 'Author-Reported Limitations' },
+  { id: 'report-future-directions', label: 'Future Research Directions' },
+  { id: 'report-gaps', label: 'Potential Research Gaps' },
+  { id: 'report-questions', label: 'Evidence-Backed Research Questions' },
   { id: 'report-evidence', label: 'Supporting Evidence' },
   { id: 'report-references', label: 'References' },
   { id: 'report-export', label: 'Export' },
@@ -309,46 +308,6 @@ function PaperRecordCard({ paper }: { paper: GapPaperRecord }) {
   );
 }
 
-function AIFutureWorkNotes({ items }: { items: GapAIFutureWorkInterpretation[] }) {
-  if (items.length === 0) return null;
-  return (
-    <div className="mt-5 space-y-3">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-[#566277]">
-        AI-assisted future-work interpretations (verify against cited evidence)
-      </h3>
-      {items.map((item) => (
-        <article
-          key={item.id}
-          className="rounded-xl border border-amber-200 bg-amber-50/50 p-3.5"
-        >
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Badge variant="amber">AI-assisted interpretation</Badge>
-            {item.matched_terms.length > 0 && (
-              <span className="text-xs text-[#566277]">
-                Matched terms: {item.matched_terms.join(', ')}
-              </span>
-            )}
-          </div>
-          <p className="mt-2 text-sm leading-relaxed text-[#334155]">{item.interpretation}</p>
-          {item.paper_ids.length > 0 && (
-            <p className="mt-1.5 text-xs text-[#566277]">
-              Cited paper records: {item.paper_ids.join(', ')}
-            </p>
-          )}
-          {item.evidence.length > 0 && (
-            <div className="mt-2 space-y-2">
-              {item.evidence.map((evidence, index) => (
-                <EvidenceExcerptCard key={`${evidence.id}-${index}`} evidence={evidence} />
-              ))}
-            </div>
-          )}
-          <p className="mt-2 text-xs italic leading-relaxed text-[#566277]">{item.disclaimer}</p>
-        </article>
-      ))}
-    </div>
-  );
-}
-
 function QuestionCard({ question }: { question: GapQuestion }) {
   return (
     <article
@@ -356,12 +315,8 @@ function QuestionCard({ question }: { question: GapQuestion }) {
       className="rounded-xl border border-[#E5EAF2] bg-[#FAFBFE] p-4"
     >
       <div className="flex flex-wrap items-center gap-1.5">
-        <Badge variant={question.ai_assisted ? 'amber' : 'blue'}>{question.label}</Badge>
-        <Badge variant="neutral">
-          {question.ai_assisted
-            ? 'AI-assisted suggestion (verify against cited evidence)'
-            : 'Deterministic evidence analysis'}
-        </Badge>
+        <Badge variant="blue">{question.label || 'Suggested research question'}</Badge>
+        <Badge variant="neutral">Suggestions, not established findings</Badge>
       </div>
       <h3 className="mt-2.5 text-[15px] font-semibold leading-snug text-[#101B35]">
         {question.question}
@@ -545,13 +500,6 @@ export function ResearchReport({
   for (const paper of result.papers) papersById[paper.id] = paper;
   const references = buildReferences(result.papers);
   const corpusSize = coverage.corpus_size ?? result.papers.length;
-  const ai = result.ai;
-  const aiLabel = !ai.requested
-    ? 'Optional local AI synthesis was not requested; deterministic evidence analysis only.'
-    : ai.used
-      ? `Optional local AI synthesis used (model: ${ai.model || 'local model'}). Outputs are validated against cited excerpts and labelled AI-assisted.`
-      : `Optional local AI synthesis was requested (model: ${ai.model || 'local model'}) but was not used: ${ai.details || ai.status}.`;
-
   const stats: { label: string; value: number }[] = [
     { label: 'Unique retrieved papers', value: corpusSize },
     { label: 'Full text analysed', value: coverage.papers_full_text_retrieved ?? 0 },
@@ -581,9 +529,6 @@ export function ResearchReport({
                 {result.gaps.length} potential gap candidate(s)
               </Badge>
               <Badge variant="neutral">{corpusSize} retrieved paper(s)</Badge>
-              {result.gaps.some((gap) => gap.ai_assisted) && (
-                <Badge variant="amber">Includes AI-assisted synthesis (verify)</Badge>
-              )}
             </div>
             <p className="mt-3 max-w-3xl text-sm leading-relaxed text-[#475467]">{meta.detail}</p>
           </div>
@@ -634,7 +579,7 @@ export function ResearchReport({
         id="report-overview"
         step="01"
         eyebrow="Overview"
-        title="Research topic overview and corpus coverage"
+        title="Research Overview"
         description="What was asked, which sources responded, and exactly how much of the literature the analysis could actually read."
       >
         <div className="space-y-5">
@@ -836,16 +781,6 @@ export function ResearchReport({
             </div>
           </div>
 
-          <div className="rounded-lg border border-[#E5EAF2] bg-[#FAFBFE] px-3.5 py-2.5 text-xs leading-relaxed text-[#566277]">
-            <span className="font-semibold text-[#334155]">Optional AI synthesis:</span> {aiLabel}
-            {ai.rejected_claims.length > 0 && (
-              <span>
-                {' '}
-                {ai.rejected_claims.length} AI claim(s) were rejected because they could not be
-                validated against cited excerpts.
-              </span>
-            )}
-          </div>
         </div>
       </ReportSection>
 
@@ -854,7 +789,7 @@ export function ResearchReport({
         id="report-landscape"
         step="02"
         eyebrow="Literature landscape"
-        title="Retrieved papers"
+        title="Literature Landscape"
         description="Real records retrieved from the academic sources for this topic. Access level labels show whether each paper was analysed as full text, abstract only, or metadata only."
       >
         {result.papers.length === 0 ? (
@@ -877,7 +812,7 @@ export function ResearchReport({
         id="report-themes"
         step="03"
         eyebrow="Research themes"
-        title="Recurring themes observed in the retrieved corpus"
+        title="Research Themes"
         description="Themes are derived deterministically from retrieved titles, abstracts and accessible texts. Paper counts refer to the retrieved corpus only."
       >
         {result.themes.length === 0 ? (
@@ -898,6 +833,12 @@ export function ResearchReport({
                     {theme.paper_count}/{corpusSize} retrieved paper(s)
                   </Badge>
                 </div>
+                {theme.recurring === false && (
+                  <Badge variant="neutral">Observed in one retrieved record</Badge>
+                )}
+                {theme.explanation && (
+                  <p className="mt-2 text-sm leading-relaxed text-[#334155]">{theme.explanation}</p>
+                )}
                 {theme.terms.length > 0 && (
                   <p className="mt-1.5 text-xs text-[#566277]">
                     Terms: {theme.terms.join(', ')}
@@ -914,33 +855,6 @@ export function ResearchReport({
           </div>
         )}
 
-        {result.ai_theme_interpretations.length > 0 && (
-          <div className="mt-5 space-y-3">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-[#566277]">
-              AI-assisted theme interpretations (verify against cited papers)
-            </h3>
-            {result.ai_theme_interpretations.map((item) => (
-              <article
-                key={item.id}
-                className="rounded-xl border border-amber-200 bg-amber-50/50 p-3.5"
-              >
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Badge variant="amber">AI-assisted interpretation</Badge>
-                  <span className="text-xs font-semibold text-[#334155]">{item.theme_label}</span>
-                </div>
-                <p className="mt-2 text-sm leading-relaxed text-[#334155]">{item.interpretation}</p>
-                {item.paper_ids.length > 0 && (
-                  <p className="mt-1.5 text-xs text-[#566277]">
-                    Paper records: {item.paper_ids.join(', ')}
-                  </p>
-                )}
-                <p className="mt-2 text-xs italic leading-relaxed text-[#566277]">
-                  {item.disclaimer}
-                </p>
-              </article>
-            ))}
-          </div>
-        )}
       </ReportSection>
 
       {/* 4. Research Limitations */}
@@ -948,7 +862,7 @@ export function ResearchReport({
         id="report-limitations"
         step="04"
         eyebrow="Research limitations"
-        title="Author-reported limitations (verbatim excerpts)"
+        title="Author-Reported Limitations"
         description="Explicit limitation statements written by the authors of the retrieved papers. Each excerpt keeps its paper, section, access level and extraction provenance."
       >
         {result.limitations.length === 0 ? (
@@ -971,8 +885,8 @@ export function ResearchReport({
         id="report-future-directions"
         step="05"
         eyebrow="Future directions"
-        title="Author-reported future research directions"
-        description="Explicit calls for further research written by the authors of the retrieved papers. System observations and optional AI suggestions are kept separate below."
+        title="Future Research Directions"
+        description="Explicit calls for further research written by the authors of the retrieved papers. Author suggestions are kept separate from system-observed coverage patterns and potential gaps."
       >
         {result.future_work.length === 0 ? (
           <EmptyNote>
@@ -985,8 +899,6 @@ export function ResearchReport({
             ))}
           </div>
         )}
-
-        <AIFutureWorkNotes items={result.ai_future_work_interpretations} />
       </ReportSection>
 
       {/* 6. Potential Research Gaps — flagship */}
@@ -994,20 +906,13 @@ export function ResearchReport({
         id="report-gaps"
         step="06"
         eyebrow="Potential research gaps"
-        title="Evidence-backed potential gaps in the retrieved literature"
+        title="Potential Research Gaps"
         tone="flagship"
         description="The most important output of the analysis: candidate gaps derived from author-reported limitations and future work, coverage analysis, themes and mapped contradictory evidence. Every candidate expands to inspect its exact supporting excerpts and provenance."
       >
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <Badge variant="blue">{result.gaps.length} candidate(s)</Badge>
-          <Badge variant="neutral">
-            {result.gaps.filter((gap) => !gap.ai_assisted).length} from deterministic evidence analysis
-          </Badge>
-          {result.gaps.some((gap) => gap.ai_assisted) && (
-            <Badge variant="amber">
-              {result.gaps.filter((gap) => gap.ai_assisted).length} AI-assisted (verify against cited evidence)
-            </Badge>
-          )}
+          <Badge variant="neutral">Derived from the retrieved corpus</Badge>
         </div>
 
         <p className="mb-4 rounded-lg border border-[#C7D2FE] bg-white/80 px-3.5 py-2.5 text-xs leading-relaxed text-[#334155]">
@@ -1043,7 +948,7 @@ export function ResearchReport({
         id="report-questions"
         step="07"
         eyebrow="Research questions"
-        title="Suggested research questions linked to evidence"
+        title="Evidence-Backed Research Questions"
         description="Questions are suggestions derived from evidence-backed potential gaps. Each links back to the paper records and excerpts that motivated it."
       >
         {result.questions.length === 0 ? (
@@ -1066,7 +971,7 @@ export function ResearchReport({
         id="report-evidence"
         step="08"
         eyebrow="Supporting evidence"
-        title="Evidence trail with verbatim excerpts"
+        title="Supporting Evidence"
         description="Every excerpt extracted from the retrieved corpus, with its paper, provider, section, access level, extraction method and timestamp. Excerpts are verbatim; page numbers are shown only when an exact PDF page text match exists."
       >
         <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -1094,7 +999,7 @@ export function ResearchReport({
         id="report-references"
         step="09"
         eyebrow="References"
-        title="References from the retrieved corpus"
+        title="References"
         description="References are formatted only from retrieved paper metadata. Records that appeared in supporting evidence are listed first. Missing author or year information is marked explicitly; nothing is completed or guessed."
       >
         {references.length === 0 ? (
@@ -1142,7 +1047,7 @@ export function ResearchReport({
           id="report-export"
           step="10"
           eyebrow="Export"
-          title="Export this research intelligence report"
+          title="Export"
           description="Download the report as Markdown or JSON, or print/save it as PDF from your browser. Exports contain only retrieved metadata, evidence and findings from this analysis."
         >
           <ExportPanel analysisId={analysisId} sessionToken={sessionToken} />

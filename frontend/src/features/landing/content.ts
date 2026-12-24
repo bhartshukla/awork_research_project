@@ -22,7 +22,7 @@ export const WORKFLOW_STAGES: WorkflowStage[] = [
     step: '01',
     title: 'Search academic literature',
     description:
-      'Enter a research topic. AWORK.RE queries configured scholarly sources and retrieves real records.',
+      'Enter a research topic. AWORK.RE queries multiple scholarly sources and retrieves real records.',
   },
   {
     step: '02',
@@ -135,13 +135,13 @@ export const ACADEMIC_PROVIDERS: ProviderInfo[] = [
   },
   {
     name: 'CORE',
-    role: 'Open-access repository metadata when an optional API key is configured.',
+    role: 'Open-access repository metadata when enabled.',
     tag: 'Optional discovery',
     optional: true,
   },
   {
     name: 'Unpaywall',
-    role: 'Open-access location enrichment when an optional contact email is configured.',
+    role: 'Open-access location enrichment when enabled.',
     tag: 'Optional enrichment',
     optional: true,
   },
@@ -166,7 +166,7 @@ export const SOURCE_PRINCIPLES: SourcePrinciple[] = [
   {
     title: 'Evidence keeps its provenance',
     description:
-      'Excerpts carry the paper, provider, section, access level, extraction method and page number only when an exact PDF page match exists.',
+      'Excerpts carry the paper, academic source, section, access level, extraction method and page number only when an exact PDF page match exists.',
   },
   {
     title: 'Retrieval is not verification',
@@ -199,27 +199,27 @@ export const FAQ_ITEMS: FaqItem[] = [
   {
     question: 'How are potential research gaps identified?',
     answer:
-      'Gap candidates are derived deterministically from author-reported limitations and future-work excerpts, corpus coverage analysis, recurring themes and mapped contradictory evidence. Optional local AI synthesis is validated against cited excerpts and clearly labelled. Every candidate is shown as a "Potential gap in the retrieved literature".',
+      'Gap candidates are derived from author-reported limitations and future-work excerpts, corpus coverage analysis, recurring themes and mapped contradictory evidence. Every candidate is shown as a "Potential gap in the retrieved literature" and expands to the exact supporting excerpts.',
   },
   {
     question: 'Does a missing topic mean no research exists?',
     answer:
-      'No. Absence from retrieved results is never treated as proof that a topic is globally unexplored. Retrieval depends on provider coverage, query wording, year filters and access to abstracts or full text. Potential gaps are candidate directions for further investigation.',
+      'No. Absence from retrieved results is never treated as proof that a topic is globally unexplored. Retrieval depends on source coverage, query wording, year filters and access to abstracts or full text. Potential gaps are candidate directions for further investigation.',
   },
   {
     question: 'Which academic sources are used?',
     answer:
-      'Retrieval queries OpenAlex, Semantic Scholar, Crossref, arXiv, Europe PMC, PubMed and DOAJ, plus CORE when an optional API key is configured. Unpaywall provides optional open-access location enrichment. Availability and coverage vary by provider and query.',
+      'Retrieval queries OpenAlex, Semantic Scholar, Crossref, arXiv, Europe PMC, PubMed and DOAJ, with additional open-access coverage from CORE and Unpaywall when enabled. Availability and coverage vary by source and query.',
   },
   {
-    question: 'How is AI used?',
+    question: 'Does AWORK.RE rely on AI?',
     answer:
-      'The core evidence analysis is deterministic phrase and structure analysis over retrieved texts. Optional local AI (Ollama) can add validated gap suggestions, questions and interpretations, each tied to cited excerpts and labelled AI-assisted. AI output is never treated as proof and the product works without it.',
+      'The core analysis is evidence-first and deterministic: themes, excerpts, potential gaps and questions are derived from the retrieved literature, and every finding links back to supporting excerpts. Any optional internal assistance is strictly validated against cited excerpts, is never treated as proof, and does not add claims beyond that evidence.',
   },
   {
     question: 'What happens to my research session data?',
     answer:
-      'There is no account and no saved workspace. Each analysis runs as a temporary in-memory job protected by a random session token kept in this browser tab. Results expire automatically (typically within 30 minutes), are not written to a database, and exports download directly to you. Do not submit sensitive or personal information. We do not promise anonymity.',
+      'There is no account and no saved workspace. Each analysis runs as a temporary session protected by a random token kept in this browser tab. Results expire automatically (typically within 30 minutes), and exports download directly to you. Do not submit sensitive or personal information. We do not promise anonymity.',
   },
   {
     question: 'Can I export the report?',

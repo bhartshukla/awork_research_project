@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { BookOpenCheck, FileDown, Layers, ShieldCheck } from 'lucide-react';
 import type {
-  GapProviderHealth,
   PublicResearchAnalysis,
   ResearchRequest,
   ResearchStage,
@@ -10,7 +9,6 @@ import type {
 import {
   extractApiError,
   getResearchAnalysis,
-  getResearchProviders,
   isApiNotFound,
   startResearchAnalysis,
 } from '../../services/api';
@@ -83,32 +81,11 @@ export function ResearchPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [session, setSession] = useState<ActiveSession | null>(null);
 
-  const [providerHealth, setProviderHealth] = useState<GapProviderHealth | null>(null);
-  const [providerHealthError, setProviderHealthError] = useState<string | null>(null);
-  const [providerHealthLoading, setProviderHealthLoading] = useState(true);
-
   const mountedRef = useRef(false);
   const initializedRef = useRef(false);
   const pollIdRef = useRef(0);
   const sleepTimerRef = useRef<number | null>(null);
   const waitResolverRef = useRef<(() => void) | null>(null);
-
-  const loadProviders = useCallback(async () => {
-    setProviderHealthLoading(true);
-    setProviderHealthError(null);
-    try {
-      const data = await getResearchProviders();
-      if (!mountedRef.current) return;
-      setProviderHealth(data);
-    } catch (error) {
-      if (!mountedRef.current) return;
-      setProviderHealthError(
-        extractApiError(error, 'Could not load academic source status.')
-      );
-    } finally {
-      if (mountedRef.current) setProviderHealthLoading(false);
-    }
-  }, []);
 
   const watchJob = useCallback(async (analysisId: string, sessionToken: string) => {
     const wait = (ms: number) =>
@@ -223,8 +200,6 @@ export function ResearchPage() {
 
   const initializeRef = useRef<() => void>(() => undefined);
   initializeRef.current = () => {
-    void loadProviders();
-
     const params = initialParamsRef.current;
     const queryTopic = (params.get('topic') || '').trim().slice(0, 300);
     const autostart = params.get('autostart') === '1';
@@ -290,10 +265,6 @@ export function ResearchPage() {
     void startAnalysis(buildResearchRequest(form));
   };
 
-  const handleRefreshProviders = () => {
-    void loadProviders();
-  };
-
   return (
     <div className="landing-page min-h-screen bg-[#F6F8FC] text-[#172033]">
       <a href="#main-content" className="landing-skip-link">
@@ -331,10 +302,6 @@ export function ResearchPage() {
               onChange={setForm}
               onSubmit={handleSubmit}
               running={running}
-              providerHealth={providerHealth}
-              providerHealthError={providerHealthError}
-              providerHealthLoading={providerHealthLoading}
-              onRefreshProviders={handleRefreshProviders}
               formError={formError}
             />
           </div>

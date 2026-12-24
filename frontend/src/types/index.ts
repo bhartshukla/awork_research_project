@@ -48,7 +48,6 @@ export interface ResearchRequest {
   max_papers?: number;
   providers?: string[] | null;
   include_full_text?: boolean;
-  use_ai?: boolean;
 }
 
 export interface ResearchStage {
@@ -80,6 +79,9 @@ export interface GapEvidenceExcerpt {
   extraction_method: string;
   page_number?: number | null;
   truncated: boolean;
+  original_excerpt?: string | null;
+  verbatim?: boolean;
+  normalization?: string | null;
 }
 
 export interface GapPaperRecord {
@@ -121,6 +123,9 @@ export interface GapTheme {
   paper_ids: string[];
   terms: string[];
   basis: string;
+  explanation?: string;
+  share?: number;
+  recurring?: boolean;
 }
 
 export interface GapAIThemeInterpretation {
@@ -275,6 +280,8 @@ export interface GapQuestion {
   rationale: string;
   origin: string;
   ai_assisted: boolean;
+  gap_id?: string;
+  gap_title?: string;
   paper_ids: string[];
   evidence: GapEvidenceExcerpt[];
   disclaimer: string;

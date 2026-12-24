@@ -25,7 +25,7 @@ export function ProgressStages({
 
       {stages.length === 0 ? (
         <p className="mt-3 text-sm text-[#566277]">
-          Starting the analysis job and requesting academic sources...
+          Preparing your analysis and searching academic sources...
         </p>
       ) : (
         <ol className="mt-4 space-y-2.5" data-testid="progress-stages">
@@ -54,8 +54,8 @@ export function ProgressStages({
       )}
 
       <p className="mt-4 text-xs leading-relaxed text-[#566277]">
-        Steps appear as the backend completes each real pipeline stage. No estimated percentages
-        or simulated progress are shown.
+        Steps appear as each real analysis stage completes. No estimated percentages or simulated
+        progress are shown.
       </p>
     </div>
   );

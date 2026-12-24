@@ -9,7 +9,6 @@ export interface ResearchFormState {
   yearTo: string;
   maxPapers: string;
   includeFullText: boolean;
-  useAi: boolean;
 }
 
 export const EMPTY_RESEARCH_FORM: ResearchFormState = {
@@ -21,7 +20,6 @@ export const EMPTY_RESEARCH_FORM: ResearchFormState = {
   yearTo: '',
   maxPapers: '12',
   includeFullText: true,
-  useAi: false,
 };
 
 export function validateResearchForm(form: ResearchFormState): string | null {
@@ -80,6 +78,5 @@ export function buildResearchRequest(form: ResearchFormState): ResearchRequest {
     year_to: yearTo,
     max_papers: maxPapers,
     include_full_text: form.includeFullText,
-    use_ai: form.useAi,
   };
 }

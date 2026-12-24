@@ -1,9 +1,6 @@
-import { Compass, RefreshCw, Sparkles } from 'lucide-react';
-import type { GapProviderHealth } from '../../types';
-import { Badge } from '../../components/ui/Badge';
+import { Compass, Sparkles } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Input, Textarea } from '../../components/ui/Input';
-import { providerName, providerStateLabel, providerStateVariant } from './providerMeta';
 import type { ResearchFormState } from './researchFormState';
 
 interface ResearchFormProps {
@@ -11,10 +8,6 @@ interface ResearchFormProps {
   onChange: (next: ResearchFormState) => void;
   onSubmit: () => void;
   running: boolean;
-  providerHealth: GapProviderHealth | null;
-  providerHealthError: string | null;
-  providerHealthLoading: boolean;
-  onRefreshProviders: () => void;
   formError: string | null;
 }
 
@@ -23,10 +16,6 @@ export function ResearchForm({
   onChange,
   onSubmit,
   running,
-  providerHealth,
-  providerHealthError,
-  providerHealthLoading,
-  onRefreshProviders,
   formError,
 }: ResearchFormProps) {
   const update = <K extends keyof ResearchFormState>(key: K, value: ResearchFormState[K]) => {
@@ -93,7 +82,7 @@ export function ResearchForm({
 
         <details className="rounded-xl border border-[#E5EAF2] bg-[#FAFBFE] px-4 py-3">
           <summary className="cursor-pointer text-sm font-semibold text-[#172033]">
-            Optional refinements and retrieval settings
+            Optional refinements
           </summary>
           <div className="mt-4 space-y-4">
             <div className="grid gap-3 md:grid-cols-2">
@@ -162,75 +151,18 @@ export function ResearchForm({
                   </span>
                 </span>
               </label>
-              <label className="flex cursor-pointer items-start gap-2.5 text-sm text-[#334155]">
-                <input
-                  type="checkbox"
-                  checked={form.useAi}
-                  onChange={(event) => update('useAi', event.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#3867F5]"
-                />
-                <span>
-                  Use optional local AI synthesis (Ollama) when available
-                  <span className="block text-xs text-[#566277]">
-                    AI suggestions are validated against cited excerpts and labelled. Deterministic
-                    evidence analysis runs without AI.
-                  </span>
-                </span>
-              </label>
             </div>
           </div>
         </details>
 
-        <div>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-[#566277]">
-              Academic sources
-            </h3>
-            <Button
-              variant="ghost"
-              size="sm"
-              loading={providerHealthLoading}
-              icon={<RefreshCw className="h-3.5 w-3.5" />}
-              onClick={onRefreshProviders}
-            >
-              Refresh status
-            </Button>
-          </div>
-          {providerHealthError ? (
-            <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-              Provider status could not be loaded ({providerHealthError}). You can still start an
-              analysis; unavailable providers are reported in the results.
-            </p>
-          ) : providerHealth ? (
-            <div className="mt-2 flex flex-wrap gap-2" data-testid="provider-status-list">
-              {providerHealth.providers
-                .filter((provider) => provider.id !== 'unpaywall')
-                .map((provider) => (
-                  <span
-                    key={provider.id}
-                    title={provider.message}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5EAF2] bg-[#FAFBFE] px-2.5 py-1.5 text-xs text-[#334155]"
-                  >
-                    <span className="font-medium">{providerName(provider.id)}</span>
-                    <Badge variant={providerStateVariant(provider.state)}>
-                      {providerStateLabel(provider)}
-                    </Badge>
-                    {!provider.configured && (
-                      <span className="text-[11px] text-[#7A879C]">optional key</span>
-                    )}
-                  </span>
-                ))}
-            </div>
-          ) : providerHealthLoading ? (
-            <p className="mt-2 text-xs text-[#566277]">Checking academic source availability...</p>
-          ) : (
-            <p className="mt-2 text-xs text-[#566277]">
-              Provider status has not been loaded yet.
-            </p>
-          )}
-          <p className="mt-2 text-xs leading-relaxed text-[#566277]">
-            All available scholarly sources are queried. A failed or rate-limited provider is shown
-            in the results; partial results are never presented as complete.
+        <div className="rounded-xl border border-[#E5EAF2] bg-[#FAFBFE] px-4 py-3">
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-[#566277]">
+            Academic sources
+          </h3>
+          <p className="mt-1.5 text-xs leading-relaxed text-[#566277]">
+            Available scholarly sources are queried automatically. If a source is unavailable or
+            rate-limited, your report shows the coverage limitation ? partial results are never
+            presented as complete.
           </p>
         </div>
 

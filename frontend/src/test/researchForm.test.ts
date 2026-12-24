@@ -53,7 +53,6 @@ describe('research form validation', () => {
       yearTo: '2025',
       maxPapers: '12',
       includeFullText: false,
-      useAi: true,
     });
 
     expect(request).toEqual({
@@ -65,9 +64,9 @@ describe('research form validation', () => {
       year_to: 2025,
       max_papers: 12,
       include_full_text: false,
-      use_ai: true,
     });
     expect(request).not.toHaveProperty('userId');
     expect(request).not.toHaveProperty('projectId');
+    expect(request).not.toHaveProperty('use_ai');
   });
 });

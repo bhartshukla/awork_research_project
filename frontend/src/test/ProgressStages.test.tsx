@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ProgressStages } from '../features/research/ProgressStages';
 
 describe('ProgressStages', () => {
-  it('shows only real backend stage labels without fabricated percentages', () => {
+  it('shows only real analysis stage labels without fabricated percentages', () => {
     render(
       <ProgressStages
         running
@@ -28,7 +28,7 @@ describe('ProgressStages', () => {
   it('shows the starting state before any stage arrives', () => {
     render(<ProgressStages running stages={[]} />);
     expect(
-      screen.getByText(/Starting the analysis job and requesting academic sources/i)
+      screen.getByText(/Preparing your analysis and searching academic sources/i)
     ).toBeInTheDocument();
   });
 });

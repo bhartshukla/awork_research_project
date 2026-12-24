@@ -20,7 +20,7 @@ export function SourcesSection() {
           </h2>
           <p className="mt-3 text-[15.5px] leading-relaxed text-[#475467]">
             Retrieval queries multiple independent scholarly services. Coverage, availability and
-            full-text access vary by provider and query, and partial failures are always shown.
+            full-text access vary by source and query, and partial failures are always shown.
           </p>
         </div>
 

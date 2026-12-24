@@ -7,12 +7,12 @@ const SESSION_FACTS = [
   {
     title: 'Temporary, tab-scoped session',
     description:
-      'An analysis runs as a temporary in-memory job protected by a random session token kept in this browser tab. Results expire automatically, typically within 30 minutes.',
+      'An analysis runs as a temporary session protected by a random token kept in this browser tab. Results expire automatically, typically within 30 minutes.',
   },
   {
-    title: 'No database persistence',
+    title: 'No account or saved workspace',
     description:
-      'Public analyses are not written to a user workspace or database. Export downloads the report directly to you as Markdown or JSON.',
+      'Public analyses are not saved to an account, profile or workspace. Export downloads the report directly to you as Markdown or JSON.',
   },
   {
     title: 'Session limits',

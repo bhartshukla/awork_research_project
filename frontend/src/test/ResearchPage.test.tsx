@@ -12,12 +12,10 @@ import {
   makeCoverage,
   makeCoverageAnalysis,
   makePaper,
-  makeProviderHealth,
   makeResult,
 } from './fixtures';
 
 vi.mock('../services/api', () => ({
-  getResearchProviders: vi.fn(),
   startResearchAnalysis: vi.fn(),
   getResearchAnalysis: vi.fn(),
   exportResearchAnalysis: vi.fn(),
@@ -41,7 +39,6 @@ vi.mock('../services/api', () => ({
     ),
 }));
 
-const mockedProviders = vi.mocked(api.getResearchProviders);
 const mockedStart = vi.mocked(api.startResearchAnalysis);
 const mockedStatus = vi.mocked(api.getResearchAnalysis);
 const mockedExport = vi.mocked(api.exportResearchAnalysis);
@@ -87,7 +84,6 @@ function renderResearch(entry = '/research') {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockedProviders.mockResolvedValue(makeProviderHealth());
   mockedStart.mockResolvedValue(makeJobStart());
   mockedStatus.mockResolvedValue(makeJobStatus());
   Object.defineProperty(URL, 'createObjectURL', {
@@ -115,7 +111,7 @@ describe('public ResearchPage', () => {
     expect(mockedStart).toHaveBeenCalledTimes(1);
     const payload = mockedStart.mock.calls[0][0];
     expect(payload.topic).toBe('Evidence-backed research gap discovery');
-    expect(payload.use_ai).toBe(false);
+    expect(payload).not.toHaveProperty('use_ai');
     expect(payload).not.toHaveProperty('user_id');
     expect(payload).not.toHaveProperty('project_id');
 
@@ -127,16 +123,16 @@ describe('public ResearchPage', () => {
     expect(stored?.sessionToken).toBe('secret-token');
 
     for (const heading of [
-      'Research topic overview and corpus coverage',
-      'Retrieved papers',
-      'Recurring themes observed in the retrieved corpus',
-      'Author-reported limitations (verbatim excerpts)',
-      'Author-reported future research directions',
-      'Evidence-backed potential gaps in the retrieved literature',
-      'Suggested research questions linked to evidence',
-      'Evidence trail with verbatim excerpts',
-      'References from the retrieved corpus',
-      'Export this research intelligence report',
+      'Research Overview',
+      'Literature Landscape',
+      'Research Themes',
+      'Author-Reported Limitations',
+      'Future Research Directions',
+      'Potential Research Gaps',
+      'Evidence-Backed Research Questions',
+      'Supporting Evidence',
+      'References',
+      'Export',
     ]) {
       expect(screen.getByRole('heading', { level: 2, name: heading })).toBeInTheDocument();
     }
@@ -181,6 +177,8 @@ describe('public ResearchPage', () => {
 
     expect(report).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/welcome back|guest workspace|dashboard/i);
+    expect(document.body.textContent).not.toMatch(/ollama|optional local ai synthesis|model:/i);
+    expect(screen.getByText(/Observed in 1 of 1 retrieved paper/i)).toBeInTheDocument();
   });
 
   it('shows real backend stages while an analysis is running without fake percentages', async () => {
@@ -259,7 +257,6 @@ describe('public ResearchPage', () => {
 
   it('validates the form before starting and runs a manually submitted analysis', async () => {
     renderResearch('/research');
-    await waitFor(() => expect(mockedProviders).toHaveBeenCalled());
 
     fireEvent.click(screen.getByRole('button', { name: /Analyze Research Gaps/i }));
     expect(screen.getByRole('alert')).toHaveTextContent(
@@ -431,16 +428,17 @@ describe('public ResearchPage', () => {
     expect(screen.queryAllByTestId('evidence-excerpt')).toHaveLength(0);
     expect(screen.queryByTestId('research-question')).not.toBeInTheDocument();
     expect(screen.getByText('Metadata only')).toBeInTheDocument();
-    expect(screen.getByText(/Optional local AI synthesis was not requested/i)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/ollama|optional local ai synthesis|model:/i);
   });
 
-  it('shows unavailable-provider warning while keeping status usable', async () => {
-    mockedProviders.mockRejectedValue(new Error('Could not load provider status.'));
+  it('keeps internal AI and provider controls out of the public research form', async () => {
     renderResearch('/research');
 
-    expect(
-      await screen.findByText(/Provider status could not be loaded/i)
-    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Analyze Research Gaps/i })).toBeEnabled();
+    expect(screen.queryByText(/Ollama/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Refresh status/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/optional local AI synthesis/i)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('provider-status-list')).not.toBeInTheDocument();
+    expect(mockedStart).not.toHaveBeenCalled();
   });
 });

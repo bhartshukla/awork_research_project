@@ -1,7 +1,6 @@
 import axios from 'axios';
 import type {
   ExportFormat,
-  GapProviderHealth,
   PublicResearchJobStart,
   PublicResearchJobStatus,
   ResearchRequest,
@@ -51,13 +50,6 @@ export function extractApiError(error: unknown, fallback = 'An unexpected error 
   }
   if (error instanceof Error && error.message) return error.message;
   return fallback;
-}
-
-export async function getResearchProviders(): Promise<GapProviderHealth> {
-  const response = await api.get<GapProviderHealth>('/research-intelligence/providers', {
-    timeout: 15000,
-  });
-  return response.data;
 }
 
 export async function startResearchAnalysis(
