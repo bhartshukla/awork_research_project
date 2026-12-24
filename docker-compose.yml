@@ -1,0 +1,99 @@
+# Production-shaped single-host deployment: nginx frontend, API, optional
+# worker and shared Redis state. Verified only by static review in this
+# workspace unless Docker is available in the target environment.
+services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory-policy", "allkeys-lru"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    expose:
+      - "6379"
+
+  api:
+    build:
+      context: ./backend
+    image: awork-research-api:local
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      APP_ENV: production
+      DEBUG: "false"
+      CORS_ORIGINS: '["http://localhost:8080"]'
+      PUBLIC_RESEARCH_ENABLED: "true"
+      PUBLIC_RESEARCH_ALLOW_AI: "false"
+      PUBLIC_RESEARCH_MODE: worker
+      PUBLIC_RESEARCH_JOB_STORE: redis
+      PUBLIC_RESEARCH_RATE_LIMIT_BACKEND: redis
+      PUBLIC_RESEARCH_REDIS_PREFIX: awork:public
+      PUBLIC_RESEARCH_JOB_TTL_SECONDS: "1800"
+      PUBLIC_RESEARCH_MAX_ACTIVE_JOBS: "12"
+      PUBLIC_RESEARCH_MAX_RETAINED_JOBS: "500"
+      REDIS_URL: redis://redis:6379/0
+      TRUST_PROXY_HEADERS: "true"
+      TRUSTED_PROXY_IPS: '["*"]'
+      RATE_LIMIT_ENABLED: "true"
+      RATE_LIMIT_WINDOW_SECONDS: "60"
+      RATE_LIMIT_ANALYZE_PER_WINDOW: "6"
+      RATE_LIMIT_STATUS_PER_WINDOW: "180"
+      RATE_LIMIT_PROVIDERS_PER_WINDOW: "30"
+      RATE_LIMIT_EXPORT_PER_WINDOW: "30"
+    expose:
+      - "8000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/ready', timeout=3)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  worker:
+    build:
+      context: ./backend
+    image: awork-research-api:local
+    command: ["python", "-m", "app.workers.public_research_worker"]
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      APP_ENV: production
+      DEBUG: "false"
+      PUBLIC_RESEARCH_ENABLED: "true"
+      PUBLIC_RESEARCH_ALLOW_AI: "false"
+      PUBLIC_RESEARCH_MODE: worker
+      PUBLIC_RESEARCH_JOB_STORE: redis
+      PUBLIC_RESEARCH_RATE_LIMIT_BACKEND: redis
+      PUBLIC_RESEARCH_REDIS_PREFIX: awork:public
+      PUBLIC_RESEARCH_JOB_TTL_SECONDS: "1800"
+      PUBLIC_RESEARCH_WORKER_POLL_SECONDS: "1.0"
+      PUBLIC_RESEARCH_JOB_LEASE_SECONDS: "300"
+      REDIS_URL: redis://redis:6379/0
+    # Scale horizontally with: docker compose up --scale worker=3
+    deploy:
+      replicas: 1
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE_URL: /api/v1
+    image: awork-research-frontend:local
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "8080:80"
