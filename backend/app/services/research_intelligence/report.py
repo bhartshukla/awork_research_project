@@ -154,7 +154,6 @@ def build_json_report(
     request = record.get("request") or {}
     coverage = record.get("coverage") or {}
     coverage_analysis = record.get("coverage_analysis") or {}
-    ai = record.get("ai") or {}
     references = build_references(record)
     return {
         "report_type": "awork_research_intelligence",
@@ -184,25 +183,36 @@ def build_json_report(
             "coverage": coverage,
             "coverage_analysis": coverage_analysis,
             "themes": record.get("themes") or [],
-            "ai_theme_interpretations": record.get("ai_theme_interpretations") or [],
         },
         "author_reported_limitations": record.get("limitations") or [],
         "author_reported_future_directions": record.get("future_work") or [],
-        "ai_future_work_interpretations": record.get(
-            "ai_future_work_interpretations"
-        )
-        or [],
         "potential_research_gaps": record.get("gaps") or [],
         "suggested_research_questions": record.get("questions") or [],
         "supporting_evidence": record.get("evidence") or [],
         "retrieved_papers": record.get("papers") or [],
         "references": references,
-        "ai_status": ai,
+        "report_sections": [
+            "Research Overview",
+            "Literature Landscape",
+            "Research Themes",
+            "Author-Reported Limitations",
+            "Future Research Directions",
+            "Potential Research Gaps",
+            "Evidence-Backed Research Questions",
+            "Supporting Evidence",
+            "References",
+            "Export",
+        ],
+        "export": {
+            "formats": ["markdown", "json", "pdf_browser_print"],
+            "scope": "retrieved_corpus_only",
+            "notice": GENERATED_NOTE,
+        },
         "analysis_limitations": [
             EVIDENCE_DISCLAIMER,
             GENERATED_NOTE,
             "Metadata-only papers contribute to corpus counts but never to excerpt-based findings.",
-            "AI-assisted items are optional, validated against cited excerpts and are not proof.",
+            "Potential gaps and research questions require validation against the cited papers and wider literature before being treated as established gaps.",
         ],
     }
 
@@ -256,7 +266,7 @@ def build_markdown_report(
         f"> **{EVIDENCE_DISCLAIMER}**",
         f"> {GENERATED_NOTE}",
         "",
-        "## 1. Research Topic Overview",
+        "## 1. Research Overview",
         f"- Research topic: {request.get('topic') or 'not provided'}",
         f"- Research question: {request.get('research_question') or 'not provided'}",
         f"- Discipline: {request.get('domain') or 'not provided'}",
@@ -266,7 +276,7 @@ def build_markdown_report(
         f"- Retrieved at: {record.get('retrieved_at') or 'not recorded'}",
         f"- Summary: {record.get('overview', '')}",
         "",
-        "## 2. Retrieved Literature Summary",
+        "## 2. Literature Landscape",
         f"- Unique retrieved records: {corpus_size}",
         f"- Records with abstracts: {coverage.get('papers_with_abstract', 0)}",
         f"- Records with retrieved open-access full text: {coverage.get('papers_full_text_retrieved', 0)}",
@@ -286,7 +296,7 @@ def build_markdown_report(
 
     lines += [
         "",
-        "## 3. Literature Coverage",
+        "### Corpus coverage and provenance",
         f"- Evidence excerpts extracted: {coverage.get('evidence_total', 0)} "
         f"(full text: {coverage.get('evidence_full_text', 0)}, abstract: {coverage.get('evidence_abstract', 0)}, metadata: {coverage.get('evidence_metadata', 0)})",
         f"- Author-reported limitation excerpts: {coverage.get('limitation_excerpts', 0)}",
@@ -310,7 +320,7 @@ def build_markdown_report(
         f"- Coverage note: {coverage_analysis.get('note', '')}",
         f"- Method note: {coverage_analysis.get('method_note', '')}",
         "",
-        "## 4. Dominant Research Themes",
+        "## 3. Research Themes",
     ]
     themes = record.get("themes") or []
     if themes:
@@ -320,6 +330,12 @@ def build_markdown_report(
                 f"papers: {', '.join(theme.get('paper_ids') or []) or 'none'}; "
                 f"terms: {', '.join(theme.get('terms') or []) or 'none'}; basis: {theme.get('basis', 'not recorded')}"
             )
+            if theme.get("explanation"):
+                lines.append(f"  - Basis explanation: {theme.get('explanation')}")
+            if theme.get("recurring") is False:
+                lines.append(
+                    "  - Observed in a single retrieved record only; not a recurring pattern in this corpus."
+                )
     else:
         lines.append("- No recurring research themes were detected in the retrieved metadata.")
     for item in record.get("ai_theme_interpretations") or []:
@@ -328,7 +344,7 @@ def build_markdown_report(
             f"[papers: {', '.join(item.get('paper_ids') or []) or 'none'}]"
         )
 
-    lines += ["", "## 5. Author-Reported Limitations (verbatim excerpts)"]
+    lines += ["", "## 4. Author-Reported Limitations"]
     limitations = record.get("limitations") or []
     if limitations:
         for ev in limitations:
@@ -338,7 +354,7 @@ def build_markdown_report(
             "- No explicit author-reported limitation excerpts were extracted from the retrieved corpus."
         )
 
-    lines += ["", "## 6. Author-Reported Future Directions (verbatim excerpts)"]
+    lines += ["", "## 5. Future Research Directions"]
     future_work = record.get("future_work") or []
     if future_work:
         for ev in future_work:
@@ -347,13 +363,7 @@ def build_markdown_report(
         lines.append(
             "- No explicit author-reported future-work excerpts were extracted from the retrieved corpus."
         )
-    for item in record.get("ai_future_work_interpretations") or []:
-        lines.append(
-            f"- AI-assisted future-work interpretation (verify against cited excerpts): {item.get('interpretation')} "
-            f"[papers: {', '.join(item.get('paper_ids') or []) or 'none'}]"
-        )
-
-    lines += ["", "## 7. Potential Research Gaps in the Retrieved Literature"]
+    lines += ["", "## 6. Potential Research Gaps"]
     gaps = record.get("gaps") or []
     if not gaps:
         lines.append(
@@ -362,17 +372,11 @@ def build_markdown_report(
         )
     for index, gap in enumerate(gaps, start=1):
         gap_cov = gap.get("evidence_coverage") or {}
-        origin = (
-            "AI-assisted synthesis (verify against cited evidence)"
-            if gap.get("ai_assisted")
-            else "deterministic evidence analysis"
-        )
         lines += [
-            f"### 7.{index}. {gap.get('title', 'Potential gap')}",
+            f"### 6.{index}. {gap.get('title', 'Potential gap')}",
             f"- Label: {gap.get('label', GAP_LABEL)}",
             f"- Gap class: {gap.get('gap_class_label') or gap.get('gap_class', 'explicit')} ({gap.get('gap_class', 'explicit')}) — {gap.get('gap_class_note', '')}",
             f"- Gap type: {gap.get('gap_type_label') or gap.get('gap_type', 'empirical')}",
-            f"- Origin: {origin}",
             f"- Evidence strength: {gap.get('evidence_strength', 'limited')}; confidence is not proof",
             f"- Confidence explanation: {gap.get('confidence_explanation', '')}",
             f"- Supporting papers: {gap.get('support_count', 0)}; excerpts: {len(gap.get('evidence') or [])}",
@@ -403,7 +407,7 @@ def build_markdown_report(
             )
         lines.append("")
 
-    lines += ["## 8. Suggested Research Questions (evidence-linked suggestions, not findings)"]
+    lines += ["## 7. Evidence-Backed Research Questions"]
     questions = record.get("questions") or []
     if not questions:
         lines.append(
@@ -414,8 +418,17 @@ def build_markdown_report(
         lines += [
             f"### {question.get('question', '')}",
             f"- Label: {question.get('label', 'Suggested research question')}",
-            f"- Origin: {'AI-assisted suggestion (verify)' if question.get('ai_assisted') else 'deterministic evidence analysis'}",
+            "- Status: Suggestion for further investigation, not an established finding",
             f"- Rationale: {question.get('rationale', '')}",
+        ]
+        if question.get("gap_title"):
+            lines.append(
+                f"- Related potential gap: {question.get('gap_title')}"
+                + (f" (ID: {question.get('gap_id')})" if question.get("gap_id") else "")
+            )
+        if question.get("research_direction"):
+            lines.append(f"- Possible research direction: {question.get('research_direction')}")
+        lines += [
             f"- Supporting papers: {refs}",
             f"- Evidence excerpts: {len(question.get('evidence') or [])}",
             f"- Disclaimer: {question.get('disclaimer', '')}",
@@ -425,7 +438,20 @@ def build_markdown_report(
             lines.extend(_evidence_markdown(ev))
         lines.append("")
 
-    lines += ["## 9. Evidence References"]
+    lines += ["", "## 8. Supporting Evidence"]
+    all_evidence = record.get("evidence") or []
+    if all_evidence:
+        lines.append(
+            f"- Excerpts below are verbatim (whitespace-collapsed) from the retrieved corpus only ({len(all_evidence)} excerpt(s))."
+        )
+        for ev in all_evidence:
+            lines.extend(_evidence_markdown(ev))
+    else:
+        lines.append(
+            "- No evidence excerpts were extracted from the retrieved corpus. Findings are never fabricated when excerpts are unavailable."
+        )
+
+    lines += ["", "## 9. References"]
     if references:
         for ref in references:
             lines.append(f"- **[{ref['key']}]** {ref['citation']}")
@@ -439,14 +465,15 @@ def build_markdown_report(
 
     lines += [
         "",
-        "## 10. Known Limitations and Unanswered Areas",
+        "## 10. Export",
+        "- Available export formats: Markdown (this file), JSON (machine-readable analysis record) and PDF via browser print/save.",
+        "- Exports contain only retrieved metadata, verbatim evidence excerpts and derived findings from this analysis; nothing is fabricated.",
         f"- {coverage.get('note', EVIDENCE_DISCLAIMER)}",
         f"- {GENERATED_NOTE}",
-        f"- Retrieved corpus size: {corpus_size} paper(s); metadata-only: {coverage.get('papers_metadata_only', 0)}; abstract-only: {coverage.get('papers_abstract_only', 0)}; full text retrieved: {coverage.get('papers_full_text_retrieved', 0)}.",
+        f"- Retrieved corpus scope: {corpus_size} paper(s); metadata-only: {coverage.get('papers_metadata_only', 0)}; abstract-only: {coverage.get('papers_abstract_only', 0)}; full text retrieved: {coverage.get('papers_full_text_retrieved', 0)}.",
         "- Full-text retrieval was limited to legally accessible open-access sources; paywalls were not bypassed.",
         "- Metadata-only papers contribute to corpus counts but never to excerpt-based findings.",
-        "- Suggested research questions require validation against the cited papers and wider literature before being treated as a research gap.",
-        f"- Optional local AI status: {(record.get('ai') or {}).get('status', 'not_requested')}. AI confidence is never proof.",
+        "- Evidence-backed research questions require validation against the cited papers and wider literature before being treated as a research gap.",
         "",
     ]
     return "\n".join(lines).strip() + "\n"

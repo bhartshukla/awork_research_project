@@ -319,7 +319,7 @@ class GapExplorerService:
         self._emit_stage(
             on_stage,
             "retrieval_started",
-            f"Searching {len(selected)} academic source(s) and collecting literature",
+            "Searching academic sources and collecting literature",
         )
 
         filters = SearchFilters(
@@ -406,7 +406,7 @@ class GapExplorerService:
         self._emit_stage(
             on_stage,
             "retrieval_completed",
-            f"Collected {len(raw_papers)} record(s) and deduplicated them to {len(ranked)} unique paper(s)",
+            f"Reviewing {len(ranked)} retrieved studies",
         )
         timeline.append(
             self._timeline_step(
@@ -453,7 +453,7 @@ class GapExplorerService:
             on_stage,
             "fulltext_completed",
             (
-                f"Checked open-access full text for {len(ranked)} paper(s); extracting available evidence"
+                "Examining available full text and abstracts"
                 if request.include_full_text
                 else "Full-text retrieval disabled; extracting evidence from abstracts and metadata"
             ),
@@ -464,7 +464,7 @@ class GapExplorerService:
                 (
                     f"Full-text retrieval checked for {len(ranked)} paper(s)"
                     if request.include_full_text
-                    else "Full-text retrieval was disabled for this analysis"
+                    else "Reviewing available abstracts and metadata"
                 ),
                 55,
             )
@@ -570,7 +570,7 @@ class GapExplorerService:
         self._emit_stage(
             on_stage,
             "evidence_extracted",
-            f"Extracted {len(limitations)} author-reported limitation(s) and {len(future_work)} future-work excerpt(s)",
+            "Examining author-reported limitations and future directions",
         )
         timeline.append(
             self._timeline_step(
@@ -594,12 +594,12 @@ class GapExplorerService:
         self._emit_stage(
             on_stage,
             "coverage_analyzed",
-            f"Analyzed the literature landscape and coverage across {coverage_analysis.corpus_size} paper(s)",
+            f"Organizing research themes and coverage across {coverage_analysis.corpus_size} studies",
         )
         self._emit_stage(
             on_stage,
             "gaps_derived",
-            f"Identified {len(gaps)} potential gap(s) in the retrieved literature and {len(questions)} research question(s)",
+            "Identifying potential research gaps and evidence-backed questions",
         )
         timeline.append(
             self._timeline_step(
@@ -723,18 +723,18 @@ class GapExplorerService:
             on_stage,
             "ai_checked" if request.use_ai else "ai_skipped",
             (
-                f"Optional local AI synthesis status: {ai_status.status}"
+                "Validating evidence links and findings"
                 if request.use_ai
-                else "Deterministic evidence analysis complete; optional AI not requested"
+                else "Finalizing your report"
             ),
         )
         timeline.append(
             self._timeline_step(
                 "ai_checked" if request.use_ai else "ai_skipped",
                 (
-                    f"Local AI status: {ai_status.status}"
+                    "Validating evidence links and findings"
                     if request.use_ai
-                    else "Local AI synthesis not requested"
+                    else "Finalizing your report"
                 ),
                 90,
             )
@@ -893,7 +893,7 @@ class GapExplorerService:
         timeline.append(
             self._timeline_step(
                 "completed",
-                "Analysis completed and saved to the identity-scoped workspace",
+                "Analysis completed and evidence trail finalized",
                 100,
             )
         )
@@ -907,7 +907,7 @@ class GapExplorerService:
         self._emit_stage(
             on_stage,
             "completed",
-            f"Analysis complete: {len(paper_records)} paper(s), {len(gaps)} potential gap(s), {len(questions)} research question(s)",
+            f"Finalizing your report: {len(paper_records)} study(ies), {len(gaps)} potential gap(s), {len(questions)} question(s)",
         )
 
         return {
@@ -1069,12 +1069,20 @@ class GapExplorerService:
                     details="Analysis failed before AI synthesis.",
                 ).model_dump(),
             }
+        # Public output is result-centric: never expose internal model names,
+        # endpoints, AI configuration or raw validation diagnostics.
+        public_results = dict(results)
+        public_results["ai"] = GapAIStatus().model_dump()
+        public_results["ai_theme_interpretations"] = []
+        public_results["ai_future_work_interpretations"] = []
+        public_request = request.model_dump()
+        public_request.pop("use_ai", None)
         return {
             "id": analysis_id,
             "createdAt": started_at,
             "updatedAt": utc_now_iso(),
-            "request": request.model_dump(),
-            **results,
+            "request": public_request,
+            **public_results,
         }
 
     async def start_analysis(

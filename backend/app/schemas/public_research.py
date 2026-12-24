@@ -106,6 +106,23 @@ class PublicResearchRequest(BaseModel):
         )
 
 
+
+class PublicResearchRequestSummary(BaseModel):
+    """Sanitized request echo for public results (no internal AI flags)."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    topic: str
+    research_question: Optional[str] = None
+    keywords: List[str] = Field(default_factory=list)
+    domain: Optional[str] = None
+    year_from: Optional[int] = None
+    year_to: Optional[int] = None
+    providers: Optional[List[str]] = None
+    max_papers: int = 12
+    include_full_text: bool = True
+
+
 class ResearchStage(BaseModel):
     """A real pipeline stage reported by the analysis engine."""
 
@@ -129,7 +146,7 @@ class PublicResearchAnalysis(BaseModel):
     id: str
     createdAt: str
     updatedAt: str
-    request: GapAnalysisRequest
+    request: PublicResearchRequestSummary
     status: str = "completed"  # completed | partial | no_results | failed
     gap_status: str = "insufficient_evidence"  # supported | insufficient_evidence
     evidence_status_message: str = ""

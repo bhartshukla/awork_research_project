@@ -322,16 +322,16 @@ def test_export_markdown_and_json_preserve_references_and_evidence(public_client
     assert "attachment" in md.headers["content-disposition"]
     text = md.text
     for heading in [
-        "## 1. Research Topic Overview",
-        "## 2. Retrieved Literature Summary",
-        "## 3. Literature Coverage",
-        "## 4. Dominant Research Themes",
-        "## 5. Author-Reported Limitations",
-        "## 6. Author-Reported Future Directions",
-        "## 7. Potential Research Gaps in the Retrieved Literature",
-        "## 8. Suggested Research Questions",
-        "## 9. Evidence References",
-        "## 10. Known Limitations and Unanswered Areas",
+        "## 1. Research Overview",
+        "## 2. Literature Landscape",
+        "## 3. Research Themes",
+        "## 4. Author-Reported Limitations",
+        "## 5. Future Research Directions",
+        "## 6. Potential Research Gaps",
+        "## 7. Evidence-Backed Research Questions",
+        "## 8. Supporting Evidence",
+        "## 9. References",
+        "## 10. Export",
     ]:
         assert heading in text
     assert "Potential gap in the retrieved literature" in text
@@ -361,6 +361,50 @@ def test_export_markdown_and_json_preserve_references_and_evidence(public_client
         headers={"X-Research-Session": token},
     )
     assert bad_format.status_code == 422
+
+
+
+def test_public_exports_hide_internal_ai_details(public_client: TestClient) -> None:
+    start_data = _start(public_client).json()
+    analysis_id, token = start_data["analysis_id"], start_data["session_token"]
+    status_data = _poll(public_client, analysis_id, token)
+    assert "use_ai" not in status_data["result"]["request"]
+    assert status_data["result"]["ai"]["model"] == ""
+
+    md = public_client.get(
+        f"{ENDPOINT}/analyses/{analysis_id}/export",
+        params={"format": "markdown"},
+        headers={"X-Research-Session": token},
+    )
+    assert md.status_code == 200
+    assert "## 1. Research Overview" in md.text
+    assert "## 10. Export" in md.text
+    assert "ollama" not in md.text.lower()
+    assert "ai-assisted" not in md.text.lower()
+    assert "deterministic evidence analysis" not in md.text.lower()
+
+    js = public_client.get(
+        f"{ENDPOINT}/analyses/{analysis_id}/export",
+        params={"format": "json"},
+        headers={"X-Research-Session": token},
+    )
+    assert js.status_code == 200
+    payload = js.json()
+    assert payload["report_sections"] == [
+        "Research Overview",
+        "Literature Landscape",
+        "Research Themes",
+        "Author-Reported Limitations",
+        "Future Research Directions",
+        "Potential Research Gaps",
+        "Evidence-Backed Research Questions",
+        "Supporting Evidence",
+        "References",
+        "Export",
+    ]
+    assert "ai_status" not in payload
+    assert "ai_theme_interpretations" not in payload
+    assert "ai_future_work_interpretations" not in payload
 
 
 def test_input_validation_rejects_invalid_public_requests(public_client: TestClient) -> None:
@@ -437,15 +481,22 @@ def test_local_ai_can_be_disabled_for_public_analyses(public_client: TestClient)
 
 
 def test_expired_jobs_are_purged_and_unavailable(public_client: TestClient) -> None:
+    import asyncio
+
+    from app.services.public_research.jobs import get_job_store
+
     start_data = _start(public_client).json()
     analysis_id, token = start_data["analysis_id"], start_data["session_token"]
     _poll(public_client, analysis_id, token)
-    job = public_research._jobs[analysis_id]
-    job.expires_mono = time.monotonic() - 1
+    store = get_job_store()
+    job = asyncio.run(store.get(analysis_id))
+    assert job is not None
+    job.expires_at = time.time() - 1
+    asyncio.run(store.save(job))
     assert public_client.get(
         f"{ENDPOINT}/analyses/{analysis_id}", headers={"X-Research-Session": token}
     ).status_code == 404
-    assert analysis_id not in public_research._jobs
+    assert asyncio.run(store.get(analysis_id)) is None
 
 
 def test_cors_preflight_allows_public_research_session_header(public_client: TestClient) -> None:

@@ -1,6 +1,6 @@
 from functools import lru_cache
 from typing import List
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -49,12 +49,25 @@ class Settings(BaseSettings):
 
     # Public, account-free Research Intelligence API
     PUBLIC_RESEARCH_ENABLED: bool = True
-    PUBLIC_RESEARCH_ALLOW_AI: bool = True
+    # Optional AI is internal/off by default for the public surface.
+    PUBLIC_RESEARCH_ALLOW_AI: bool = False
     PUBLIC_RESEARCH_MAX_ACTIVE_JOBS: int = 3
     PUBLIC_RESEARCH_JOB_TTL_SECONDS: int = 1800
     PUBLIC_RESEARCH_MAX_RETAINED_JOBS: int = 200
+    # Shared-state architecture: "memory" for single process/dev/tests,
+    # "redis" for multi-instance/load-balanced deployments.
+    PUBLIC_RESEARCH_JOB_STORE: str = "memory"
+    PUBLIC_RESEARCH_RATE_LIMIT_BACKEND: str = "memory"
+    PUBLIC_RESEARCH_MODE: str = "inline"
+    PUBLIC_RESEARCH_WORKER_POLL_SECONDS: float = 1.0
+    PUBLIC_RESEARCH_JOB_LEASE_SECONDS: int = 300
+    PUBLIC_RESEARCH_REDIS_PREFIX: str = "awork:public"
+    PUBLIC_RESEARCH_MAX_REQUEST_BYTES: int = 65536
+    REDIS_URL: str = "redis://localhost:6379/0"
+    TRUST_PROXY_HEADERS: bool = False
+    TRUSTED_PROXY_IPS: List[str] = Field(default_factory=list)
 
-    # In-memory sliding-window rate limits for public endpoints
+    # Sliding-window rate limits for public endpoints (per client)
     RATE_LIMIT_ENABLED: bool = True
     RATE_LIMIT_WINDOW_SECONDS: int = 60
     RATE_LIMIT_ANALYZE_PER_WINDOW: int = 6
@@ -70,6 +83,30 @@ class Settings(BaseSettings):
         val = v.lower().strip()
         if val not in allowed:
             raise ValueError(f"APP_ENV must be one of {allowed}")
+        return val
+
+    @field_validator("PUBLIC_RESEARCH_JOB_STORE")
+    @classmethod
+    def validate_job_store(cls, v: str) -> str:
+        val = (v or "memory").lower().strip()
+        if val not in {"memory", "redis"}:
+            raise ValueError("PUBLIC_RESEARCH_JOB_STORE must be 'memory' or 'redis'")
+        return val
+
+    @field_validator("PUBLIC_RESEARCH_RATE_LIMIT_BACKEND")
+    @classmethod
+    def validate_rate_limit_backend(cls, v: str) -> str:
+        val = (v or "memory").lower().strip()
+        if val not in {"memory", "redis"}:
+            raise ValueError("PUBLIC_RESEARCH_RATE_LIMIT_BACKEND must be 'memory' or 'redis'")
+        return val
+
+    @field_validator("PUBLIC_RESEARCH_MODE")
+    @classmethod
+    def validate_processing_mode(cls, v: str) -> str:
+        val = (v or "inline").lower().strip()
+        if val not in {"inline", "worker"}:
+            raise ValueError("PUBLIC_RESEARCH_MODE must be 'inline' or 'worker'")
         return val
 
     @property

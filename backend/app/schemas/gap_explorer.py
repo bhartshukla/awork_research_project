@@ -155,6 +155,9 @@ class GapEvidenceExcerpt(BaseModel):
     extraction_method: str
     page_number: Optional[int] = None  # only from exact PDF page text match; never inferred
     truncated: bool = False
+    original_excerpt: Optional[str] = None  # full sentence when the displayed excerpt is truncated
+    verbatim: bool = True
+    normalization: str = "whitespace_collapsed"
 
 
 class GapPaperRecord(BaseModel):
@@ -197,6 +200,9 @@ class GapTheme(BaseModel):
     paper_ids: List[str] = Field(default_factory=list)
     terms: List[str] = Field(default_factory=list)
     basis: str
+    explanation: str = ""
+    share: float = 0.0
+    recurring: bool = True
 
 
 class GapCoverage(BaseModel):
@@ -344,6 +350,9 @@ class GapQuestion(BaseModel):
     rationale: str = ""
     origin: str = "deterministic_evidence_analysis"
     ai_assisted: bool = False
+    gap_id: Optional[str] = None
+    gap_title: str = ""
+    research_direction: str = ""
     paper_ids: List[str] = Field(default_factory=list)
     evidence: List[GapEvidenceExcerpt] = Field(default_factory=list)
     disclaimer: str = (

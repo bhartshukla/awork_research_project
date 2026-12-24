@@ -1,18 +1,62 @@
 from fastapi import APIRouter, Depends
+from fastapi.responses import JSONResponse
 from app.core.config import Settings, get_settings
+from app.core.rate_limit import get_rate_limiter
 from app.integrations.firebase.client import init_firebase
-from app.schemas.common import HealthResponse, ServiceStatus, ServicesHealthResponse
+from app.schemas.common import (
+    HealthResponse,
+    ReadinessResponse,
+    ServiceStatus,
+    ServicesHealthResponse,
+)
 from app.services.ai.service import AIService
+from app.services.public_research.jobs import get_job_store
 
 router = APIRouter(tags=["Health"])
 
 
 @router.get("/health", response_model=HealthResponse)
 async def health_check(settings: Settings = Depends(get_settings)) -> HealthResponse:
+    """Liveness probe: process is up and serving HTTP."""
     return HealthResponse(
         status="ok",
         app_name=settings.APP_NAME,
         environment=settings.APP_ENV,
+    )
+
+
+@router.get("/health/live", response_model=HealthResponse)
+async def liveness_check(settings: Settings = Depends(get_settings)) -> HealthResponse:
+    return HealthResponse(
+        status="ok",
+        app_name=settings.APP_NAME,
+        environment=settings.APP_ENV,
+    )
+
+
+@router.get("/health/ready", response_model=ReadinessResponse)
+async def readiness_check() -> JSONResponse:
+    """Readiness probe: shared job state and rate limiter must be usable.
+
+    Returns only coarse component states (never hostnames, URLs or secrets).
+    """
+    checks: dict[str, str] = {}
+    try:
+        store_ok, _ = await get_job_store().health()
+    except Exception:
+        store_ok = False
+    checks["job_store"] = "ok" if store_ok else "unavailable"
+    try:
+        limiter_ok, _ = await get_rate_limiter().health()
+    except Exception:
+        limiter_ok = False
+    checks["rate_limiter"] = "ok" if limiter_ok else "unavailable"
+    ready = store_ok and limiter_ok
+    body = ReadinessResponse(status="ready" if ready else "not_ready", checks=checks)
+    return JSONResponse(
+        status_code=200 if ready else 503,
+        content=body.model_dump(),
+        headers={"Cache-Control": "no-store"},
     )
 
 

@@ -45,15 +45,20 @@ class ServiceUnavailableException(AppException):
         super().__init__(status.HTTP_503_SERVICE_UNAVAILABLE, "SERVICE_UNAVAILABLE", msg)
 
 
-async def app_exception_handler(_: Request, exc: AppException) -> JSONResponse:
+async def app_exception_handler(request: Request, exc: AppException) -> JSONResponse:
+    rid = getattr(request.state, "request_id", None)
+    error_payload = {
+        "code": exc.code,
+        "message": exc.message,
+        "details": exc.details,
+    }
+    headers = {}
+    if isinstance(rid, str) and rid:
+        error_payload["request_id"] = rid
+        headers["X-Request-ID"] = rid
     return JSONResponse(
         status_code=exc.status_code,
-        content={
-            "error": {
-                "code": exc.code,
-                "message": exc.message,
-                "details": exc.details,
-            }
-        },
+        content={"error": error_payload},
+        headers=headers or None,
     )
 

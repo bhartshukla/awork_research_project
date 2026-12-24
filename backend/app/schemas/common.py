@@ -8,6 +8,11 @@ class HealthResponse(BaseModel):
     environment: str
 
 
+class ReadinessResponse(BaseModel):
+    status: str
+    checks: Dict[str, str]
+
+
 class ServiceStatus(BaseModel):
     name: str
     configured: bool

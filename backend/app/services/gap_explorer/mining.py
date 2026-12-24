@@ -125,19 +125,95 @@ def clean_excerpt(text: str, max_chars: int = 650) -> Tuple[str, bool]:
     return cut.rstrip(" ,;:-") + "...", True
 
 
+_HEADING_START_RE = re.compile(
+    r"^(?:\d+(?:\.\d+)*\.?\s+)?"
+    r"(?:limitations?|future\s+(?:work|research|directions?|studies|perspectives)|"
+    r"discussion|conclusions?|references|bibliography|acknowledg(?:e)?ments?|appendix|"
+    r"supplementary|tables?|figures?|methods?|methodology|results?|introduction|"
+    r"background|related\s+work|data\s+availability|conflicts?\s+of\s+interest|funding|"
+    r"author\s+contributions?)\b",
+    re.I,
+)
+_CAPTION_START_RE = re.compile(
+    r"^(?:table|figure|fig\.|algorithm|listing|box)\s*\d+\b", re.I
+)
+_REFERENCE_START_RE = re.compile(
+    r"^(?:\[\d+\]|\(\d+\)|\d+\.\s+[A-Z][a-z]+|(?:[A-Z][A-Za-z'\u2019\-]+,\s+[A-Z]\.))"
+)
+_ABBREVIATION_RE = re.compile(
+    r"\b(e\.g|i\.e|et\s+al|vs|etc|cf|Fig|Figs|Eq|No|Dr|Mr|Mrs|Ms|Prof|U\.S|U\.K|approx|ca)\.",
+    re.I,
+)
+
+
+def _protect_abbreviations(text: str) -> str:
+    return _ABBREVIATION_RE.sub(
+        lambda match: match.group(0).replace(".", "\u2024"), text
+    )
+
+
+def _is_noise_sentence(sentence: str) -> bool:
+    """Reject headings, citation fragments, captions and table debris.
+
+    Extraction runs over PDF and XML section text that often contains
+    section-heading fragments, reference-list entries or table rows. Those
+    fragments are not author-stated limitations or future directions and must
+    never become evidence excerpts.
+    """
+    text = re.sub(r"\s+", " ", sentence or "").strip()
+    if len(text) < 25:
+        return True
+    if _ORGANIZATION_RE.search(text):
+        return True
+    alpha_chars = sum(1 for char in text if char.isalpha())
+    digit_chars = sum(1 for char in text if char.isdigit())
+    if alpha_chars < 20 or alpha_chars < digit_chars * 2:
+        return True
+    if text.count("|") >= 2:
+        return True
+    if _CAPTION_START_RE.match(text):
+        return True
+    if re.match(r"^(?:https?://|www\.)\S+$", text, re.I):
+        return True
+    words = re.findall(r"[A-Za-z][A-Za-z'\u2019\-]+", text)
+    if len(words) < 6:
+        return True
+    has_cue = bool(LIMITATION_CUE.search(text) or FUTURE_CUE.search(text))
+    ends_sentence = bool(re.search(r"[.!?][\"')\]]?$", text))
+    if _HEADING_START_RE.match(text) and not ends_sentence and len(words) <= 14:
+        return True
+    if not ends_sentence and len(words) <= 12:
+        title_like = sum(1 for word in words if word[0].isupper()) / len(words)
+        if title_like >= 0.6:
+            return True
+    if _REFERENCE_START_RE.match(text) and not has_cue:
+        if re.search(r"\b(?:19|20)\d{2}\b|\bdoi\b|\bet al\b", text, re.I):
+            return True
+    if re.search(r"\bdoi:\s*10\.\d{4,9}/", text, re.I) and not has_cue:
+        return True
+    if (
+        re.search(r"\bet al\.\s*,?\s*\(?(?:19|20)\d{2}\)?", text, re.I)
+        and len(words) < 22
+        and not has_cue
+    ):
+        return True
+    return False
+
+
 def split_sentences(text: str, min_len: int = 25) -> List[str]:
     if not text:
         return []
     sentences: List[str] = []
     for raw_line in re.split(r"[\r\n]+", text):
-        line = re.sub(r"^\s*(?:[\u2022\u25cf\u25aa*\-]+|\d+[.)])\s+", "", raw_line).strip()
+        line = re.sub(r"^\s*(?:[\u2022\u25cf\u25aa*\-\u2013\u2014]+|\d+[.)])\s+", "", raw_line).strip()
         line = re.sub(r"\s+", " ", line)
-        if not line:
+        if not line or _CAPTION_START_RE.match(line):
             continue
-        parts = re.split(r"(?<=[.!?])\s+(?=[A-Z0-9(\"'\[$])", line)
+        protected = _protect_abbreviations(line)
+        parts = re.split(r"(?<=[.!?])\s+(?=[A-Z0-9(\"'\[$])", protected)
         for part in parts:
-            part = part.strip()
-            if len(part) >= min_len:
+            part = part.replace("\u2024", ".").strip()
+            if len(part) >= min_len and not _is_noise_sentence(part):
                 sentences.append(part)
     return sentences
 
@@ -276,7 +352,7 @@ def mine_evidence(
         access_level: str,
         method: str,
     ) -> None:
-        if len(sentence.strip()) < 25:
+        if len(sentence.strip()) < 25 or _is_noise_sentence(sentence) or _ORGANIZATION_RE.search(sentence):
             return
         norm = re.sub(r"\s+", " ", sentence).strip().lower()
         if not norm or norm in seen_norm:
@@ -288,6 +364,7 @@ def mine_evidence(
         evidence_id = _stable_id(
             "ev", f"{paper.id}|{kind}|{section}|{access_level}|{norm}"
         )
+        full_sentence = re.sub(r"\s+", " ", sentence).strip()
         record = GapEvidenceExcerpt(
             id=evidence_id,
             paper_id=paper.id,
@@ -302,8 +379,11 @@ def mine_evidence(
             access_level=access_level,
             extracted_at=extracted_at,
             extraction_method=method,
-            page_number=exact_pdf_page_number(sentence, pdf_pages),
+            page_number=exact_pdf_page_number(full_sentence, pdf_pages),
             truncated=truncated,
+            original_excerpt=full_sentence if truncated else None,
+            verbatim=True,
+            normalization="punctuation_preserved_whitespace_collapsed",
         )
         if kind == "limitation":
             if len(limitations) < 10:
@@ -854,6 +934,14 @@ def analyze_coverage(
 
 
 def derive_themes(papers: Sequence[GapPaperRecord]) -> List[GapTheme]:
+    """Derive corpus-scoped themes from indexed topics, falling back to title terms.
+
+    Topics present in one record only are kept as non-recurring indexed metadata
+    so small corpora are not silently reduced, but they are ranked after recurring
+    topics and clearly labelled. A derived theme always carries an explanation of
+    its support in the retrieved corpus; it is never a global literature claim.
+    """
+    corpus_size = len(papers)
     topic_counts: Counter = Counter()
     topic_display: Dict[str, str] = {}
     topic_papers: Dict[str, List[str]] = {}
@@ -870,15 +958,35 @@ def derive_themes(papers: Sequence[GapPaperRecord]) -> List[GapTheme]:
             if key in _GENERIC_TOPIC_LABELS or key in seen_for_paper:
                 continue
             seen_for_paper.add(key)
-            topic_display.setdefault(key, label[:80])
+            if key not in topic_display:
+                display = label[:80]
+                if display.islower():
+                    display = display[:1].upper() + display[1:]
+                topic_display[key] = display
             topic_counts[key] += 1
             topic_papers.setdefault(key, []).append(paper.id)
 
     themes: List[GapTheme] = []
     if topic_counts:
-        ranked = sorted(topic_counts.items(), key=lambda item: (-item[1], item[0]))[:8]
+        ranked = sorted(
+            topic_counts.items(),
+            key=lambda item: (0 if item[1] >= 2 else 1, -item[1], item[0]),
+        )[:8]
         for key, count in ranked:
             label = topic_display[key]
+            recurring = count >= 2 or corpus_size == 1
+            share = round(count / corpus_size, 3) if corpus_size else 0.0
+            if recurring:
+                explanation = (
+                    f"Observed as an indexed topic in {count} of {corpus_size} retrieved "
+                    f"paper(s) ({round(share * 100)}% of the corpus). This is a corpus-scoped "
+                    "pattern and not a claim about the wider literature."
+                )
+            else:
+                explanation = (
+                    f"Indexed topic attached to {count} of {corpus_size} retrieved paper(s). "
+                    "It appears in one record only and is not a recurring pattern in this corpus."
+                )
             themes.append(
                 GapTheme(
                     id=_stable_id("theme", f"topic|{key}"),
@@ -887,6 +995,9 @@ def derive_themes(papers: Sequence[GapPaperRecord]) -> List[GapTheme]:
                     paper_ids=topic_papers.get(key, []),
                     terms=[label],
                     basis="indexed_topic",
+                    explanation=explanation,
+                    share=share,
+                    recurring=recurring,
                 )
             )
         return themes
@@ -900,49 +1011,107 @@ def derive_themes(papers: Sequence[GapPaperRecord]) -> List[GapTheme]:
                 continue
             term_counts[term] += 1
             term_papers.setdefault(term, []).append(paper.id)
-    recurring = [
-        (term, count)
-        for term, count in term_counts.items()
-        if count >= 2
-    ]
-    ranked_terms = sorted(recurring, key=lambda item: (-item[1], item[0]))[:8]
-    for term, count in ranked_terms:
-        themes.append(
-            GapTheme(
-                id=_stable_id("theme", f"title|{term}"),
-                label=term,
-                paper_count=count,
-                paper_ids=term_papers.get(term, []),
-                terms=[term],
-                basis="title_term_frequency",
+    recurring_terms = sorted(
+        [(term, count) for term, count in term_counts.items() if count >= 2],
+        key=lambda item: (-item[1], item[0]),
+    )[:8]
+    if recurring_terms:
+        for term, count in recurring_terms:
+            share = round(count / corpus_size, 3) if corpus_size else 0.0
+            label = term.replace("-", " ").title()
+            themes.append(
+                GapTheme(
+                    id=_stable_id("theme", f"title|{term}"),
+                    label=label,
+                    paper_count=count,
+                    paper_ids=term_papers.get(term, []),
+                    terms=[term],
+                    basis="title_term_frequency",
+                    explanation=(
+                        f"Recurring title term in {count} of {corpus_size} retrieved paper(s) "
+                        f"({round(share * 100)}% of the corpus). Title terms suggest a shared "
+                        "focus but do not establish a research theme beyond this corpus."
+                    ),
+                    share=share,
+                    recurring=True,
+                )
             )
-        )
+        return themes
+
+    # Last resort for single-record corpora: show non-recurring title terms honestly.
+    if corpus_size == 1:
+        single_terms = sorted(
+            ((term, count) for term, count in term_counts.items() if count >= 1),
+            key=lambda item: (-item[1], item[0]),
+        )[:5]
+        for term, count in single_terms:
+            label = term.replace("-", " ").title()
+            themes.append(
+                GapTheme(
+                    id=_stable_id("theme", f"title|{term}"),
+                    label=label,
+                    paper_count=count,
+                    paper_ids=term_papers.get(term, []),
+                    terms=[term],
+                    basis="title_term_single_record",
+                    explanation=(
+                        "Derived from title words of the single retrieved record. "
+                        "It is not a recurring pattern in the corpus."
+                    ),
+                    share=round(count / corpus_size, 3),
+                    recurring=False,
+                )
+            )
     return themes
 
 
 def _cluster_evidence(
     items: Sequence[Tuple[str, GapEvidenceExcerpt]]
 ) -> List[Dict[str, Any]]:
+    """Group excerpts that share specific salient terms without chaining.
+
+    Each new excerpt is compared with individual cluster members (not the
+    accumulated union of all cluster terms), so an unrelated excerpt can never
+    be pulled into a cluster through a chain of weak overlaps.
+    """
     clusters: List[Dict[str, Any]] = []
     for kind, evidence in items:
         terms = salient_terms(evidence.excerpt)
         best_idx: Optional[int] = None
-        best_score = 0
+        best_score = 0.0
         for idx, cluster in enumerate(clusters):
             if any(existing.id == evidence.id for _, existing in cluster["items"]):
                 continue
-            shared = terms & cluster["terms"]
-            strong = len(shared) >= 2 or any(len(term) >= 9 for term in shared)
+            best_overlap: Set[str] = set()
+            denominator = 1
+            for member_terms in cluster["member_terms"]:
+                shared = terms & member_terms
+                if len(shared) > len(best_overlap):
+                    best_overlap = shared
+                    denominator = max(1, min(len(terms), len(member_terms)))
+            strong = len(best_overlap) >= 2 or any(
+                len(term) >= 9 for term in best_overlap
+            )
             if not strong:
                 continue
-            score = len(shared)
+            overlap_ratio = len(best_overlap) / denominator
+            if len(best_overlap) < 3 and overlap_ratio < 0.2:
+                continue
+            score = len(best_overlap) + overlap_ratio
             if score > best_score:
                 best_score = score
                 best_idx = idx
         if best_idx is None:
-            clusters.append({"terms": set(terms), "items": [(kind, evidence)]})
+            clusters.append(
+                {
+                    "terms": set(terms),
+                    "member_terms": [set(terms)],
+                    "items": [(kind, evidence)],
+                }
+            )
         else:
             clusters[best_idx]["items"].append((kind, evidence))
+            clusters[best_idx]["member_terms"].append(set(terms))
             clusters[best_idx]["terms"].update(terms)
     return clusters
 
@@ -1167,7 +1336,7 @@ def _confidence_explanation(
         "metadata-level": sum(1 for ev in evidence_list if ev.access_level == "metadata"),
     }
     level_text = ", ".join(f"{count} {label}" for label, count in levels.items() if count)
-    origin_text = "AI-assisted synthesis" if ai_assisted else "deterministic evidence analysis"
+    origin_text = "AI-assisted synthesis" if ai_assisted else "derived from the cited evidence"
     type_text = GAP_TYPE_LABELS.get(gap_type, gap_type)
     if not type_cue_found:
         type_text += " (no strong type cue detected; default classification)"
@@ -1456,6 +1625,160 @@ def attach_contradictions_to_findings(
     return updated
 
 
+_LEAD_IN_NOISE_RE = re.compile(
+    r"^(?:however|nevertheless|nonetheless|still|yet|additionally|furthermore|"
+    r"moreover|finally|in\s+addition|specifically|in\s+particular),?\s+",
+    re.I,
+)
+_LIMITATION_LEAD_PATTERNS = [
+    re.compile(
+        r"^(?:one|a|the)\s+(?:major|main|key|primary|important|notable|potential|"
+        r"inherent|several|few)?\s*(?:limitations?|weakness(?:es)?|drawbacks?|"
+        r"shortcomings?)\s+(?:of|in)\s+(?:this|the|our|current)?\s*"
+        r"(?:study|paper|work|research|review|analysis|approach|model|method|system)?"
+        r"\s*(?:is|are|was|were|include[sd]?|lies?\s+in)?\s*(?:that\s+)?",
+        re.I,
+    ),
+    re.compile(
+        r"^(?:this|the|our|current)\s+(?:study|paper|work|research|review|analysis|"
+        r"approach|model|method|system)\s+(?:is|was|has\s+been|have\s+been)?\s*"
+        r"(?:limited|constrained|restricted)\s+(?:to|by|in)\s+",
+        re.I,
+    ),
+    re.compile(
+        r"^(?:we|the\s+authors?|this\s+study|the\s+study)\s+(?:only\s+)?"
+        r"(?:did\s+not|does\s+not|do\s+not|could\s+not|cannot|failed\s+to)\s+"
+        r"(?:consider|examine|include|address|account\s+for|capture|explore|test)\s+",
+        re.I,
+    ),
+]
+_FUTURE_LEAD_PATTERNS = [
+    re.compile(
+        r"^(?:future|further)\s+(?:research|work|studies|study|investigations?|"
+        r"efforts?|directions?|extensions?)\s+(?:should|must|needs?\s+to|could|will|"
+        r"may|ought\s+to)\s+",
+        re.I,
+    ),
+    re.compile(
+        r"^(?:future|further)\s+(?:research|work|study|studies|investigations?)\s+"
+        r"(?:is|are)\s+(?:needed|required|warranted|necessary)\s*(?:to|for|on|into)?\s*",
+        re.I,
+    ),
+    re.compile(
+        r"^(?:we|the\s+authors?|this\s+paper|this\s+study)\s+"
+        r"(?:recommend|recommends|suggest|suggests|call\s+for|calls\s+for|encourage|encourages)\s+"
+        r"(?:that\s+)?(?:future\s+(?:research|work|studies)\s+)?",
+        re.I,
+    ),
+    re.compile(
+        r"^(?:it\s+(?:is|remains)\s+(?:important|necessary|essential|critical)\s+to|"
+        r"there\s+is\s+a\s+need\s+(?:for|to))\s+",
+        re.I,
+    ),
+]
+
+
+def _focus_phrase_from_excerpt(excerpt: str, kind: str) -> str:
+    """Derive a concise topic phrase from an excerpt by removing cue lead-ins.
+
+    The phrase is only a shortened, cleaned prefix of an actual excerpt; it is
+    never generated or paraphrased beyond removing the reporting lead-in. Any
+    failure to produce a meaningful phrase returns an empty string so callers
+    can fall back to a neutral title.
+    """
+    text = re.sub(r"\s+", " ", excerpt or "").strip()
+    text = _LEAD_IN_NOISE_RE.sub("", text)
+    patterns = _LIMITATION_LEAD_PATTERNS if kind == "limitation" else _FUTURE_LEAD_PATTERNS
+    for pattern in patterns:
+        updated = pattern.sub("", text, count=1).strip()
+        if updated != text:
+            text = updated
+            break
+    text = re.sub(r"^(?:that|whether)\s+", "", text, flags=re.I).strip(" .,:;-\u2013\u2014")
+    text = re.sub(r"\s+", " ", text)
+    if len(text) > 88:
+        cut = text[:85]
+        if " " in cut:
+            cut = cut.rsplit(" ", 1)[0]
+        text = cut.rstrip(" ,;:-")
+    if len(text.split()) < 2 or len(re.findall(r"[A-Za-z]{3,}", text)) < 2:
+        return ""
+    return text[:1].upper() + text[1:]
+
+
+def _gap_title_and_description(
+    *, kind: str, evidence_list: Sequence[GapEvidenceExcerpt], terms: Sequence[str], support_count: int
+) -> Tuple[str, str]:
+    """Build a specific, corpus-scoped gap title and description from evidence.
+
+    Titles are derived from cleaned verbatim evidence lead-ins rather than
+    generic "recurring limitation" labels, so researchers can scan a report and
+    understand what each candidate gap is about. Nothing is invented: when no
+    meaningful phrase can be extracted, a neutral title naming the supporting
+    paper is used and the cited excerpts remain the authoritative content.
+    """
+    terms_phrase = ", ".join(terms[:4]) if terms else ""
+    first = evidence_list[0]
+    phrase = _focus_phrase_from_excerpt(first.excerpt, kind)
+    # Strip a trailing full stop so titles read as headings.
+    clean_phrase = phrase.rstrip(" .;:,-") if phrase else ""
+    kind_title_prefix = {
+        "limitation": "Author-reported limitation",
+        "future_work": "Author-reported future direction",
+        "mixed": "Author-reported limitation or future direction",
+    }[kind]
+    if support_count >= 2:
+        if clean_phrase:
+            title = f"{kind_title_prefix}: {clean_phrase}"
+        elif terms_phrase:
+            title = (
+                f"{kind_title_prefix} across {support_count} retrieved papers "
+                f"({terms_phrase})"
+            )
+        else:
+            title = f"{kind_title_prefix} reported across {support_count} retrieved papers"
+        if len(title) > 150:
+            title = title[:147].rstrip(" ,;:-") + "..."
+        kind_noun = {
+            "limitation": "limitations",
+            "future_work": "future-research needs",
+            "mixed": "limitations or future-research needs",
+        }[kind]
+        focus = f" related to {terms_phrase}" if terms_phrase else ""
+        description = (
+            f"{GAP_LABEL}: {support_count} retrieved papers explicitly state "
+            f"{kind_noun}{focus}. The excerpts are grouped because they share recurring "
+            "terms. Observed only in the retrieved corpus; this is not a claim that the "
+            "topic is absent from the wider literature. Inspect the cited excerpts for "
+            "exact wording and context."
+        )
+        return title, description
+
+    short_title = _publication_title(first.paper_title, 70)
+    if clean_phrase:
+        title = f"{kind_title_prefix}: {clean_phrase}"
+        if len(title) > 150:
+            title = title[:147].rstrip(" ,;:-") + "..."
+    else:
+        title = f'{kind_title_prefix} reported in "{short_title}"'
+    kind_noun = {
+        "limitation": "limitation",
+        "future_work": "future-research need",
+        "mixed": "limitation or future-research need",
+    }[kind]
+    article = "an" if kind_noun[0] in "aeiou" else "a"
+    section_label = first.section.replace("_", " ")
+    access_label = first.access_level.replace("_", " ")
+    description = (
+        f"{GAP_LABEL}: 1 retrieved paper explicitly states {article} {kind_noun} in its "
+        f"{section_label} ({access_label} evidence): \"{first.excerpt}\" "
+        "Observed only in the retrieved corpus; this is not a claim that the topic is "
+        "absent from the wider literature. This is a single-paper statement, so verify "
+        "it against the full paper and wider literature."
+    )
+    return title, description
+
+
 def build_gap_findings(
     limitations: Sequence[GapEvidenceExcerpt],
     future_work: Sequence[GapEvidenceExcerpt],
@@ -1498,39 +1821,16 @@ def build_gap_findings(
 
         terms = _top_cluster_terms(cluster_items)
         terms_phrase = ", ".join(terms[:4]) if terms else "the reported concern"
-        kind_phrase = {
-            "limitation": "author-stated limitation",
-            "future_work": "author-stated future-work need",
-            "mixed": "author-stated limitation or future-work need",
-        }[kind]
 
+        title, description = _gap_title_and_description(
+            kind=kind,
+            evidence_list=evidence_list,
+            terms=terms,
+            support_count=support_count,
+        )
         if support_count >= 2:
-            title = (
-                f"Recurring {kind_phrase.replace('author-stated ', '')} across "
-                f"{support_count} retrieved papers: {terms_phrase}"
-            )
-            description = (
-                f"{GAP_LABEL}: {support_count} retrieved papers explicitly state "
-                f"{kind_phrase.replace('author-stated ', 'author-stated ')} related to "
-                f"{terms_phrase}. Observed only in the retrieved corpus; this is not a "
-                "claim that the topic is absent from the wider literature."
-            )
             strength = "moderate"
         else:
-            first = evidence_list[0]
-            short_title = _publication_title(first.paper_title, 70)
-            label_word = {
-                "limitation": "Author-stated limitation",
-                "future_work": "Author-stated future-work need",
-                "mixed": "Author-stated limitation / future-work need",
-            }[kind]
-            title = f"{label_word} in \"{short_title}\""
-            description = (
-                f"{GAP_LABEL}: 1 retrieved paper explicitly states a {kind_phrase} "
-                f"in its {first.section.replace('_', ' ')} "
-                f"({first.access_level.replace('_', ' ')} evidence): \"{first.excerpt}\" "
-                "Observed only in the retrieved corpus; not a claim of global absence."
-            )
             strength = "limited"
 
         finding_id = _stable_id(
@@ -1593,7 +1893,17 @@ def build_gap_findings(
     findings.sort(
         key=lambda gap: (-gap.support_count, -len(gap.evidence), gap.id)
     )
-    return findings[:12]
+    deduped: List[GapFinding] = []
+    seen_titles: Set[str] = set()
+    for finding in findings:
+        key = re.sub(r"\s+", " ", finding.title).strip().lower().rstrip(".")
+        if key in seen_titles:
+            # The same evidence-derived focus was already surfaced; avoid
+            # duplicate candidate cards with identical titles.
+            continue
+        seen_titles.add(key)
+        deduped.append(finding)
+    return deduped[:12]
 
 
 def build_deterministic_questions(gaps: Sequence[GapFinding]) -> List[GapQuestion]:
@@ -1615,11 +1925,18 @@ def build_deterministic_questions(gaps: Sequence[GapFinding]) -> List[GapQuestio
             )
         else:
             first = gap.evidence[0]
-            question = (
-                f"How could the {kind_label} described in \""
-                f"{_publication_title(first.paper_title, 70)}\" be addressed or "
-                "tested in future research?"
-            )
+            focus = _focus_phrase_from_excerpt(first.excerpt, gap.kind).rstrip(" .;:,-")
+            if focus and len(focus) > 24:
+                question = (
+                    f"How could future research address the {kind_label} concerning "
+                    f"{focus} reported in \"{_publication_title(first.paper_title, 60)}\"?"
+                )
+            else:
+                question = (
+                    f"How could the {kind_label} reported in \""
+                    f"{_publication_title(first.paper_title, 70)}\" be addressed or "
+                    "tested in future research?"
+                )
         question_id = _stable_id("question", f"{gap.id}|{question}")
         questions.append(
             GapQuestion(
@@ -1632,6 +1949,12 @@ def build_deterministic_questions(gaps: Sequence[GapFinding]) -> List[GapQuestio
                 ),
                 origin="deterministic_evidence_analysis",
                 ai_assisted=False,
+                gap_id=gap.id,
+                gap_title=gap.title,
+                research_direction=(
+                    f"Test this direction in a study or evidence synthesis designed around the "
+                    f"reported concern ({gap.title}), then validate it against a broader literature search."
+                ),
                 paper_ids=list(gap.paper_ids),
                 evidence=list(gap.evidence[:3]),
             )
@@ -1916,6 +2239,9 @@ def validate_ai_suggestions(
                 ),
                 origin="ai_assisted_suggestion",
                 ai_assisted=True,
+                research_direction=(
+                    "Test this direction against the cited excerpts and a broader literature search."
+                ),
                 paper_ids=paper_ids,
                 evidence=evidence_list,
             )
