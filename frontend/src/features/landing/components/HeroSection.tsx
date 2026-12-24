@@ -133,7 +133,7 @@ export function HeroSection() {
                       : 'border-[#E5EAF2] bg-[#FAFBFE] text-[#334155]'
                   }`}
                 >
-                  <span className="text-[11px] font-semibold tabular-nums text-[#7A879C]">
+                  <span className="text-[11px] font-semibold tabular-nums text-[#566277]">
                     {String(index + 1).padStart(2, '0')}
                   </span>
                   {section}

@@ -161,7 +161,7 @@ export function ResearchForm({
           </h3>
           <p className="mt-1.5 text-xs leading-relaxed text-[#566277]">
             Available scholarly sources are queried automatically. If a source is unavailable or
-            rate-limited, your report shows the coverage limitation ? partial results are never
+            rate-limited, your report shows the coverage limitation — partial results are never
             presented as complete.
           </p>
         </div>
