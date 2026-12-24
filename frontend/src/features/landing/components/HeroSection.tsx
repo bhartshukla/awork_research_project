@@ -51,10 +51,7 @@ export function HeroSection() {
         </p>
 
         <form onSubmit={handleSubmit} className="mt-9 w-full max-w-[760px]" noValidate>
-          <label
-            htmlFor="hero-topic"
-            className="mb-2.5 block text-center text-sm font-semibold text-[#172033]"
-          >
+          <label htmlFor="hero-topic" className="sr-only">
             Research topic
           </label>
           <div className="flex flex-col gap-3 sm:flex-row">
@@ -75,7 +72,7 @@ export function HeroSection() {
                 placeholder="e.g., AI in early mental health detection"
                 className="h-[52px] w-full rounded-xl border border-[#CBD6E6] bg-white py-3 pl-11 pr-4 text-left text-[15px] text-[#172033] shadow-[0_8px_24px_-18px_rgba(16,27,53,0.45)] transition placeholder:text-[#7A879C] focus:border-[#3867F5] focus:outline-none focus:ring-4 focus:ring-[#3867F5]/15"
                 aria-invalid={error ? 'true' : undefined}
-                aria-describedby={error ? 'hero-topic-error' : 'hero-topic-hint'}
+                aria-describedby={error ? 'hero-topic-error' : undefined}
               />
             </div>
             <button
@@ -86,7 +83,7 @@ export function HeroSection() {
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
-          {error ? (
+          {error && (
             <p
               id="hero-topic-error"
               role="alert"
@@ -94,22 +91,8 @@ export function HeroSection() {
             >
               {error}
             </p>
-          ) : (
-            <p id="hero-topic-hint" className="mt-2.5 text-center text-xs text-[#566277]">
-              Optional details, refinements and filters are available on the research page.
-            </p>
           )}
         </form>
-
-        <div className="mt-6 flex flex-col items-center gap-1.5 text-xs font-medium text-[#566277] sm:flex-row sm:justify-center sm:gap-x-3">
-          <div className="flex items-center gap-2.5">
-            <span>Public access</span>
-            <span className="h-1 w-1 rounded-full bg-[#B7C3D6]" aria-hidden="true" />
-            <span>No account required</span>
-          </div>
-          <span className="hidden h-1 w-1 rounded-full bg-[#B7C3D6] sm:block" aria-hidden="true" />
-          <span>Evidence stays attached to every finding</span>
-        </div>
       </div>
     </section>
   );
