@@ -106,12 +106,21 @@ async def _enforce_rate_limit(
     if not settings.RATE_LIMIT_ENABLED:
         return
     client = extract_client_ip(request, settings)
-    allowed, retry_after = await get_rate_limiter().acheck(
-        f"{bucket}:{client}",
-        limit=limit,
-        window_seconds=float(settings.RATE_LIMIT_WINDOW_SECONDS),
-        max_tracked_keys=settings.RATE_LIMIT_MAX_TRACKED_CLIENTS,
-    )
+    try:
+        allowed, retry_after = await get_rate_limiter().acheck(
+            f"{bucket}:{client}",
+            limit=limit,
+            window_seconds=float(settings.RATE_LIMIT_WINDOW_SECONDS),
+            max_tracked_keys=settings.RATE_LIMIT_MAX_TRACKED_CLIENTS,
+        )
+    except Exception:
+        # Fail closed with a safe retryable response when the shared limiter
+        # backend is unreachable (never expose backend details).
+        raise AppException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "RATE_LIMIT_UNAVAILABLE",
+            "The research service is temporarily unavailable. Please retry shortly.",
+        )
     if not allowed:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
