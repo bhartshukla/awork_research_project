@@ -11,12 +11,9 @@ export function LandingFooter() {
           <Link
             to="/"
             aria-label="AWORK.RE home"
-            className="inline-flex items-center gap-2.5 rounded-md"
+            className="inline-flex items-center rounded-xl bg-white px-3 py-2"
           >
-            <img src="/awork-logo.svg" alt="" className="h-7 w-7" aria-hidden="true" />
-            <span className="text-[17px] font-bold tracking-[-0.035em] text-white">
-              AWORK<span className="text-[#7EA0FF]">.RE</span>
-            </span>
+            <img src="/logo.png" alt="" className="h-14 w-auto" aria-hidden="true" />
           </Link>
           <p className="mt-3 text-sm leading-relaxed text-[#9FB0C9]">
             Academic Research Intelligence Platform for evidence-backed research gap discovery.

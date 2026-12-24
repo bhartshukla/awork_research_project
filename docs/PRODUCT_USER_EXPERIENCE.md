@@ -27,7 +27,7 @@ There are no `/login`, `/dashboard`, `/workspace`, `/projects`, `/billing` scree
 2. Topic input with placeholder and helper text; inline validation for topics shorter than 3 characters (“Enter a research topic of at least 3 characters.”).
 3. Primary CTA **“Discover Research Gaps”** navigates to `/research?topic=...&autostart=1`.
 4. Secondary links: **Start Research** → `/research`; navigation anchors: Research Intelligence, How It Works, Academic Sources, About, FAQ.
-5. Report preview card shows the exact 10 section names as an **illustrative structure** with an explicit note that no real papers/counts/findings are shown until an analysis runs.
+5. Hero content is centered in a single column with no report preview image card; the ten-section report remains documented on the research page before/while starting an analysis.
 6. FAQ answers: what AWORK.RE does, evidence-first approach, whether AI is required, session data handling, and why gaps are labelled potential (no internal component names).
 
 ### Step 2 — Research Intake (`/research`)
@@ -110,7 +110,7 @@ Report header includes topic/status/disclaimer and section navigation with the e
 
 ## 6. Visual & Content Guidelines
 
-- Colors: deep navy `#101B35`, primary blue `#3867F5`/`#2F5AD9`, muted body `#475467`/`#566277`, borders `#E5EAF2`, surfaces white/`#F6F8FC`. Muted label colors must meet WCAG AA on their backgrounds (hero preview numbers updated to `#566277`).
+- Colors: deep navy `#101B35`, primary blue `#3867F5`/`#2F5AD9`, muted body `#475467`/`#566277`, borders `#E5EAF2`, surfaces white/`#F6F8FC`. Muted label colors must meet WCAG AA on their backgrounds.
 - Typography: tight tracking hero, readable 15–17px body, tabular numerals for step numbers.
 - Copy rules:
   - Say “academic sources” / “scholarly sources” in public UI; never expose provider/model/endpoint/queue/store names.

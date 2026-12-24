@@ -32,9 +32,9 @@
 
 ### 4.1 Homepage (`/`)
 
-- Clear hero headline (“Don't just find research. Discover what research is missing.”), topic input and CTA navigating to `/research`.
+- Clear centered hero headline (“Don't just find research. Discover what research is missing.”), topic input and CTA navigating to `/research`; no preview image card in the hero.
+- Site branding uses `frontend/public/logo.png` for the logo and `frontend/public/favicon.png` for favicons (no SVG logo/favicon assets).
 - Explanation of the workflow, academic sources, evidence-first approach, FAQ, privacy/session facts and final CTA.
-- Illustrative 10-section report structure preview (clearly marked illustrative — no fake data).
 - Navigation only to public sections; no dashboard/login/workspace destinations.
 
 ### 4.2 Research Page (`/research`)

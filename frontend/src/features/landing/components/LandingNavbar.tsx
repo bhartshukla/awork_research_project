@@ -64,10 +64,7 @@ export function LandingNavbar() {
             aria-label="AWORK.RE home"
             className="inline-flex min-h-11 shrink-0 items-center gap-2.5 rounded-md"
           >
-            <img src="/awork-logo.svg" alt="" className="h-7 w-7" aria-hidden="true" />
-            <span className="text-[17px] font-bold tracking-[-0.035em] text-[#101B35]">
-              AWORK<span className="text-[#3867F5]">.RE</span>
-            </span>
+            <img src="/logo.png" alt="" className="h-14 w-auto" aria-hidden="true" />
           </Link>
 
           <nav aria-label="Main navigation" className="hidden items-center gap-7 lg:flex">
@@ -115,12 +112,9 @@ export function LandingNavbar() {
               to="/"
               aria-label="AWORK.RE home"
               onClick={() => setMobileOpen(false)}
-              className="inline-flex min-h-11 items-center gap-2.5 rounded-md"
+              className="inline-flex min-h-11 items-center rounded-md bg-white px-2.5 py-1.5"
             >
-              <img src="/awork-logo.svg" alt="" className="h-7 w-7" aria-hidden="true" />
-              <span className="text-[17px] font-bold tracking-[-0.035em] text-[#101B35]">
-                AWORK<span className="text-[#3867F5]">.RE</span>
-              </span>
+              <img src="/logo.png" alt="" className="h-14 w-auto" aria-hidden="true" />
             </Link>
             <button
               ref={closeRef}

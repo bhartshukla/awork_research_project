@@ -59,6 +59,8 @@ describe('public LandingPage', () => {
     expect(screen.queryByText(/welcome back/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/guest workspace/i)).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: "Don't just find research. Discover what research is missing." })).toBeInTheDocument();
+    expect(document.querySelector('img[src="/logo.png"]')).toBeInTheDocument();
+    expect(document.querySelector('img[src$=".svg"]')).not.toBeInTheDocument();
   });
 
   it('requires a topic in the hero and navigates to the research page with the topic', () => {
