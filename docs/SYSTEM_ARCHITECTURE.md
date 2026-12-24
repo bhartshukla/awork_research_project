@@ -1,58 +1,131 @@
-# System Architecture (Current)
+# System Architecture — AWORK.RE
 
-## Overview
+## 1. Overview
 
-- **Frontend:** React 18 + Vite + TypeScript + Tailwind CSS. The public UI lives in `frontend/src/features/landing` and `frontend/src/features/research`; there is no auth provider, router guard, sidebar, dashboard, guest workspace or Firestore/Firebase client code.
-- **Backend:** Python FastAPI modular monolith (`backend/app/api`, `services`, `integrations`, `repositories`, `schemas`, `core`).
-- **AI:** Optional local Ollama integration only. Public analyses default to `use_ai=false`; `PUBLIC_RESEARCH_ALLOW_AI=false` rejects AI requests. No paid LLM API is used.
+AWORK.RE is a public, account-free research intelligence platform with a stateless-capable FastAPI backend, a React/Vite/Tailwind frontend, pluggable shared state, and an optional standalone worker for queued analyses.
 
-## Frontend routing
+```text
+ Browser (public)
+   │  GET / (static SPA)                GET/POST /api/v1/research-intelligence/*
+   ▼                                              │
+ Frontend (React + Vite build)  ── HTTPS ──►  API (FastAPI / Uvicorn, N instances)
+   • Landing page                                 │  • strict validation, rate limit, session auth
+   • Research form / progress / report            │  • job store + limiter interfaces
+   • sessionStorage: analysis_id + token only     ▼
+   • no auth, no dashboard            ┌─────────────────────────────┐
+                                      │ Shared state (JobStore /    │
+                                      │ RateLimiter interfaces)     │
+                                      │  memory (single process)    │
+                                      │  redis  (multi-instance)    │
+                                      └────────────┬────────────────┘
+                                                   │ queue + leases + job records
+                                                   ▼
+                                      Worker process(es) (optional, worker mode)
+                                        python -m app.workers.public_research_worker
+                                                   │
+                                                   ▼
+                                      GapExplorerService pipeline
+                                        academic providers → dedupe/rank →
+                                        open-access full-text → evidence mining →
+                                        themes/coverage/gaps/questions → report
+```
 
-Defined in `frontend/src/app/router.tsx`:
+## 2. Components
 
-- `/` — public landing page (`LandingPage`) with a topic input that navigates to `/research?topic=...&autostart=1`.
-- `/research` — public research workspace (`ResearchPage`) with the intake form, real staged progress, results report, evidence inspection and export.
-- `*` — redirects to `/`.
+### 2.1 Frontend (`frontend/`)
 
-The frontend keeps only the active temporary job reference (`analysis_id`, `session_token`, topic, start time) in `sessionStorage` so a reload can reattach. It never stores results or identity. A `404` from the poll/export endpoint clears the stored session and shows an expiry message. `frontend/src/services/api.ts` uses no auth interceptor.
+- React 18 + Vite 6 + TypeScript + Tailwind CSS 4.
+- Routes: `/` (landing), `/research` (public research experience), `*` → `/`.
+- No auth provider, no Firebase client, no workspace/dashboard code, no API interceptors with credentials.
+- `src/services/api.ts`: Axios client; base URL from `VITE_API_BASE_URL` (default `http://localhost:8000/api/v1`); sends `X-Research-Session` on status/export; no `use_ai` field.
+- `src/features/research/researchSession.ts`: stores only temporary session reference in `sessionStorage`; never stores report data.
+- Report renderer: `ResearchReport.tsx` with exact 10 sections; gap evidence expandable; export via blob download or print.
+- Provider onboarding/status UI intentionally removed: sources are used automatically and partial failures are disclosed in the report.
+- Production image: multi-stage Node build → nginx serving `dist/` with SPA fallback and `/api/` proxy to `api:8000`.
 
-## Public research flow
+### 2.2 Backend (`backend/app/`)
 
-1. `ResearchPage` loads provider status from `GET /api/v1/research-intelligence/providers`.
-2. Submitting calls `POST /api/v1/research-intelligence/analyses`; the backend validates with `PublicResearchRequest` (no account/project fields allowed), rate limits, checks active-job and retention caps, and queues an asyncio task that runs `GapExplorerService.run_public_analysis` with a real stage callback.
-3. The client polls `GET /api/v1/research-intelligence/analyses/{id}` with `X-Research-Session` until status is `completed` or `failed`, displaying actual backend stage labels (no estimated percentages).
-4. `ResearchReport` renders Overview, Literature Landscape, Research Themes, Research Limitations, Future Directions, Potential Research Gaps (prominent, expandable), Research Questions, Supporting Evidence, References and Export.
-5. Export downloads Markdown or JSON from `GET /api/v1/research-intelligence/analyses/{id}/export?format=...`; PDF uses `window.print()` with print CSS that keeps gap evidence visible.
+- **API routers:** `app/api/v1/public_research.py` (public account-free API), `health.py`, plus legacy authenticated routers retained for compatibility (`auth`, `projects`, `research`, `papers`, `pdf`, `ai`, `notes`, `reports`, `citations`, `activity`, `evidence`, `gap_explorer`, `workspace`).
+- **Public schemas:** `app/schemas/public_research.py` — strict request (`extra="forbid"`), sanitized request summary, job start/status, analysis response.
+- **Public state:**
+  - `app/services/public_research/jobs.py`: `JobStore` ABC, `MemoryJobStore`, `RedisJobStore`, `ResearchJobRecord`, token hashing/verification, store factory/config.
+  - `app/services/public_research/runner.py`: shared job execution (`execute_research_job`, `run_one_worker_job`), stage persistence.
+  - `app/workers/public_research_worker.py`: optional long-running worker with graceful shutdown and polling.
+- **Rate limiting:** `app/core/rate_limit.py` — `SlidingWindowRateLimiter` (memory, thread-safe) and `RedisRateLimiter` (Lua-backed sorted set), `configure_rate_limiter`, `extract_client_ip` with trusted-proxy awareness.
+- **Research engine:** `app/services/gap_explorer/`:
+  - `service.py`: orchestration, stage callbacks, public result sanitization (`run_public_analysis`), provider resolution.
+  - `mining.py`: deterministic evidence extraction, themes, coverage facets, gaps, questions, optional AI validation.
+  - `fulltext.py`: bounded open-access full-text retrieval (PDF/JATS) with URL/SSRF/size/type safety.
+  - `ai_synthesis.py`: optional internal local AI adapter (never required).
+- **Academic integrations:** `app/integrations/academic/` for OpenAlex, Semantic Scholar, Crossref, arXiv, Europe PMC, PubMed, CORE (optional key), DOAJ, optional Unpaywall OA lookup; shared HTTP resilience (timeouts, bounded retries/backoff, 429 handling, caching, provider state).
+- **Reports:** `app/services/research_intelligence/report.py` builds deterministic Markdown/JSON 10-section exports and references from retrieved metadata only.
+- **Core:** `app/core/config.py` (Pydantic settings), `exceptions.py` (structured errors with request IDs), `logging.py`.
+- **Application shell (`app/main.py`):** lifespan configures shared state and closes it on shutdown; public body-size middleware (413); CORS allow-list including `X-Research-Session`/`X-Request-ID`; request ID + security headers middleware; disciplined exception handlers (no stack traces or internal details).
 
-## Public research API design
+## 3. Public Request Flow
 
-- `backend/app/api/v1/public_research.py`: public router, temporary in-memory job store, session-token checks (constant-time compare, same `404` for unknown ID and wrong token), TTL expiry, active-job and retained-job bounds, safe error responses.
-- `backend/app/schemas/public_research.py`: strict request validation (`extra="forbid"`), stage and job schemas; response is the same evidence-preserving analysis shape as Gap Explorer, with no `userId`.
-- `backend/app/core/rate_limit.py`: in-memory per-client sliding-window limiter returning `429` with `Retry-After`.
-- `backend/app/services/research_intelligence/report.py`: deterministic Markdown and JSON export builders preserving references and evidence provenance.
-- `backend/app/main.py`: CORS configured with `Authorization`, `Content-Type` and `X-Research-Session`; generic unhandled-exception handler returns safe JSON without stack traces.
-- **Persistence:** none for public analyses. Nothing is written to Firestore or the local development JSON store, and workspace export/reset do not see public jobs.
-- **Operational limitation:** jobs and rate-limit counters are process-local memory, so the public API is intended for a single backend worker process (or sticky routing). Restarting the process discards active jobs; they expire after `PUBLIC_RESEARCH_JOB_TTL_SECONDS` (default 1800 s).
+1. Client `POST /api/v1/research-intelligence/analyses` with validated JSON.
+2. Backend enforces rate limit (per resolved client), validates providers, loads job store, purges expired jobs.
+3. Generates `analysis_id` (UUID) and `session_token` (32-byte URL-safe random); stores only SHA-256 hash in job record with expiry.
+4. Atomically creates record enforcing active/retained limits.
+5. **Inline mode (default):** schedules an asyncio task executing the pipeline; stores task only for process lifecycle tracking. **Worker mode:** enqueues job ID; `202` returns `status="queued"`.
+6. Runner executes `GapExplorerService.run_public_analysis` with `on_stage` callback; appends real stage labels and persists to store.
+7. Client polls `GET /analyses/{id}` with `X-Research-Session`; identical 404 for unknown/missing/wrong token.
+8. On completion, result is persisted on the job record; client renders report.
+9. Export `GET /analyses/{id}/export?format=markdown|json` verifies session and builds export from stored analysis.
+10. TTL expiry purges records; late saves never resurrect deleted/expired jobs.
 
-## Evidence engine (shared by public and legacy APIs)
+## 4. Shared-State Architecture
 
-- **Provider layer** (`backend/app/integrations/academic/`): OpenAlex, Semantic Scholar, Crossref, arXiv, Europe PMC, PubMed, CORE (optional), DOAJ, and optional Unpaywall OA-location lookup. Shared timeouts, bounded retries, `Retry-After`/429 handling, GET caching, provider state tracking and DOI/title normalization.
-- **Services** (`backend/app/services/gap_explorer/`):
-  - `fulltext.py`: bounded concurrent open-access full-text retrieval (PDF and JATS XML), safe public URL validation (SSRF protection), size/type limits, section splitting, caching.
-  - `mining.py`: verbatim excerpt mining with provenance, deterministic themes/coverage/gaps/questions, optional AI JSON parsing with evidence validation and claim rejection.
-  - `ai_synthesis.py`: optional local Ollama adapter; never required.
-  - `service.py`: orchestration — retrieval → dedupe/rank → full-text enrichment → evidence mining → deterministic findings → optional validated AI suggestions. `run_public_analysis` runs the pipeline with stage callbacks and without persistence.
-- **Evidence rules:** findings are labeled **“Potential gap in the retrieved literature”**; excerpts are verbatim with paper ID, DOI/canonical URL, provider(s), year, section, excerpt, access level, extraction timestamp and extraction method; optional page number only from an exact unique match against extracted per-page text and never inferred. Coverage and confidence describe only the retrieved corpus. AI outputs are labeled suggestions/interpretations, rejected if not grounded in cited excerpts or if they assert global absence/novelty, and never overwrite deterministic findings.
+| Concern | Interface | Memory backend | Redis backend |
+| --- | --- | --- | --- |
+| Job records, TTL, capacity | `JobStore` | `MemoryJobStore` | `RedisJobStore` |
+| Rate limits | limiter `acheck`/`health`/`close` | `SlidingWindowRateLimiter` | `RedisRateLimiter` |
+| Queue + leases | `enqueue`, `claim_next` | in-process deque + lease map | Redis list + lease keys + sorted set |
+| Readiness | `health()` | always ok | PING / connection check |
 
-## Legacy authenticated backend (kept, not used by public frontend)
+- Redis keys are namespaced by `PUBLIC_RESEARCH_REDIS_PREFIX` (default `awork:public`): `:job:{id}`, `:jobs` (expiry zset), `:active` (zset), `:queue` (list), `:leases` (zset), `:lease:{id}` (string), and `:ratelimit:<bucket>:<client>` + `:seq`.
+- Capacity checks and saves use Redis Lua scripts for atomicity.
+- Tokens are never stored plaintext.
+- The `redis` Python package is optional; imports are lazy. Missing/unreachable Redis causes `/health/ready` to return `503` with coarse states and public endpoints fail closed with safe 503 responses.
 
-- Routers remain under `/api/v1`: health, auth, projects, research, papers, pdf, ai, notes, reports, citations, activity, evidence, gap_explorer, workspace.
-- `gap_explorer` endpoints require auth and persist analyses in `gap_analyses` via `UserScopedRepository` (Firestore when configured, local JSON store otherwise).
-- These routes are retained for backward compatibility and internal reuse; the public product does not depend on Firebase or expose those screens.
+## 5. Runtime Topologies
 
-## Key design rules
+### 5.1 Local / single process (default)
 
-- **Source-first:** factual research outputs must be traceable to retrieved sources/evidence.
-- No fabricated citations, metadata, excerpts, statistics or percentages.
-- Provider failures degrade gracefully and are shown to the user; partial results remain usable.
-- Public analyses never require authentication or create persistent user data.
+`PUBLIC_RESEARCH_JOB_STORE=memory`, `PUBLIC_RESEARCH_RATE_LIMIT_BACKEND=memory`, `PUBLIC_RESEARCH_MODE=inline`.
+Correct for development, tests and single-instance deployments. Restart discards in-flight jobs; no multi-instance correctness.
+
+### 5.2 Multi-instance / load balanced
+
+`PUBLIC_RESEARCH_JOB_STORE=redis`, `PUBLIC_RESEARCH_RATE_LIMIT_BACKEND=redis`, `PUBLIC_RESEARCH_MODE=worker`; API instances and workers share `REDIS_URL` and prefix. Any API instance can serve status/export; workers compete for queue entries with leases. Frontend/API require no sticky sessions.
+
+### 5.3 Reverse proxy / load balancer
+
+Terminate TLS and forward to API instances. Set `TRUST_PROXY_HEADERS=true` and list trusted proxy IPs in `TRUSTED_PROXY_IPS` (`["*"]` only when API is not directly exposed). The right-most non-proxy `X-Forwarded-For` hop is used for rate limiting.
+
+## 6. Health & Graceful Shutdown
+
+- `GET /api/v1/health` and `/health/live`: process is up; `200`.
+- `GET /api/v1/health/ready`: checks job store and limiter health; `200` with `{"status":"ready","checks":{"job_store":"ok","rate_limiter":"ok"}}` or `503` with `not_ready`/`unavailable`; never exposes Redis URLs/hostnames/secrets.
+- `/api/v1/health/services`: legacy detailed service info (kept for compatibility; not linked from public frontend). Avoid exposing publicly in production if provider configuration details are sensitive.
+- Lifespan `shutdown_public_state`: cancels tracked inline tasks, waits for them, closes job store and limiter clients. Worker handles SIGINT/SIGTERM, stops polling and closes state.
+
+## 7. Trust Boundaries & Data Handling
+
+- Public browser ↔ API: untrusted input; strict validation, body limit, rate limit, session token, CORS allow-list.
+- API ↔ academic sources/full-text URLs: external content is untrusted; safe URL validation and SSRF/metadata protections; extracted text is treated as data (prompt-injection isolation for optional AI).
+- API/worker ↔ shared store: trusted infrastructure; session tokens hashed; results contain only retrieved/derived content.
+- Legacy authenticated API: remains for compatibility, not linked in the public UI; uses Firebase or local fallback store, not part of public correctness.
+
+## 8. Deployment Artifacts
+
+- `backend/Dockerfile` (API image; worker overrides command), `backend/requirements.txt`, `backend/requirements-redis.txt`.
+- `frontend/Dockerfile`, `frontend/nginx.conf` (SPA fallback, `/api/` proxy, gzip, security headers).
+- `docker-compose.yml`: Redis + API + worker + nginx frontend on `:8080`; API not published directly; API readiness healthcheck; frontend depends on API health.
+- See `DEPLOYMENT_GUIDE.md`, `SCALABILITY_AND_LOAD_BALANCING.md` and `JOB_PROCESSING_ARCHITECTURE.md`.
+
+## 9. Honest Verification Status
+
+- Verified locally: memory job store/inline mode, mocked Redis job store/rate limiter unit tests, public API integration tests, frontend unit/lint/build, Playwright Chromium mocked E2E/a11y/mobile, live full-stack Chromium browser journey with real backend.
+- Unverified locally: live Redis integration, Docker/Compose build/run, multi-instance behind a real load balancer, real worker processes against Redis (infrastructure absent in this workspace). These must be exercised in the target environment using the checks in `TESTING_STRATEGY.md`.
