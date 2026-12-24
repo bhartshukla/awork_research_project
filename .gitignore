@@ -31,6 +31,12 @@ backend/.env.local
 service-account*.json
 serviceAccountKey.json
 
+# Frontend test artifacts
+frontend/test-results/
+frontend/playwright-report/
+frontend/blob-report/
+frontend/e2e-output*.txt
+
 # Builds
 dist/
 frontend/dist/
