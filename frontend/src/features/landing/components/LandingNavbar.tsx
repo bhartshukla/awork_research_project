@@ -1,16 +1,64 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
 import { NAV_LINKS } from '../content';
 
 const ctaClass =
-  'inline-flex min-h-11 items-center justify-center rounded-lg bg-[#3867F5] font-semibold text-white transition-colors hover:bg-[#2F5AD9]';
+  'inline-flex min-h-11 items-center justify-center rounded-lg bg-[#3867F5] font-semibold text-white shadow-[0_12px_28px_-16px_rgba(56,103,245,0.9)] transition-colors hover:bg-[#2F5AD9]';
 
 export function LandingNavbar() {
+  const location = useLocation();
+  const isLanding = location.pathname === '/';
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [activeSection, setActiveSection] = useState('');
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!isLanding) {
+      setActiveSection('');
+      return;
+    }
+
+    const sectionIds = NAV_LINKS.map((item) => item.href.replace(/^#/, ''));
+    let frame = 0;
+
+    const updateActiveSection = () => {
+      frame = 0;
+      let current = '';
+      let closestTop = Number.NEGATIVE_INFINITY;
+      for (const id of sectionIds) {
+        const element = document.getElementById(id);
+        if (!element) continue;
+        const top = element.getBoundingClientRect().top;
+        if (top <= 140 && top > closestTop) {
+          closestTop = top;
+          current = id;
+        }
+      }
+      setActiveSection(current);
+    };
+
+    const scheduleUpdate = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(updateActiveSection);
+    };
+
+    updateActiveSection();
+    window.addEventListener('scroll', scheduleUpdate, { passive: true });
+    window.addEventListener('resize', scheduleUpdate);
+    return () => {
+      window.removeEventListener('scroll', scheduleUpdate);
+      window.removeEventListener('resize', scheduleUpdate);
+      if (frame) window.cancelAnimationFrame(frame);
+    };
+  }, [isLanding]);
+
+  useEffect(() => {
+    if (!isLanding || !location.hash) return;
+    setActiveSection(decodeURIComponent(location.hash.slice(1)));
+  }, [isLanding, location.hash]);
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -55,28 +103,49 @@ export function LandingNavbar() {
     };
   }, [mobileOpen]);
 
+  const resolveHref = (href: string) => (isLanding ? href : `/${href}`);
+  const isActive = (href: string) =>
+    isLanding && activeSection === href.replace(/^#/, '');
+
   return (
     <>
       <header className="sticky top-0 z-50 border-b border-[#E5EAF2] bg-white/95 backdrop-blur">
-        <div className="mx-auto flex h-[68px] w-full max-w-[1240px] items-center justify-between gap-4 px-4 sm:px-8 lg:px-10">
+        <div className="mx-auto flex h-[68px] w-full max-w-[1240px] items-center justify-between gap-3 px-4 sm:px-8 lg:px-10">
           <Link
             to="/"
             aria-label="AWORK.RE home"
             className="inline-flex min-h-11 shrink-0 items-center gap-2.5 rounded-md"
           >
-            <img src="/logo.png" alt="" className="h-14 w-auto" aria-hidden="true" />
+            <img src="/logo.png" alt="" className="h-12 w-auto sm:h-14" aria-hidden="true" />
           </Link>
 
-          <nav aria-label="Main navigation" className="hidden items-center gap-7 lg:flex">
-            {NAV_LINKS.map((item) => (
-              <a
-                key={item.href}
-                href={`/${item.href}`}
-                className="rounded-md py-2 text-[13.5px] font-medium text-[#566277] transition-colors hover:text-[#172033]"
-              >
-                {item.label}
-              </a>
-            ))}
+          <nav aria-label="Main navigation" className="hidden items-center gap-5 lg:flex xl:gap-7">
+            {NAV_LINKS.map((item) => {
+              const active = isActive(item.href);
+              return (
+                <a
+                  key={item.href}
+                  href={resolveHref(item.href)}
+                  aria-current={active ? 'location' : undefined}
+                  onClick={() => {
+                    if (isLanding) setActiveSection(item.href.replace(/^#/, ''));
+                  }}
+                  className={`relative rounded-md px-1 py-2 text-[13.5px] font-medium transition-colors ${
+                    active
+                      ? 'text-[#101B35]'
+                      : 'text-[#566277] hover:text-[#172033]'
+                  }`}
+                >
+                  {item.label}
+                  <span
+                    className={`absolute inset-x-1 -bottom-[9px] h-0.5 rounded-full bg-[#3867F5] transition-opacity ${
+                      active ? 'opacity-100' : 'opacity-0'
+                    }`}
+                    aria-hidden="true"
+                  />
+                </a>
+              );
+            })}
           </nav>
 
           <div className="flex items-center gap-2">
@@ -114,7 +183,7 @@ export function LandingNavbar() {
               onClick={() => setMobileOpen(false)}
               className="inline-flex min-h-11 items-center rounded-md bg-white px-2.5 py-1.5"
             >
-              <img src="/logo.png" alt="" className="h-14 w-auto" aria-hidden="true" />
+              <img src="/logo.png" alt="" className="h-12 w-auto sm:h-14" aria-hidden="true" />
             </Link>
             <button
               ref={closeRef}
@@ -129,16 +198,28 @@ export function LandingNavbar() {
 
           <nav aria-label="Mobile navigation" className="flex-1 overflow-y-auto px-4 py-6 sm:px-8">
             <div className="space-y-1">
-              {NAV_LINKS.map((item) => (
-                <a
-                  key={item.href}
-                  href={`/${item.href}`}
-                  onClick={() => setMobileOpen(false)}
-                  className="flex min-h-12 items-center rounded-lg px-3 text-[17px] font-semibold text-[#172033] transition-colors hover:bg-[#F6F8FC]"
-                >
-                  {item.label}
-                </a>
-              ))}
+              {NAV_LINKS.map((item) => {
+                const active = isActive(item.href);
+                return (
+                  <a
+                    key={item.href}
+                    href={resolveHref(item.href)}
+                    aria-current={active ? 'location' : undefined}
+                    onClick={() => {
+                      if (isLanding) setActiveSection(item.href.replace(/^#/, ''));
+                      setMobileOpen(false);
+                    }}
+                    className={`flex min-h-12 items-center justify-between rounded-lg px-3 text-[17px] font-semibold transition-colors ${
+                      active
+                        ? 'bg-[#EEF2FF] text-[#1F3F9E]'
+                        : 'text-[#172033] hover:bg-[#F6F8FC]'
+                    }`}
+                  >
+                    {item.label}
+                    {active && <span className="h-1.5 w-1.5 rounded-full bg-[#3867F5]" aria-hidden="true" />}
+                  </a>
+                );
+              })}
             </div>
 
             <div className="mt-8 border-t border-[#E5EAF2] pt-6">

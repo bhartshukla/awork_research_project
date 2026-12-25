@@ -1,16 +1,22 @@
 {
-  "name": "AWORK.RE — AI-Powered Academic Research & Intelligence Workspace",
+  "name": "AWORK.RE — Academic Research Intelligence",
   "short_name": "AWORK.RE",
-  "description": "Research Smarter. Discover Deeper. Create Better. Discover academic knowledge, analyze research papers, organize literature, and generate structured research reports.",
+  "description": "Evidence-backed research gap discovery: explore academic literature, inspect author-reported limitations and develop traceable research questions.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#f8fafc",
-  "theme_color": "#1e3a8a",
-  "orientation": "portrait",
+  "background_color": "#F6F8FC",
+  "theme_color": "#101B35",
   "icons": [
     {
       "src": "/favicon.png",
       "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/favicon-32.png",
+      "sizes": "32x32",
       "type": "image/png",
       "purpose": "any"
     },

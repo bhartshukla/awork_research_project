@@ -1,8 +1,19 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: 'Arimo', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --color-ink: #101b35;
+  --color-ink-soft: #172033;
+  --color-brand: #3867f5;
+  --color-brand-strong: #2f5ad9;
+  --color-brand-soft: #eef2ff;
+  --color-line: #e5eaf2;
+  --color-surface: #f6f8fc;
+}
+
 @layer base {
   html {
-    font-family: 'Arimo', sans-serif;
+    font-family: var(--font-sans);
   }
 
   body {

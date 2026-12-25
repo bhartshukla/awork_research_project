@@ -1,6 +1,18 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, Search } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowRight,
+  BookOpen,
+  CircleHelp,
+  FileText,
+  Lightbulb,
+  Quote,
+  Search,
+} from 'lucide-react';
+import { HERO_WORKFLOW } from '../content';
+
+const FLOW_ICONS = [Search, BookOpen, Quote, Lightbulb, CircleHelp];
 
 export function HeroSection() {
   const navigate = useNavigate();
@@ -31,7 +43,7 @@ export function HeroSection() {
       <div className="relative mx-auto flex w-full max-w-[1160px] flex-col items-center px-5 pb-16 pt-14 text-center sm:px-8 sm:pb-20 sm:pt-20 lg:pb-24 lg:pt-24">
         <p className="inline-flex items-center gap-2 rounded-full border border-[#D5DFF3] bg-white/85 px-3.5 py-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#2F5AD9] shadow-[0_8px_26px_-18px_rgba(16,27,53,0.45)] backdrop-blur sm:gap-2.5 sm:px-4 sm:text-[11px] sm:tracking-[0.18em]">
           <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#3867F5]" aria-hidden="true" />
-          Evidence-backed research gap discovery
+          Academic Research Intelligence
         </p>
 
         <h1
@@ -44,10 +56,10 @@ export function HeroSection() {
           </span>
         </h1>
 
-        <p className="mt-6 max-w-[620px] text-pretty text-[16px] leading-[1.75] text-[#475467] sm:text-[17px]">
-          Enter a research topic to explore real academic literature, understand existing
-          studies, inspect author-reported limitations and identify potential research gaps
-          backed by inspectable evidence.
+        <p className="mt-6 max-w-[660px] text-pretty text-[16px] leading-[1.75] text-[#475467] sm:text-[17px]">
+          Explore academic literature, understand existing studies, inspect author-reported
+          limitations and identify potential research gaps supported by evidence from retrieved
+          papers.
         </p>
 
         <form onSubmit={handleSubmit} className="mt-9 w-full max-w-[760px]" noValidate>
@@ -93,6 +105,67 @@ export function HeroSection() {
             </p>
           )}
         </form>
+
+        <div className="mt-6 flex flex-col items-center gap-4 sm:flex-row sm:gap-6">
+          <a
+            href="#how-it-works"
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-semibold text-[#1F3F9E] transition-colors hover:bg-[#EEF2FF] hover:text-[#101B35]"
+          >
+            See How It Works
+            <ArrowDown className="h-4 w-4" aria-hidden="true" />
+          </a>
+          <span className="hidden h-4 w-px bg-[#CBD6E6] sm:block" aria-hidden="true" />
+          <p className="text-sm font-medium text-[#334155]">
+            Real academic sources. Inspectable evidence. Transparent limitations.
+          </p>
+        </div>
+
+        <div className="mt-12 w-full max-w-[980px] rounded-2xl border border-[#DCE4F0] bg-white/85 p-4 text-left shadow-[0_24px_60px_-46px_rgba(16,27,53,0.5)] backdrop-blur sm:p-5">
+          <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#2F5AD9]">
+              Illustrative research workflow
+            </p>
+            <p className="text-[11px] text-[#566277]">
+              Evidence stays attached from source record to research question
+            </p>
+          </div>
+          <ol className="mt-4 grid gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+            {HERO_WORKFLOW.map((step, index) => {
+              const Icon = FLOW_ICONS[index];
+              return (
+                <li
+                  key={step.label}
+                  className="relative flex items-start gap-2.5 rounded-xl border border-[#E5EAF2] bg-[#FAFBFE] px-3 py-3 lg:flex-col lg:gap-2"
+                >
+                  <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EEF2FF] text-[#2F5AD9] lg:mt-0">
+                    <Icon className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-[13px] font-semibold leading-snug text-[#101B35]">
+                      {step.label}
+                    </span>
+                    <span className="mt-0.5 block text-[11px] leading-snug text-[#566277]">
+                      {step.concept}
+                    </span>
+                  </span>
+                  {index < HERO_WORKFLOW.length - 1 && (
+                    <span
+                      className="absolute -right-[9px] top-1/2 z-10 hidden h-4 w-4 -translate-y-1/2 items-center justify-center rounded-full border border-[#DCE4F0] bg-white text-[#7A879C] lg:inline-flex"
+                      aria-hidden="true"
+                    >
+                      <ArrowRight className="h-2.5 w-2.5" />
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+          <p className="mt-3 flex items-start gap-1.5 text-[11px] leading-relaxed text-[#566277]">
+            <FileText className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
+            Illustrative product concepts only. No papers, findings or references are shown until
+            you run an analysis on real retrieved records.
+          </p>
+        </div>
       </div>
     </section>
   );

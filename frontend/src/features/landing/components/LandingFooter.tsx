@@ -1,43 +1,124 @@
-import { Link } from 'react-router-dom';
-import { NAV_LINKS } from '../content';
+import { Link, useLocation } from 'react-router-dom';
 
-const FOOTER_LINKS = [...NAV_LINKS, { label: 'Start Research', href: '/research' }];
+const EXPLORE_LINKS = [
+  { label: 'Research Intelligence', href: '#product' },
+  { label: 'How It Works', href: '#how-it-works' },
+  { label: 'Research Capabilities', href: '#capabilities' },
+  { label: 'Academic Sources', href: '#sources' },
+];
+
+const PLATFORM_LINKS = [
+  { label: 'Start Research', href: '/research' },
+  { label: 'Evidence & Methodology', href: '#approach' },
+  { label: 'FAQ', href: '#faq' },
+];
+
+const INFORMATION_LINKS = [
+  { label: 'Research Limitations', href: '/research-limitations' },
+  { label: 'Privacy Information', href: '/privacy' },
+  { label: 'Terms of Use', href: '/terms' },
+];
 
 export function LandingFooter() {
+  const location = useLocation();
+  const isLanding = location.pathname === '/';
+  const resolveSectionHref = (href: string) =>
+    href.startsWith('#') && !isLanding ? `/${href}` : href;
+
   return (
-    <footer className="bg-[#0B1427] py-10 text-[#C7D2E4]">
-      <div className="mx-auto flex w-full max-w-[1240px] flex-col gap-8 px-5 sm:px-8 lg:flex-row lg:items-start lg:justify-between lg:px-10">
-        <div className="max-w-md">
-          <Link
-            to="/"
-            aria-label="AWORK.RE home"
-            className="inline-flex items-center rounded-xl bg-white px-3 py-2"
-          >
-            <img src="/logo.png" alt="" className="h-14 w-auto" aria-hidden="true" />
-          </Link>
-          <p className="mt-3 text-sm leading-relaxed text-[#9FB0C9]">
-            Academic Research Intelligence Platform for evidence-backed research gap discovery.
-            No source. No unsupported factual claim.
-          </p>
+    <footer className="bg-[#0B1427] pb-8 pt-12 text-[#C7D2E4] sm:pt-14">
+      <div className="mx-auto w-full max-w-[1240px] px-5 sm:px-8 lg:px-10">
+        <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-[1.55fr_1fr_1fr_1fr] lg:gap-8">
+          <div className="max-w-sm">
+            <Link
+              to="/"
+              aria-label="AWORK.RE home"
+              className="inline-flex items-center rounded-xl bg-white px-3 py-2"
+            >
+              <img src="/logo.png" alt="" className="h-12 w-auto" aria-hidden="true" />
+            </Link>
+            <p className="mt-4 text-sm font-semibold text-white">Academic Research Intelligence Platform</p>
+            <p className="mt-2 text-[13px] leading-relaxed text-[#9FB0C9]">
+              Evidence-backed research gap discovery. Explore real academic literature, inspect
+              author-reported limitations and develop research questions you can trace back to
+              retrieved papers.
+            </p>
+          </div>
+
+          <nav aria-label="Explore links">
+            <h2 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#8FA1BC]">
+              Explore
+            </h2>
+            <ul className="mt-4 space-y-2.5 text-sm">
+              {EXPLORE_LINKS.map((item) => (
+                <li key={item.href}>
+                  <a
+                    href={resolveSectionHref(item.href)}
+                    className="rounded-md py-0.5 text-[#C7D2E4] transition-colors hover:text-white"
+                  >
+                    {item.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+
+          <nav aria-label="Platform links">
+            <h2 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#8FA1BC]">
+              Platform
+            </h2>
+            <ul className="mt-4 space-y-2.5 text-sm">
+              {PLATFORM_LINKS.map((item) => (
+                <li key={item.href}>
+                  {item.href.startsWith('/') ? (
+                    <Link
+                      to={item.href}
+                      className="rounded-md py-0.5 text-[#C7D2E4] transition-colors hover:text-white"
+                    >
+                      {item.label}
+                    </Link>
+                  ) : (
+                    <a
+                      href={resolveSectionHref(item.href)}
+                      className="rounded-md py-0.5 text-[#C7D2E4] transition-colors hover:text-white"
+                    >
+                      {item.label}
+                    </a>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </nav>
+
+          <nav aria-label="Information links">
+            <h2 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#8FA1BC]">
+              Information
+            </h2>
+            <ul className="mt-4 space-y-2.5 text-sm">
+              {INFORMATION_LINKS.map((item) => (
+                <li key={item.href}>
+                  <Link
+                    to={item.href}
+                    className="rounded-md py-0.5 text-[#C7D2E4] transition-colors hover:text-white"
+                  >
+                    {item.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
         </div>
 
-        <nav aria-label="Footer navigation" className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-          {FOOTER_LINKS.map((item) => (
-            <Link
-              key={item.href}
-              to={item.href.startsWith('#') ? `/${item.href}` : item.href}
-              className="rounded-md py-1 text-[#C7D2E4] transition-colors hover:text-white"
-            >
-              {item.label}
-            </Link>
-          ))}
-        </nav>
-      </div>
-      <div className="mx-auto mt-8 w-full max-w-[1240px] border-t border-white/10 px-5 pt-5 text-xs text-[#8FA1BC] sm:px-8 lg:px-10">
-        <p>
-          AWORK.RE retrieves real academic metadata and accessible content. Findings describe only
-          the retrieved corpus and are not proof that research is absent or that a paper is correct.
-        </p>
+        <div className="mt-10 flex flex-col gap-3 border-t border-white/10 pt-6 text-xs leading-relaxed text-[#8FA1BC] sm:flex-row sm:items-start sm:justify-between">
+          <p>
+            AWORK.RE retrieves real academic metadata and accessible content. Findings describe only
+            the retrieved corpus and are not proof that research is absent or that a paper is
+            correct. Always verify against the cited sources.
+          </p>
+          <p className="shrink-0 sm:text-right">
+            &copy; {new Date().getFullYear()} AWORK.RE. All rights reserved.
+          </p>
+        </div>
       </div>
     </footer>
   );

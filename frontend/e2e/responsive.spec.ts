@@ -59,4 +59,27 @@ test.describe('public research responsive behaviour (mobile)', () => {
       page.getByRole('heading', { level: 2, name: 'Potential Research Gaps', exact: true })
     ).toBeVisible();
   });
+
+  test('mobile navigation, FAQ and policy pages fit without horizontal overflow', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Open navigation' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Site navigation' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('navigation', { name: 'Mobile navigation' }).getByRole('link', { name: 'FAQ' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page).toHaveURL(/#faq$/);
+
+    const question = page.getByRole('button', { name: 'Does a missing topic mean no research exists?' });
+    await question.click();
+    await expect(page.getByText(/Absence from retrieved results is never treated as proof/i)).toBeVisible();
+
+    for (const path of ['/research-limitations', '/privacy', '/terms']) {
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth + 1
+      );
+      expect(overflow, `${path} should not overflow horizontally`).toBe(false);
+    }
+  });
 });

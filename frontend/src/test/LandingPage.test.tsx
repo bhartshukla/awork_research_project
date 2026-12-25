@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import { LandingPage } from '../features/landing/LandingPage';
@@ -30,10 +30,10 @@ describe('public LandingPage', () => {
 
     const nav = screen.getByRole('navigation', { name: 'Main navigation' });
     for (const label of [
-      'Research Intelligence',
+      'Product',
       'How It Works',
-      'Academic Sources',
-      'About',
+      'Research Sources',
+      'Our Approach',
       'FAQ',
     ]) {
       expect(screen.getAllByRole('link', { name: label }).length).toBeGreaterThan(0);
@@ -41,11 +41,11 @@ describe('public LandingPage', () => {
 
     const navLinks = Array.from(nav.querySelectorAll('a')).map((link) => link.getAttribute('href'));
     expect(navLinks).toEqual([
-      '/#research-intelligence',
-      '/#how-it-works',
-      '/#sources',
-      '/#about',
-      '/#faq',
+      '#product',
+      '#how-it-works',
+      '#sources',
+      '#approach',
+      '#faq',
     ]);
 
     const ctas = screen.getAllByRole('link', { name: 'Start Research' });
@@ -58,9 +58,98 @@ describe('public LandingPage', () => {
     ).not.toBeInTheDocument();
     expect(screen.queryByText(/welcome back/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/guest workspace/i)).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: "Don't just find research. Discover what research is missing." })).toBeInTheDocument();
+
+    expect(
+      screen.getByRole('heading', { name: "Don't just find research. Discover what research is missing." })
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Real academic sources\. Inspectable evidence\. Transparent limitations\./)).toBeInTheDocument();
+    expect(screen.getByText('Illustrative research workflow')).toBeInTheDocument();
+    for (const step of [
+      'Research Topic',
+      'Academic Papers',
+      'Research Evidence',
+      'Potential Gaps',
+      'Research Questions',
+    ]) {
+      expect(screen.getByText(step)).toBeInTheDocument();
+    }
     expect(document.querySelector('img[src="/logo.png"]')).toBeInTheDocument();
     expect(document.querySelector('img[src$=".svg"]')).not.toBeInTheDocument();
+  });
+
+  it('renders the complete product narrative, evidence scope, sources and comparison sections', () => {
+    renderLanding();
+
+    expect(
+      screen.getByRole('heading', {
+        level: 2,
+        name: 'Research begins with a question. Better research begins with evidence.',
+      })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'From a research topic to evidence-backed questions.' })
+    ).toBeInTheDocument();
+    for (const step of [
+      'Search Academic Literature',
+      'Understand the Research Landscape',
+      'Inspect Author-Reported Evidence',
+      'Identify Potential Research Gaps',
+      'Develop Research Questions',
+    ]) {
+      expect(screen.getByRole('heading', { level: 3, name: step })).toBeInTheDocument();
+    }
+
+    for (const capability of [
+      'Literature Landscape',
+      'Author-Reported Limitations',
+      'Future Research Directions',
+      'Potential Research Gap Discovery',
+      'Evidence-Linked Research Questions',
+      'Evidence Trail and References',
+    ]) {
+      expect(screen.getByRole('heading', { level: 3, name: capability })).toBeInTheDocument();
+    }
+
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Research intelligence you can inspect, not just accept.' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/A missing topic in retrieved results does not prove that research does not exist globally\./)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/never claims full-text analysis when only metadata or an abstract was available/i)
+    ).toBeInTheDocument();
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Built on real academic sources.' })).toBeInTheDocument();
+    for (const provider of [
+      'OpenAlex',
+      'Semantic Scholar',
+      'Crossref',
+      'arXiv',
+      'Europe PMC',
+      'PubMed',
+      'DOAJ',
+      'CORE',
+      'Unpaywall',
+    ]) {
+      expect(screen.getByRole('heading', { level: 3, name: provider })).toBeInTheDocument();
+    }
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Who should use AWORK.RE?' })).toBeInTheDocument();
+    for (const audience of ['Undergraduate Students', 'Postgraduate Students', 'Academic Researchers']) {
+      expect(screen.getByRole('heading', { level: 3, name: audience })).toBeInTheDocument();
+    }
+
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Built for evidence-linked discovery, not just retrieval or chat.' })
+    ).toBeInTheDocument();
+    expect(screen.getByRole('table')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'AWORK.RE research intelligence workflow' })).toBeInTheDocument();
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Responsible research intelligence.' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Your next research question could start with a gap.' })
+    ).toBeInTheDocument();
   });
 
   it('requires a topic in the hero and navigates to the research page with the topic', () => {
@@ -82,8 +171,13 @@ describe('public LandingPage', () => {
     );
   });
 
-  it('explains the evidence scope and lets visitors expand FAQ answers', () => {
+  it('explains the evidence scope and lets visitors expand all 15 FAQ answers', () => {
     renderLanding();
+
+    const faqSection = document.getElementById('faq');
+    expect(faqSection).not.toBeNull();
+    const faqButtons = within(faqSection as HTMLElement).getAllByRole('button');
+    expect(faqButtons).toHaveLength(15);
 
     const question = screen.getByRole('button', {
       name: 'Does a missing topic mean no research exists?',
@@ -91,7 +185,45 @@ describe('public LandingPage', () => {
     expect(question).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(question);
     expect(question).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText(/Absence from retrieved results is never treated as proof/i)).toBeInTheDocument();
-    expect(screen.getByText(/Potential gap in the retrieved literature/i)).toBeInTheDocument();
+    expect(screen.getByText(/Absence from retrieved results is never treated as proof/i)).toBeVisible();
+    expect(screen.getAllByText(/Potential gap in the retrieved literature/i).length).toBeGreaterThan(0);
+    expect(screen.getByText(/Does AWORK\.RE use AI\?/i)).toBeInTheDocument();
+  });
+
+  it('opens and closes the accessible mobile navigation menu', () => {
+    renderLanding();
+
+    const trigger = screen.getByRole('button', { name: 'Open navigation' });
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(trigger);
+
+    const dialog = screen.getByRole('dialog', { name: 'Site navigation' });
+    expect(dialog).toBeInTheDocument();
+    expect(within(dialog).getByRole('navigation', { name: 'Mobile navigation' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('link', { name: 'Start Research' })).toHaveAttribute('href', '/research');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close navigation' }));
+    expect(screen.queryByRole('dialog', { name: 'Site navigation' })).not.toBeInTheDocument();
+  });
+
+  it('links the footer to grounded policy pages and real internal sections', () => {
+    renderLanding();
+
+    const footer = screen.getByRole('contentinfo');
+    expect(within(footer).getByRole('link', { name: 'Research Limitations' })).toHaveAttribute(
+      'href',
+      '/research-limitations'
+    );
+    expect(within(footer).getByRole('link', { name: 'Privacy Information' })).toHaveAttribute(
+      'href',
+      '/privacy'
+    );
+    expect(within(footer).getByRole('link', { name: 'Terms of Use' })).toHaveAttribute('href', '/terms');
+    expect(within(footer).getByRole('link', { name: 'Start Research' })).toHaveAttribute('href', '/research');
+    expect(within(footer).getByRole('link', { name: 'How It Works' })).toHaveAttribute(
+      'href',
+      '#how-it-works'
+    );
+    expect(within(footer).getByText(new RegExp(`© ${new Date().getFullYear()} AWORK\\.RE`))).toBeInTheDocument();
   });
 });

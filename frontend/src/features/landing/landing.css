@@ -1,15 +1,23 @@
-/* Scoped presentation rules for the public AWORK.RE landing page. */
+/* Scoped design tokens and presentation rules for the public AWORK.RE surfaces. */
 
 .landing-page {
   --landing-navy: #101b35;
+  --landing-navy-deep: #0b1427;
   --landing-blue: #3867f5;
   --landing-blue-strong: #2f5ad9;
   --landing-blue-bright: #5c83ff;
+  --landing-blue-soft: #eef2ff;
   --landing-surface: #f6f8fc;
+  --landing-surface-alt: #fafbfe;
   --landing-border: #e5eaf2;
+  --landing-border-strong: #dce4f0;
   --landing-text: #172033;
+  --landing-muted: #475467;
+  --landing-subtle: #566277;
+  --landing-radius-card: 1rem;
+  --landing-shadow-card: 0 18px 44px -34px rgba(16, 27, 53, 0.45);
   overflow-x: clip;
-  font-family: 'Arimo', sans-serif;
+  font-family: var(--font-sans, 'Arimo', sans-serif);
   color: var(--landing-text);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -30,7 +38,7 @@
   scroll-margin-top: 76px;
 }
 
-.landing-page :where(a, button):focus-visible {
+.landing-page :where(a, button, [tabindex]):focus-visible {
   outline: 2px solid var(--landing-blue);
   outline-offset: 3px;
 }
@@ -85,6 +93,12 @@
   background-size: 48px 48px;
   -webkit-mask-image: radial-gradient(ellipse 85% 75% at 50% 30%, #000 20%, transparent 78%);
   mask-image: radial-gradient(ellipse 85% 75% at 50% 30%, #000 20%, transparent 78%);
+}
+
+/* Horizontal table scroll regions should remain keyboard reachable. */
+.landing-page [role='region'][tabindex='0']:focus-visible {
+  outline: 2px solid var(--landing-blue);
+  outline-offset: 3px;
 }
 
 @media (prefers-reduced-motion: reduce) {

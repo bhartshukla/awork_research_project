@@ -14,6 +14,7 @@ import {
 } from '../../services/api';
 import { LandingNavbar } from '../landing/components/LandingNavbar';
 import { LandingFooter } from '../landing/components/LandingFooter';
+import { usePageMeta } from '../../hooks/usePageMeta';
 import { ErrorState } from '../../components/feedback/States';
 import { ProgressStages } from './ProgressStages';
 import { ResearchForm } from './ResearchForm';
@@ -69,6 +70,13 @@ export function ResearchPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
+
+  usePageMeta({
+    title: 'Research — AWORK.RE',
+    description:
+      'Run a public evidence-first research analysis: inspect academic literature, author-reported limitations, potential research gaps and evidence-linked research questions.',
+    path: '/research',
+  });
   const initialParamsRef = useRef(searchParams);
 
   const [form, setForm] = useState<ResearchFormState>({ ...EMPTY_RESEARCH_FORM });
