@@ -493,6 +493,7 @@ export function ResearchReport({
   analysisId: string;
   sessionToken: string;
 }) {
+  const [showAllGaps, setShowAllGaps] = useState(false);
   const meta = statusMeta(result);
   const coverage = result.coverage;
   const coverageAnalysis = result.coverage_analysis;
@@ -930,16 +931,28 @@ export function ResearchReport({
             Insufficient evidence is not evidence that research gaps do not exist.
           </EmptyNote>
         ) : (
-          <div className="space-y-4" data-testid="gap-findings-list">
-            {result.gaps.map((gap: GapFinding, index: number) => (
-              <GapFindingCard
-                key={gap.id || index}
-                finding={gap}
-                index={index}
-                papersById={papersById}
-              />
-            ))}
-          </div>
+          <>
+            <div className="space-y-4" data-testid="gap-findings-list">
+              {(showAllGaps ? result.gaps : result.gaps.slice(0, 5)).map((gap: GapFinding, index: number) => (
+                <GapFindingCard
+                  key={gap.id || index}
+                  finding={gap}
+                  index={index}
+                  papersById={papersById}
+                />
+              ))}
+            </div>
+            {result.gaps.length > 5 && (
+              <button
+                type="button"
+                onClick={() => setShowAllGaps((v) => !v)}
+                className="mt-3 rounded-lg border border-[#DCE3EC] bg-white px-3 py-1.5 text-xs font-semibold text-[#173F6F] hover:bg-[#EEF5FC]"
+                data-testid="toggle-gaps"
+              >
+                {showAllGaps ? 'Show less' : 'See more gaps'}
+              </button>
+            )}
+          </>
         )}
       </ReportSection>
 

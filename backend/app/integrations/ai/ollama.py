@@ -13,8 +13,8 @@ class OllamaProvider(AIProvider):
         settings = get_settings()
         self.base_url = settings.OLLAMA_BASE_URL.rstrip("/")
         self.model = settings.OLLAMA_MODEL
-        self.timeout = float(settings.AI_TIMEOUT_SECONDS)
-        self._semaphore = asyncio.Semaphore(max(1, settings.AI_MAX_CONCURRENT_REQUESTS))
+        self.timeout = float(settings.OLLAMA_TIMEOUT)
+        self._semaphore = asyncio.Semaphore(max(1, settings.OLLAMA_MAX_CONCURRENCY))
 
     async def check_status(self) -> Tuple[bool, str]:
         try:

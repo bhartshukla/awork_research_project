@@ -37,6 +37,8 @@ class Settings(BaseSettings):
 
     OLLAMA_BASE_URL: str = "http://localhost:11434"
     OLLAMA_MODEL: str = "qwen2.5:1.5b"
+    OLLAMA_TIMEOUT: float = 60.0
+    OLLAMA_MAX_CONCURRENCY: int = 1
 
     MAX_UPLOAD_SIZE_MB: int = 20
     AI_MAX_CONCURRENT_REQUESTS: int = 1
