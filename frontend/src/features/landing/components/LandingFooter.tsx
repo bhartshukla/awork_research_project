@@ -8,7 +8,7 @@ const EXPLORE_LINKS = [
 ];
 
 const PLATFORM_LINKS = [
-  { label: 'Start Research', href: '/research' },
+  { label: 'Start Research', href: '/discover' },
   { label: 'Evidence & Methodology', href: '#approach' },
   { label: 'FAQ', href: '#faq' },
 ];

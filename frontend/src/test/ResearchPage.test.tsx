@@ -217,7 +217,7 @@ describe('public ResearchPage', () => {
     expect(screen.queryByTestId('research-report')).not.toBeInTheDocument();
   });
 
-  it('reattaches to a tab-scoped session after reload without starting a new analysis', async () => {
+  it('clears a stored temporary session on reload and returns to a clean form', async () => {
     saveResearchSession({
       analysisId: 'analysis-12345678',
       sessionToken: 'secret-token',
@@ -227,15 +227,14 @@ describe('public ResearchPage', () => {
 
     renderResearch('/research');
 
-    expect(await screen.findByTestId('research-report')).toBeInTheDocument();
+    expect(loadResearchSession()).toBeNull();
+    expect(screen.getByLabelText('Research topic')).toHaveValue('');
+    expect(screen.queryByTestId('research-report')).not.toBeInTheDocument();
     expect(mockedStart).not.toHaveBeenCalled();
-    expect(mockedStatus).toHaveBeenCalledWith('analysis-12345678', 'secret-token');
-    expect(screen.getByLabelText('Research topic')).toHaveValue(
-      'Evidence-backed research gap discovery'
-    );
+    expect(mockedStatus).not.toHaveBeenCalled();
   });
 
-  it('clears an expired temporary session and explains what happened', async () => {
+  it('clears an expired stored session before starting and explains nothing stale', async () => {
     saveResearchSession({
       analysisId: 'expired-analysis',
       sessionToken: 'expired-token',
@@ -246,13 +245,11 @@ describe('public ResearchPage', () => {
 
     renderResearch('/research');
 
-    expect(
-      await screen.findByText(/temporary research session has expired or is no longer available/i)
-    ).toBeInTheDocument();
     expect(loadResearchSession()).toBeNull();
+    expect(screen.getByLabelText('Research topic')).toHaveValue('');
     expect(screen.queryByTestId('research-report')).not.toBeInTheDocument();
     expect(mockedStart).not.toHaveBeenCalled();
-    expect(screen.getByLabelText('Research topic')).toHaveValue('Old topic');
+    expect(mockedStatus).not.toHaveBeenCalled();
   });
 
   it('validates the form before starting and runs a manually submitted analysis', async () => {

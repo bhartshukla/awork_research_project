@@ -8,57 +8,10 @@ const ctaClass =
 
 export function LandingNavbar() {
   const location = useLocation();
-  const isLanding = location.pathname === '/';
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [activeSection, setActiveSection] = useState('');
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!isLanding) {
-      setActiveSection('');
-      return;
-    }
-
-    const sectionIds = NAV_LINKS.map((item) => item.href.replace(/^#/, ''));
-    let frame = 0;
-
-    const updateActiveSection = () => {
-      frame = 0;
-      let current = '';
-      let closestTop = Number.NEGATIVE_INFINITY;
-      for (const id of sectionIds) {
-        const element = document.getElementById(id);
-        if (!element) continue;
-        const top = element.getBoundingClientRect().top;
-        if (top <= 140 && top > closestTop) {
-          closestTop = top;
-          current = id;
-        }
-      }
-      setActiveSection(current);
-    };
-
-    const scheduleUpdate = () => {
-      if (frame) return;
-      frame = window.requestAnimationFrame(updateActiveSection);
-    };
-
-    updateActiveSection();
-    window.addEventListener('scroll', scheduleUpdate, { passive: true });
-    window.addEventListener('resize', scheduleUpdate);
-    return () => {
-      window.removeEventListener('scroll', scheduleUpdate);
-      window.removeEventListener('resize', scheduleUpdate);
-      if (frame) window.cancelAnimationFrame(frame);
-    };
-  }, [isLanding]);
-
-  useEffect(() => {
-    if (!isLanding || !location.hash) return;
-    setActiveSection(decodeURIComponent(location.hash.slice(1)));
-  }, [isLanding, location.hash]);
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -103,9 +56,10 @@ export function LandingNavbar() {
     };
   }, [mobileOpen]);
 
-  const resolveHref = (href: string) => (isLanding ? href : `/${href}`);
   const isActive = (href: string) =>
-    isLanding && activeSection === href.replace(/^#/, '');
+    href === '/'
+      ? location.pathname === '/'
+      : location.pathname === href || location.pathname.startsWith(`${href}/`);
 
   return (
     <>
@@ -123,13 +77,10 @@ export function LandingNavbar() {
             {NAV_LINKS.map((item) => {
               const active = isActive(item.href);
               return (
-                <a
+                <Link
                   key={item.href}
-                  href={resolveHref(item.href)}
+                  to={item.href}
                   aria-current={active ? 'location' : undefined}
-                  onClick={() => {
-                    if (isLanding) setActiveSection(item.href.replace(/^#/, ''));
-                  }}
                   className={`relative rounded-md px-1 py-2 text-[13.5px] font-medium transition-colors ${
                     active
                       ? 'text-[#101B35]'
@@ -143,13 +94,13 @@ export function LandingNavbar() {
                     }`}
                     aria-hidden="true"
                   />
-                </a>
+                </Link>
               );
             })}
           </nav>
 
           <div className="flex items-center gap-2">
-            <Link to="/research" className={`${ctaClass} px-3.5 text-xs sm:px-4 sm:text-sm`}>
+            <Link to="/discover" className={`${ctaClass} px-3.5 text-xs sm:px-4 sm:text-sm`}>
               Start Research
             </Link>
             <button
@@ -201,14 +152,11 @@ export function LandingNavbar() {
               {NAV_LINKS.map((item) => {
                 const active = isActive(item.href);
                 return (
-                  <a
+                  <Link
                     key={item.href}
-                    href={resolveHref(item.href)}
+                    to={item.href}
                     aria-current={active ? 'location' : undefined}
-                    onClick={() => {
-                      if (isLanding) setActiveSection(item.href.replace(/^#/, ''));
-                      setMobileOpen(false);
-                    }}
+                    onClick={() => setMobileOpen(false)}
                     className={`flex min-h-12 items-center justify-between rounded-lg px-3 text-[17px] font-semibold transition-colors ${
                       active
                         ? 'bg-[#EEF2FF] text-[#1F3F9E]'
@@ -217,14 +165,14 @@ export function LandingNavbar() {
                   >
                     {item.label}
                     {active && <span className="h-1.5 w-1.5 rounded-full bg-[#3867F5]" aria-hidden="true" />}
-                  </a>
+                  </Link>
                 );
               })}
             </div>
 
             <div className="mt-8 border-t border-[#E5EAF2] pt-6">
               <Link
-                to="/research"
+                to="/discover"
                 onClick={() => setMobileOpen(false)}
                 className={`${ctaClass} w-full px-4 text-sm`}
               >

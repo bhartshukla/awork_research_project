@@ -217,19 +217,6 @@ export function ResearchPage() {
       setForm((prev) => ({ ...prev, topic: queryTopic }));
     }
 
-    if (stored && !autostart && (!queryTopic || stored.topic === queryTopic)) {
-      if (!queryTopic && stored.topic) {
-        setForm((prev) => (prev.topic ? prev : { ...prev, topic: stored.topic }));
-      }
-      setSession({ analysisId: stored.analysisId, sessionToken: stored.sessionToken });
-      setStatus('running');
-      setStages([]);
-      setResult(null);
-      setJobError(null);
-      void watchJob(stored.analysisId, stored.sessionToken);
-      return;
-    }
-
     if (stored) clearResearchSession();
 
     if (autostart) {

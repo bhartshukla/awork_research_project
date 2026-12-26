@@ -52,6 +52,26 @@ export function extractApiError(error: unknown, fallback = 'An unexpected error 
   return fallback;
 }
 
+export interface ContactMessagePayload {
+  name: string;
+  email: string;
+  subject: string;
+  message: string;
+}
+
+export interface ContactMessageResponse {
+  id: string;
+  status: string;
+  message: string;
+}
+
+export async function submitContactMessage(
+  payload: ContactMessagePayload
+): Promise<ContactMessageResponse> {
+  const response = await api.post<ContactMessageResponse>('/contact', payload);
+  return response.data;
+}
+
 export async function startResearchAnalysis(
   payload: ResearchRequest
 ): Promise<PublicResearchJobStart> {

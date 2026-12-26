@@ -29,7 +29,7 @@ export function FinalCTA() {
             </p>
           </div>
           <Link
-            to="/research"
+            to="/discover"
             className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-white px-6 text-sm font-semibold text-[#101B35] shadow-[0_18px_40px_-24px_rgba(0,0,0,0.6)] transition-colors hover:bg-[#E8EEF9]"
           >
             Start Research

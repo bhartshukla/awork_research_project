@@ -282,6 +282,7 @@ export interface GapQuestion {
   ai_assisted: boolean;
   gap_id?: string;
   gap_title?: string;
+  research_direction?: string;
   paper_ids: string[];
   evidence: GapEvidenceExcerpt[];
   disclaimer: string;

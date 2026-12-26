@@ -4,11 +4,11 @@ export interface NavLinkItem {
 }
 
 export const NAV_LINKS: NavLinkItem[] = [
-  { label: 'Product', href: '#product' },
-  { label: 'How It Works', href: '#how-it-works' },
-  { label: 'Research Sources', href: '#sources' },
-  { label: 'Our Approach', href: '#approach' },
-  { label: 'FAQ', href: '#faq' },
+  { label: 'Home', href: '/' },
+  { label: 'About', href: '/about' },
+  { label: 'Discover Research', href: '/discover' },
+  { label: 'How It Works', href: '/how-it-works' },
+  { label: 'Contact', href: '/contact' },
 ];
 
 export interface HeroWorkflowStep {

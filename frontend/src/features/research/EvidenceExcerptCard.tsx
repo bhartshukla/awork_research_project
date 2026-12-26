@@ -9,7 +9,20 @@ function accessVariant(level: string): 'green' | 'blue' | 'neutral' {
   return 'neutral';
 }
 
-export function EvidenceExcerptCard({ evidence }: { evidence: GapEvidenceExcerpt }) {
+export interface EvidenceDrawerTarget {
+  evidence: GapEvidenceExcerpt;
+  usage?: string;
+}
+
+export function EvidenceExcerptCard({
+  evidence,
+  usage,
+  onOpenEvidence,
+}: {
+  evidence: GapEvidenceExcerpt;
+  usage?: string;
+  onOpenEvidence?: (target: EvidenceDrawerTarget) => void;
+}) {
   const doiLink = doiUrl(evidence.doi);
   const canonicalLink = safeExternalUrl(evidence.canonical_url);
 
@@ -97,6 +110,19 @@ export function EvidenceExcerptCard({ evidence }: { evidence: GapEvidenceExcerpt
           <dd className="break-all">{evidence.paper_id}</dd>
         </div>
       </dl>
+
+      {usage && <p className="mt-2 text-[10px] leading-snug text-[#5b6a62]">{usage}</p>}
+
+      {onOpenEvidence && (
+        <button
+          type="button"
+          onClick={() => onOpenEvidence({ evidence, usage })}
+          className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-[#1f5c4b] hover:underline"
+        >
+          Open evidence detail
+          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+        </button>
+      )}
     </article>
   );
 }

@@ -30,27 +30,21 @@ describe('public LandingPage', () => {
 
     const nav = screen.getByRole('navigation', { name: 'Main navigation' });
     for (const label of [
-      'Product',
+      'Home',
+      'About',
+      'Discover Research',
       'How It Works',
-      'Research Sources',
-      'Our Approach',
-      'FAQ',
+      'Contact',
     ]) {
       expect(screen.getAllByRole('link', { name: label }).length).toBeGreaterThan(0);
     }
 
     const navLinks = Array.from(nav.querySelectorAll('a')).map((link) => link.getAttribute('href'));
-    expect(navLinks).toEqual([
-      '#product',
-      '#how-it-works',
-      '#sources',
-      '#approach',
-      '#faq',
-    ]);
+    expect(navLinks).toEqual(['/', '/about', '/discover', '/how-it-works', '/contact']);
 
     const ctas = screen.getAllByRole('link', { name: 'Start Research' });
     expect(ctas.length).toBeGreaterThan(0);
-    for (const cta of ctas) expect(cta).toHaveAttribute('href', '/research');
+    for (const cta of ctas) expect(cta).toHaveAttribute('href', '/discover');
 
     expect(document.querySelectorAll('a[href*="dashboard"], a[href*="login"]')).toHaveLength(0);
     expect(
@@ -200,7 +194,7 @@ describe('public LandingPage', () => {
     const dialog = screen.getByRole('dialog', { name: 'Site navigation' });
     expect(dialog).toBeInTheDocument();
     expect(within(dialog).getByRole('navigation', { name: 'Mobile navigation' })).toBeInTheDocument();
-    expect(within(dialog).getByRole('link', { name: 'Start Research' })).toHaveAttribute('href', '/research');
+    expect(within(dialog).getByRole('link', { name: 'Start Research' })).toHaveAttribute('href', '/discover');
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close navigation' }));
     expect(screen.queryByRole('dialog', { name: 'Site navigation' })).not.toBeInTheDocument();
@@ -219,7 +213,7 @@ describe('public LandingPage', () => {
       '/privacy'
     );
     expect(within(footer).getByRole('link', { name: 'Terms of Use' })).toHaveAttribute('href', '/terms');
-    expect(within(footer).getByRole('link', { name: 'Start Research' })).toHaveAttribute('href', '/research');
+    expect(within(footer).getByRole('link', { name: 'Start Research' })).toHaveAttribute('href', '/discover');
     expect(within(footer).getByRole('link', { name: 'How It Works' })).toHaveAttribute(
       'href',
       '#how-it-works'
