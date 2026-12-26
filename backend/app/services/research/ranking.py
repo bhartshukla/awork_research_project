@@ -76,10 +76,6 @@ def relevance_score(query: str, paper: NormalizedPaper) -> float:
         + abstract_hits
         + 4.0 * coverage / len(query_terms)
     )
-    query_phrase = " ".join(_tokens(query))
-    title_phrase = " ".join(_tokens(paper.title or ""))
-    if query_phrase and query_phrase in title_phrase:
-        score += 5.0
     return score
 
 
