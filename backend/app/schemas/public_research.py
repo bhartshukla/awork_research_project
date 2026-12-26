@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.schemas.ai import AIResponse
 from app.schemas.gap_explorer import (
     EVIDENCE_DISCLAIMER,
     GapAIStatus,
@@ -22,6 +23,29 @@ from app.schemas.gap_explorer import (
     GapQuestion,
     GapTheme,
 )
+
+
+PUBLICATION_TYPE_VALUES = {
+    "journal_article",
+    "review",
+    "conference_paper",
+    "preprint",
+    "book_chapter",
+    "thesis",
+    "other",
+}
+EVIDENCE_AVAILABILITY_VALUES = {"abstract", "full_text"}
+METHODOLOGY_VALUES = {
+    "machine_learning",
+    "experiment_benchmark",
+    "survey_questionnaire",
+    "qualitative_interviews",
+    "systematic_review_meta",
+    "simulation_modeling",
+    "statistical_analysis",
+    "mixed_methods",
+    "theoretical_conceptual",
+}
 
 
 class PublicResearchRequest(BaseModel):
@@ -39,6 +63,13 @@ class PublicResearchRequest(BaseModel):
     providers: Optional[List[str]] = Field(default=None, max_length=10)
     include_full_text: bool = True
     use_ai: bool = False
+    # Optional filters applied to the retrieved corpus before analysis.
+    author: Optional[str] = Field(default=None, max_length=150)
+    publication_type: Optional[str] = Field(default=None, max_length=40)
+    journal: Optional[str] = Field(default=None, max_length=150)
+    open_access_only: bool = False
+    evidence_availability: Optional[str] = Field(default=None, max_length=20)
+    methodology: Optional[str] = Field(default=None, max_length=60)
 
     @field_validator("topic")
     @classmethod
@@ -48,13 +79,42 @@ class PublicResearchRequest(BaseModel):
             raise ValueError("topic must contain at least 3 characters")
         return cleaned
 
-    @field_validator("domain", "research_question")
+    @field_validator(
+        "domain",
+        "research_question",
+        "author",
+        "publication_type",
+        "journal",
+        "evidence_availability",
+        "methodology",
+    )
     @classmethod
     def _strip_optional(cls, value: Optional[str]) -> Optional[str]:
         if value is None:
             return None
         cleaned = " ".join(value.split()).strip()
         return cleaned or None
+
+    @field_validator("publication_type")
+    @classmethod
+    def _validate_publication_type(cls, value: Optional[str]) -> Optional[str]:
+        if value is not None and value not in PUBLICATION_TYPE_VALUES:
+            raise ValueError("publication_type is not a supported filter value")
+        return value
+
+    @field_validator("evidence_availability")
+    @classmethod
+    def _validate_evidence_availability(cls, value: Optional[str]) -> Optional[str]:
+        if value is not None and value not in EVIDENCE_AVAILABILITY_VALUES:
+            raise ValueError("evidence_availability must be 'abstract' or 'full_text'")
+        return value
+
+    @field_validator("methodology")
+    @classmethod
+    def _validate_methodology(cls, value: Optional[str]) -> Optional[str]:
+        if value is not None and value not in METHODOLOGY_VALUES:
+            raise ValueError("methodology is not a supported filter value")
+        return value
 
     @field_validator("keywords")
     @classmethod
@@ -103,6 +163,12 @@ class PublicResearchRequest(BaseModel):
             providers=list(self.providers) if self.providers else None,
             include_full_text=self.include_full_text,
             use_ai=self.use_ai,
+            author=self.author,
+            publication_type=self.publication_type,
+            journal=self.journal,
+            open_access_only=self.open_access_only,
+            evidence_availability=self.evidence_availability,
+            methodology=self.methodology,
         )
 
 
@@ -121,6 +187,40 @@ class PublicResearchRequestSummary(BaseModel):
     providers: Optional[List[str]] = None
     max_papers: int = 12
     include_full_text: bool = True
+    author: Optional[str] = None
+    publication_type: Optional[str] = None
+    journal: Optional[str] = None
+    open_access_only: bool = False
+    evidence_availability: Optional[str] = None
+    methodology: Optional[str] = None
+
+
+class PublicResearchAssistanceStatus(BaseModel):
+    enabled: bool = False
+    model: str = ""
+
+
+class PublicResearchAssistanceRequest(BaseModel):
+    """Optional contextual AI assistance scoped to one retrieved analysis."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    action: str = Field(..., pattern="^(explain_paper|explain_theme|challenge_gap|improve_question|compare_methodologies)$")
+    target_id: Optional[str] = Field(default=None, max_length=200)
+    instruction: Optional[str] = Field(default=None, max_length=1000)
+
+    @field_validator("target_id", "instruction")
+    @classmethod
+    def _strip_optional_text(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        cleaned = " ".join(value.split()).strip()
+        return cleaned or None
+
+
+class PublicResearchAssistanceResponse(AIResponse):
+    action: str
+    target_id: Optional[str] = None
 
 
 class ResearchStage(BaseModel):

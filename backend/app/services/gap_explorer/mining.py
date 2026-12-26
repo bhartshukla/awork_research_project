@@ -546,6 +546,14 @@ _METHOD_LEXICON: List[Tuple[str, str, re.Pattern[str]]] = [
     ),
 ]
 
+def methodology_cue_matches(text: str, methodology_key: str) -> bool:
+    """Return True when text contains a deterministic cue for the methodology key."""
+    for key, _label, pattern in _METHOD_LEXICON:
+        if key == methodology_key:
+            return bool(pattern.search(text or ""))
+    return False
+
+
 _POPULATION_LEXICON: List[Tuple[str, str, re.Pattern[str]]] = [
     (
         "children_adolescents",

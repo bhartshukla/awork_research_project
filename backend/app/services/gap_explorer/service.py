@@ -63,6 +63,7 @@ from app.services.gap_explorer.mining import (
     clean_excerpt,
     content_terms,
     derive_themes,
+    methodology_cue_matches,
     mine_evidence,
     parse_ai_json,
     salient_terms,
@@ -154,7 +155,108 @@ class GapExplorerService:
             parts.append(request.domain)
         if request.research_question:
             parts.append(request.research_question[:180])
+        if request.author:
+            parts.append(request.author)
+        if request.journal:
+            parts.append(request.journal)
+        if request.methodology:
+            parts.append(request.methodology.replace("_", " "))
         return re.sub(r"\s+", " ", " ".join(parts)).strip()[:320]
+
+    @staticmethod
+    def _publication_type(paper: NormalizedPaper) -> str:
+        """Classify a retrieved record into a broad publication type using metadata only."""
+        metadata = paper.metadata or {}
+        raw_values: List[str] = []
+        for key in ("publication_types", "pub_type"):
+            value = metadata.get(key)
+            if isinstance(value, list):
+                raw_values.extend(str(item) for item in value if item)
+            elif value:
+                raw_values.append(str(value))
+        for key in ("type", "document_type"):
+            value = metadata.get(key)
+            if isinstance(value, str) and value:
+                raw_values.append(value)
+        text = " ".join(raw_values).lower().replace("_", " ").replace("-", " ")
+        journal = (paper.journal or "").lower()
+        source = (paper.source or "").lower()
+        if (
+            "preprint" in text
+            or "posted content" in text
+            or "posted-content" in text
+            or "arxiv" in source
+            or "arxiv preprint" in journal
+        ):
+            return "preprint"
+        if "review" in text or "meta analysis" in text or "meta-analysis" in text:
+            return "review"
+        if "conference" in text or "proceeding" in text:
+            return "conference_paper"
+        if "book" in text or "chapter" in text or "monograph" in text:
+            return "book_chapter"
+        if "thesis" in text or "dissertation" in text:
+            return "thesis"
+        if (
+            "journal" in text
+            or "article" in text
+            or "research article" in text
+            or "doaj" in source
+        ):
+            return "journal_article"
+        return "other"
+
+    @classmethod
+    def _matches_publication_filters(
+        cls, paper: NormalizedPaper, request: GapAnalysisRequest
+    ) -> bool:
+        """Apply explicit visitor filters to a retrieved record before analysis."""
+        if request.author:
+            author_tokens = [
+                token for token in re.split(r"[\s,]+", request.author.lower()) if token
+            ]
+            authors_text = " ".join(paper.authors or []).lower()
+            if not author_tokens or not all(token in authors_text for token in author_tokens):
+                return False
+        if request.journal:
+            if request.journal.lower() not in (paper.journal or "").lower():
+                return False
+        if request.open_access_only and paper.is_open_access is not True:
+            return False
+        if request.publication_type and cls._publication_type(paper) != request.publication_type:
+            return False
+        if request.methodology:
+            metadata = paper.metadata or {}
+            keywords = metadata.get("keywords")
+            keyword_text = (
+                " ".join(str(item) for item in keywords if isinstance(item, str))
+                if isinstance(keywords, list)
+                else ""
+            )
+            haystack = " ".join(
+                [
+                    paper.title or "",
+                    paper.abstract or "",
+                    " ".join(paper.topics or []),
+                    keyword_text,
+                ]
+            )
+            if not methodology_cue_matches(haystack, request.methodology):
+                return False
+        return True
+
+    @staticmethod
+    def _matches_evidence_availability(
+        paper: NormalizedPaper,
+        full_text: Dict[str, Any],
+        availability: str,
+    ) -> bool:
+        """Filter by evidence actually available after retrieval checks."""
+        if availability == "full_text":
+            return str(full_text.get("status") or "") == "retrieved"
+        if availability == "abstract":
+            return bool(paper.abstract)
+        return True
 
     def _validate_project(self, user_id: str, project_id: Optional[str]) -> None:
         if project_id:
@@ -401,7 +503,12 @@ class GapExplorerService:
             if not paper.providers:
                 paper.providers = [_provider_for(paper)]
         deduped = self._deduplicate(raw_papers)
-        ranked = self._rank_papers(deduped, request)
+        filtered_papers = [
+            paper
+            for paper in deduped
+            if self._matches_publication_filters(paper, request)
+        ]
+        ranked = self._rank_papers(filtered_papers, request)
         retrieved_at = utc_now_iso()
         self._emit_stage(
             on_stage,
@@ -411,7 +518,12 @@ class GapExplorerService:
         timeline.append(
             self._timeline_step(
                 "retrieval_completed",
-                f"Retrieved and deduplicated {len(ranked)} paper(s) from provider responses",
+                f"Retrieved and deduplicated {len(ranked)} paper(s) from provider responses"
+                + (
+                    f" after applying filters to {len(deduped)} candidate(s)"
+                    if len(filtered_papers) != len(deduped)
+                    else ""
+                ),
                 35,
             )
         )
@@ -490,7 +602,17 @@ class GapExplorerService:
         full_texts_by_paper: Dict[str, str] = {}
         pages_by_paper: Dict[str, List[Dict[str, Any]]] = {}
 
-        for paper, ft in zip(ranked, full_text_results):
+        analysis_pairs = list(zip(ranked, full_text_results))
+        if request.evidence_availability:
+            analysis_pairs = [
+                (paper, ft)
+                for paper, ft in analysis_pairs
+                if self._matches_evidence_availability(
+                    paper, ft, request.evidence_availability
+                )
+            ]
+
+        for paper, ft in analysis_pairs:
             provider = _provider_for(paper)
             ft_status = str(ft.get("status") or "failed")
             ft_attempted = ft_status in {"retrieved", "failed", "too_large", "unsupported_type"}

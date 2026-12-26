@@ -13,6 +13,7 @@ _WORKSPACE_COLLECTIONS = {
     "reports": UserScopedRepository("research_reports"),
     "analyses": UserScopedRepository("paper_analyses"),
     "gap_analyses": UserScopedRepository("gap_analyses"),
+    "project_workspaces": UserScopedRepository("project_workspaces"),
     "activity": UserScopedRepository("user_activity"),
 }
 

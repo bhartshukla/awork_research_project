@@ -75,6 +75,13 @@ class GapAnalysisRequest(BaseModel):
     providers: Optional[List[str]] = Field(default=None, max_length=10)
     include_full_text: bool = True
     use_ai: bool = True
+    # Optional corpus-level filters applied to retrieved records before analysis.
+    author: Optional[str] = Field(default=None, max_length=150)
+    publication_type: Optional[str] = Field(default=None, max_length=40)
+    journal: Optional[str] = Field(default=None, max_length=150)
+    open_access_only: bool = False
+    evidence_availability: Optional[str] = Field(default=None, max_length=20)
+    methodology: Optional[str] = Field(default=None, max_length=60)
     project_id: Optional[str] = None
 
     @field_validator("topic")
@@ -85,7 +92,7 @@ class GapAnalysisRequest(BaseModel):
             raise ValueError("topic must not be blank")
         return cleaned
 
-    @field_validator("domain")
+    @field_validator("domain", "author", "journal", "publication_type", "evidence_availability", "methodology")
     @classmethod
     def _strip_domain(cls, value: Optional[str]) -> Optional[str]:
         if value is None:

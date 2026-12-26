@@ -30,12 +30,17 @@ from app.core.rate_limit import (
 )
 from app.schemas.public_research import (
     PublicResearchAnalysis,
+    PublicResearchAssistanceRequest,
+    PublicResearchAssistanceResponse,
+    PublicResearchAssistanceStatus,
     PublicResearchJobStart,
     PublicResearchJobStatus,
     PublicResearchRequest,
     ResearchStage,
 )
+from app.services.ai.service import AIService
 from app.services.gap_explorer.service import GapExplorerService
+from app.services.public_research.assistance import build_assistance_request
 from app.services.public_research.jobs import (
     ResearchJobRecord,
     configure_job_store,
@@ -54,11 +59,17 @@ logger = get_logger(__name__)
 
 router = APIRouter(prefix="/research-intelligence", tags=["Public Research Intelligence"])
 _service = GapExplorerService()
+_assistance_ai = AIService()
 
 
 def get_public_service() -> GapExplorerService:
     """Dependency provider so tests can inject controlled retrieval/AI doubles."""
     return _service
+
+
+def get_public_assistance_service() -> AIService:
+    """Optional contextual AI assistance using the existing local Ollama service."""
+    return _assistance_ai
 
 
 # Tracks only in-process background asyncio tasks, never job correctness state.
@@ -271,6 +282,76 @@ async def start_public_analysis(
         analysis_id=job.analysis_id,
         session_token=session_token,
         status=job.status,
+    )
+
+
+@router.get("/assistance/status", response_model=PublicResearchAssistanceStatus)
+async def public_assistance_status(
+    settings: Settings = Depends(get_settings),
+) -> PublicResearchAssistanceStatus:
+    enabled = bool(
+        settings.PUBLIC_RESEARCH_ENABLED and settings.PUBLIC_RESEARCH_ALLOW_AI
+    )
+    return PublicResearchAssistanceStatus(
+        enabled=enabled,
+        model=settings.OLLAMA_MODEL if enabled else "",
+    )
+
+
+@router.post(
+    "/analyses/{analysis_id}/assistance",
+    response_model=PublicResearchAssistanceResponse,
+)
+async def public_analysis_assistance(
+    analysis_id: str,
+    payload: PublicResearchAssistanceRequest,
+    request: Request,
+    x_research_session: Optional[str] = Header(default=None, alias="X-Research-Session"),
+    settings: Settings = Depends(get_settings),
+    ai_service: AIService = Depends(get_public_assistance_service),
+) -> PublicResearchAssistanceResponse:
+    if not settings.PUBLIC_RESEARCH_ENABLED:
+        raise AppException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "PUBLIC_RESEARCH_DISABLED",
+            "Public research intelligence is currently disabled.",
+        )
+    if not settings.PUBLIC_RESEARCH_ALLOW_AI:
+        raise AppException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "AI_ASSISTANCE_DISABLED",
+            "Optional AI assistance is not enabled for public analyses.",
+        )
+    await _enforce_rate_limit(
+        request, settings, "assistance", settings.RATE_LIMIT_ASSISTANCE_PER_WINDOW
+    )
+    job = await _require_session(analysis_id, x_research_session)
+    if job.status != "completed" or not job.result:
+        raise BadRequestException("Optional AI assistance requires a completed analysis.")
+    try:
+        chat_request, _ = build_assistance_request(
+            payload.action,
+            payload.target_id,
+            payload.instruction,
+            job.result,
+        )
+    except BadRequestException:
+        raise
+    except Exception:
+        raise BadRequestException("Assistance context could not be prepared for this analysis.")
+    try:
+        response = await ai_service.chat(chat_request)
+    except Exception:
+        logger.warning("Public AI assistance failed for analysis %s", analysis_id[:8])
+        raise AppException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "AI_ASSISTANCE_UNAVAILABLE",
+            "Optional AI assistance is temporarily unavailable.",
+        )
+    return PublicResearchAssistanceResponse(
+        action=payload.action,
+        target_id=payload.target_id,
+        **response.model_dump(),
     )
 
 

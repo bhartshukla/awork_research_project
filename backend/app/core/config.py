@@ -18,7 +18,12 @@ class Settings(BaseSettings):
     DEBUG: bool = True
 
     API_V1_PREFIX: str = "/api/v1"
-    CORS_ORIGINS: List[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    CORS_ORIGINS: List[str] = [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:5174",
+        "http://127.0.0.1:5174",
+    ]
 
     FIREBASE_PROJECT_ID: str = ""
     FIREBASE_SERVICE_ACCOUNT_PATH: str = ""
@@ -74,6 +79,8 @@ class Settings(BaseSettings):
     RATE_LIMIT_STATUS_PER_WINDOW: int = 180
     RATE_LIMIT_PROVIDERS_PER_WINDOW: int = 30
     RATE_LIMIT_EXPORT_PER_WINDOW: int = 30
+    RATE_LIMIT_CONTACT_PER_WINDOW: int = 5
+    RATE_LIMIT_ASSISTANCE_PER_WINDOW: int = 12
     RATE_LIMIT_MAX_TRACKED_CLIENTS: int = 10000
 
     @field_validator("APP_ENV")

@@ -46,7 +46,17 @@ async def update_project(
     user: AuthenticatedUser = Depends(get_current_user),
 ) -> dict:
     updates = payload.model_dump(exclude_unset=True)
-    return _repo.update_for_user(project_id, user.uid, updates)
+    updated = _repo.update_for_user(project_id, user.uid, updates)
+    if updates:
+        _activity_repo.create_for_user(
+            user.uid,
+            {
+                "type": "project_updated",
+                "title": f"Updated project: {updated.get('title', '')[:80]}",
+                "entityId": project_id,
+            },
+        )
+    return updated
 
 
 @router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -55,4 +65,9 @@ async def delete_project(
     user: AuthenticatedUser = Depends(get_current_user),
 ) -> None:
     _repo.delete_for_user(project_id, user.uid)
+    # Best-effort cleanup of the workspace document following its project.
+    try:
+        UserScopedRepository("project_workspaces").delete_for_user(project_id, user.uid)
+    except Exception:
+        pass
 
