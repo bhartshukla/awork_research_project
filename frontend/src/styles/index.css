@@ -1,14 +1,24 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: 'Arimo', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --color-ink: #101b35;
-  --color-ink-soft: #172033;
-  --color-brand: #3867f5;
-  --color-brand-strong: #2f5ad9;
-  --color-brand-soft: #eef2ff;
-  --color-line: #e5eaf2;
-  --color-surface: #f6f8fc;
+  --font-sans: 'Roboto', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --color-white: #FFFFFF;
+  --color-bg: #F7F9FC;
+  --color-dark-blue: #12345B;
+  --color-primary: #173F6F;
+  --color-light-blue: #DCEBFA;
+  --color-soft-light-blue: #EEF5FC;
+  --color-border: #DCE3EC;
+  --color-text: #172B45;
+  --color-text-secondary: #61738A;
+  --color-text-disabled: #91A0B2;
+  --color-ink: #172B45;
+  --color-ink-soft: #61738A;
+  --color-brand: #173F6F;
+  --color-brand-strong: #12345B;
+  --color-brand-soft: #EEF5FC;
+  --color-line: #DCE3EC;
+  --color-surface: #F7F9FC;
 }
 
 @layer base {
@@ -17,11 +27,10 @@
   }
 
   body {
-    @apply bg-white text-[#172033] antialiased;
+    @apply bg-white text-[#172B45] antialiased;
     overflow-x: hidden;
   }
 
-  /* Form controls inherit the document font instead of the browser default. */
   button,
   input,
   select,
@@ -34,7 +43,7 @@
   input,
   select,
   textarea {
-    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3867F5] focus-visible:ring-offset-1;
+    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#173F6F] focus-visible:ring-offset-1;
   }
 }
 
@@ -50,7 +59,7 @@
   html,
   body {
     background: #ffffff !important;
-    color: #101b35 !important;
+    color: #172B45 !important;
   }
 
   main {

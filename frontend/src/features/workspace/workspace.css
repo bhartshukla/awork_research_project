@@ -5,38 +5,39 @@
    ========================================================================== */
 
 .ws-app {
-  --ws-canvas: #f1ebdd;
-  --ws-panel: #fffdf8;
-  --ws-panel-soft: #f6f1e4;
-  --ws-panel-tint: #e9e1cf;
-  --ws-ink: #17251f;
-  --ws-ink-soft: #36443d;
-  --ws-muted: #536057;
-  --ws-line: #ddd4c1;
-  --ws-line-strong: #c9bea7;
-  --ws-accent: #1f5c4b;
-  --ws-accent-strong: #164637;
-  --ws-accent-soft: #e7efe9;
-  --ws-green: #1f7a5c;
-  --ws-green-soft: #e6f1ea;
-  --ws-amber: #a87a24;
-  --ws-amber-soft: #f8efdc;
-  --ws-red: #9e3f33;
-  --ws-red-soft: #f8e7e2;
-  --ws-purple: #6b5a8e;
-  --ws-purple-soft: #f0ebf6;
-  --ws-gold: #b98a35;
-  --ws-gold-soft: #f4ead2;
-  --ws-void: #0f221d;
-  --ws-void-soft: #17251f;
-  --ws-serif: 'Newsreader', Georgia, 'Times New Roman', serif;
-  --ws-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --ws-canvas: #F7F9FC;
+  --ws-panel: #FFFFFF;
+  --ws-panel-soft: #EEF5FC;
+  --ws-panel-tint: #DCEBFA;
+  --ws-ink: #172B45;
+  --ws-ink-soft: #173F6F;
+  --ws-muted: #61738A;
+  --ws-line: #DCE3EC;
+  --ws-line-strong: #DCE3EC;
+  --ws-accent: #173F6F;
+  --ws-accent-strong: #12345B;
+  --ws-accent-soft: #EEF5FC;
+  --ws-green: #173F6F;
+  --ws-green-soft: #EEF5FC;
+  --ws-amber: #173F6F;
+  --ws-amber-soft: #EEF5FC;
+  --ws-red: #173F6F;
+  --ws-red-soft: #EEF5FC;
+  --ws-purple: #173F6F;
+  --ws-purple-soft: #EEF5FC;
+  --ws-gold: #173F6F;
+  --ws-gold-soft: #EEF5FC;
+  --ws-void: #12345B;
+  --ws-void-soft: #172B45;
+  --ws-serif: 'Roboto', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --ws-mono: 'Roboto', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
   --ws-radius: 10px;
   --ws-masthead-h: 60px;
   background-color: var(--ws-canvas);
   color: var(--ws-ink);
   min-height: 100vh;
   position: relative;
+  font-family: 'Roboto', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
 
 .ws-app :where(a, button, input, select, textarea):focus-visible {
