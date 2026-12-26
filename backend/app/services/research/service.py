@@ -11,6 +11,7 @@ from app.integrations.academic.base import (
     normalize_title_key,
 )
 from app.integrations.academic.registry import build_academic_providers
+from app.services.research.ranking import rank_papers
 from app.schemas.paper import NormalizedPaper, ProviderError, SearchResponse
 
 __all__ = ["ResearchSearchService", "_normalize_title_key"]
@@ -198,7 +199,9 @@ class ResearchSearchService:
         if filters.open_access_only:
             deduped = [p for p in deduped if p.is_open_access or p.pdf_url]
 
-        if filters.sort == "year_desc":
+        if filters.sort == "relevance":
+            deduped = rank_papers(query, deduped)
+        elif filters.sort == "year_desc":
             deduped.sort(key=lambda p: p.publication_year or 0, reverse=True)
         elif filters.sort == "citations_desc":
             deduped.sort(key=lambda p: p.citation_count or 0, reverse=True)
