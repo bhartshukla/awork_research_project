@@ -3,7 +3,17 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const distDir = resolve(process.cwd(), 'dist');
-const routes = ['/', '/research', '/research-limitations', '/privacy', '/terms'];
+const routes = [
+  '/',
+  '/about',
+  '/discover',
+  '/how-it-works',
+  '/contact',
+  '/research',
+  '/research-limitations',
+  '/privacy',
+  '/terms',
+];
 
 function readSiteUrlFromEnvFiles() {
   const files = ['.env.production.local', '.env.production', '.env.local', '.env'];

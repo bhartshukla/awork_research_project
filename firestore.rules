@@ -47,6 +47,14 @@ service cloud.firestore {
       allow delete: if isOwner(resource.data.userId);
     }
 
+    // Per-project workspace documents
+    match /project_workspaces/{projectId} {
+      allow read: if isOwner(resource.data.userId);
+      allow create: if hasValidCreateOwnership();
+      allow update: if hasValidUpdateOwnership();
+      allow delete: if isOwner(resource.data.userId);
+    }
+
     // Saved academic papers
     match /papers/{paperId} {
       allow read: if isOwner(resource.data.userId);

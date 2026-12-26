@@ -2,42 +2,39 @@ import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
 test.describe('public landing navigation and policy pages', () => {
-  test('anchor navigation updates active state and the FAQ works', async ({ page }) => {
-    await page.goto('/');
-    const nav = page.getByRole('navigation', { name: 'Main navigation' });
+  test('public navigation opens the new information pages and the FAQ works', async ({
+    page,
+  }) => {
+      await page.goto('/');
+      const nav = page.getByRole('navigation', { name: 'Main navigation' });
 
-    await nav.getByRole('link', { name: 'Research Sources' }).click();
-    await expect(nav.getByRole('link', { name: 'Research Sources' })).toHaveAttribute(
-      'aria-current',
-      'location'
-    );
-    await expect(
-      page.getByRole('heading', { level: 2, name: 'Built on real academic sources.' })
-    ).toBeInViewport();
+      await nav.getByRole('link', { name: 'About' }).click();
+      await expect(page).toHaveURL('/about');
+      await expect(
+        page.getByRole('heading', {
+          level: 1,
+          name: 'Research intelligence built on traceable evidence.',
+        })
+      ).toBeVisible();
 
-    await nav.getByRole('link', { name: 'Our Approach' }).click();
-    await expect(nav.getByRole('link', { name: 'Our Approach' })).toHaveAttribute(
-      'aria-current',
-      'location'
-    );
-    await expect(
-      page.getByRole('heading', {
-        level: 2,
-        name: 'Research intelligence you can inspect, not just accept.',
-      })
-    ).toBeInViewport();
+      await nav.getByRole('link', { name: 'How It Works' }).click();
+      await expect(page).toHaveURL('/how-it-works');
+      await expect(
+        page.getByRole('heading', {
+          level: 1,
+          name: 'From a research question to an evidence-linked report.',
+        })
+      ).toBeVisible();
 
-    await nav.getByRole('link', { name: 'FAQ' }).click();
-    await expect(nav.getByRole('link', { name: 'FAQ' })).toHaveAttribute('aria-current', 'location');
-
-    const sessionQuestion = page.getByRole('button', {
-      name: 'What happens to my research session?',
+      await page.goto('/');
+      const sessionQuestion = page.getByRole('button', {
+        name: 'What happens to my research session?',
+      });
+      await expect(sessionQuestion).toHaveAttribute('aria-expanded', 'false');
+      await sessionQuestion.click();
+      await expect(sessionQuestion).toHaveAttribute('aria-expanded', 'true');
+await expect(page.getByText(/30 minutes by default/i).first()).toBeVisible();
     });
-    await expect(sessionQuestion).toHaveAttribute('aria-expanded', 'false');
-    await sessionQuestion.click();
-    await expect(sessionQuestion).toHaveAttribute('aria-expanded', 'true');
-    await expect(page.getByText(/30 minutes by default/i).first()).toBeVisible();
-  });
 
   test('policy pages load directly, are indexable and pass accessibility checks', async ({ page }) => {
     const pages = [

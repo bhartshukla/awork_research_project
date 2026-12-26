@@ -65,15 +65,29 @@ test.describe('public research responsive behaviour (mobile)', () => {
     await page.getByRole('button', { name: 'Open navigation' }).click();
     const dialog = page.getByRole('dialog', { name: 'Site navigation' });
     await expect(dialog).toBeVisible();
-    await dialog.getByRole('navigation', { name: 'Mobile navigation' }).getByRole('link', { name: 'FAQ' }).click();
+    await dialog.getByRole('navigation', { name: 'Mobile navigation' }).getByRole('link', { name: 'How It Works' }).click();
     await expect(dialog).toBeHidden();
-    await expect(page).toHaveURL(/#faq$/);
+    await expect(page).toHaveURL('/how-it-works');
+    await expect(
+      page.getByRole('heading', {
+        level: 1,
+        name: 'From a research question to an evidence-linked report.',
+      })
+    ).toBeVisible();
 
+    await page.goto('/');
     const question = page.getByRole('button', { name: 'Does a missing topic mean no research exists?' });
     await question.click();
     await expect(page.getByText(/Absence from retrieved results is never treated as proof/i)).toBeVisible();
 
-    for (const path of ['/research-limitations', '/privacy', '/terms']) {
+    for (const path of [
+      '/about',
+      '/how-it-works',
+      '/contact',
+      '/research-limitations',
+      '/privacy',
+      '/terms',
+    ]) {
       await page.goto(path);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       const overflow = await page.evaluate(

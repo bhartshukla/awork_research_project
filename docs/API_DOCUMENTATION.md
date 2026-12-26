@@ -90,7 +90,7 @@ Every finding is labeled **“Potential gap in the retrieved literature”** wit
 | Variable | Default | Purpose |
 |---|---|---|
 | `PUBLIC_RESEARCH_ENABLED` | `true` | Feature switch for all public research-intelligence endpoints |
-| `PUBLIC_RESEARCH_ALLOW_AI` | `true` | Whether public analyses may request optional local Ollama synthesis |
+| `PUBLIC_RESEARCH_ALLOW_AI` | `false` | Whether public analyses may request optional local Ollama synthesis |
 | `PUBLIC_RESEARCH_MAX_ACTIVE_JOBS` | `3` | Concurrent running public analyses |
 | `PUBLIC_RESEARCH_MAX_RETAINED_JOBS` | `200` | In-memory job retention cap |
 | `PUBLIC_RESEARCH_JOB_TTL_SECONDS` | `1800` | Temporary job lifetime (min 30) |
@@ -102,7 +102,7 @@ Every finding is labeled **“Potential gap in the retrieved literature”** wit
 | `RATE_LIMIT_EXPORT_PER_WINDOW` | `30` | Export requests per client per window |
 | `RATE_LIMIT_MAX_TRACKED_CLIENTS` | `10000` | Bound on limiter key map |
 
-**Deployment note:** public jobs and rate-limit counters are process-local memory. Run the public API in a single backend worker process (or use sticky routing); a restart clears active jobs.
+**Deployment note:** with the default `memory` / `inline` settings, public jobs and rate-limit counters are process-local, so a single backend worker process is required and a restart clears active jobs. Multi-instance deployments should use `redis` for `PUBLIC_RESEARCH_JOB_STORE` and `PUBLIC_RESEARCH_RATE_LIMIT_BACKEND` plus `PUBLIC_RESEARCH_MODE=worker` (see README).
 
 ### CORS and errors
 
@@ -111,9 +111,9 @@ Every finding is labeled **“Potential gap in the retrieved literature”** wit
 
 ---
 
-# Legacy Authenticated API (kept for backward compatibility)
+# Authenticated Workspace API
 
-These endpoints remain in the backend and are not used by the public frontend. Except for `/health`, they require `Authorization: Bearer <Firebase_ID_Token>` (or a dev-only `dev-local:<uid>:<email>:<name>` token when Firebase Admin is unconfigured outside production). They persist data via Firestore or the local development JSON store and enforce per-user ownership.
+These endpoints power the connected research workspace (`/dashboard`, `/projects`, `/literature`, `/gap-explorer`, `/landscape`, `/questions`, `/methodology`, `/datasets`, `/planning`, `/library`, `/copilot`, `/activity`, `/settings`). Except for `/health`, they require `Authorization: Bearer <Firebase_ID_Token>` (or a dev-only `dev-local:<uid>:<email>:<name>` token when Firebase Admin is unconfigured outside production). The workspace frontend uses a local guest identity in development; production requires a configured auth token. Data persists via Firestore or the local development JSON store with per-user ownership isolation.
 
 ### Health & Auth
 - `GET /health` — application health check (public).
@@ -121,7 +121,8 @@ These endpoints remain in the backend and are not used by the public frontend. E
 - `GET /auth/me` — authenticated user identity.
 
 ### Projects, Research, Papers, PDF
-- `GET/POST /projects`, `GET/PATCH/DELETE /projects/{id}` — user research projects.
+- `GET /projects/{project_id}/workspace`, `PUT /projects/{project_id}/workspace` — read/save the per-project workspace document (methodology, dataset candidates, tasks with optional `depends_on` prerequisites and `milestone_id`, milestones, decisions, selected questions, copilot threads). Requires an owned project; missing workspaces return an empty default until first save. Export/reset (`/workspace/export`, `/workspace/reset`) include project workspaces.
+- `GET/POST /projects`, `GET/PATCH/DELETE /projects/{id}` — user research projects (additive fields: `research_objective`, `academic_discipline`, `year_from`, `year_to`, `research_stage`).
 - `GET /research/providers`, `GET /research/search`, `GET /research/papers/{paper_id}` — academic discovery with deduplication.
 - `GET/POST /papers`, `GET/PATCH/DELETE /papers/{id}` — personal paper library.
 - `POST /pdf/extract`, `POST /pdf/analyze` (upload ≤ 20 MB validated PDF or pasted text), `GET /pdf/analyses`, `DELETE /pdf/analyses/{id}`.
@@ -134,7 +135,7 @@ These endpoints remain in the backend and are not used by the public frontend. E
 - `GET/POST /notes`, `PATCH/DELETE /notes/{id}`.
 - `GET/POST /reports`, `POST /reports/draft`, `GET/PATCH/DELETE /reports/{id}`.
 - `GET /activity`.
-- `GET /workspace/export`, `DELETE /workspace/reset` — export or purge all records owned by the active identity, including `gap_analyses`.
+- `GET /workspace/export`, `DELETE /workspace/reset` — export or purge all records owned by the active identity, including `gap_analyses` and `project_workspaces`.
 
 ### Research Gap Explorer (authenticated)
 All endpoints require authentication, enforce ownership and persist analyses.
