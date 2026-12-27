@@ -1,4 +1,7 @@
 import type {
+  ContradictionFinding,
+  CrossPaperSummary,
+  GapAICrossPaperInterpretation,
   GapAIFutureWorkInterpretation,
   GapAIStatus,
   GapAIThemeInterpretation,
@@ -9,7 +12,11 @@ import type {
   GapPaperRecord,
   GapQuestion,
   GapTheme,
+  GapValidation,
+  PaperComparison,
+  RejectedContradiction,
   ResearchStage,
+  ValidatedGap,
 } from './index';
 
 export type ProjectStatus =
@@ -191,8 +198,17 @@ export interface GapAnalysisRecord {
   future_work: GapEvidenceExcerpt[];
   gaps: GapFinding[];
   questions: GapQuestion[];
+  paper_comparisons?: PaperComparison[];
+  contradictions?: ContradictionFinding[];
+  rejected_contradiction_candidates?: RejectedContradiction[];
+  gap_validations?: GapValidation[];
+  validated_gaps?: ValidatedGap[];
+  cross_paper_summary?: CrossPaperSummary;
+  cross_paper_note?: string;
+  cross_paper_method_note?: string;
   ai_theme_interpretations: GapAIThemeInterpretation[];
   ai_future_work_interpretations: GapAIFutureWorkInterpretation[];
+  ai_cross_paper_interpretations?: GapAICrossPaperInterpretation[];
   ai: GapAIStatus;
   saved_note_ids: string[];
   created_report_ids: string[];

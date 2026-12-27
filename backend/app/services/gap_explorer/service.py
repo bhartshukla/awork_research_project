@@ -28,10 +28,15 @@ from app.integrations.academic.registry import academic_provider_ids
 from app.repositories.store import UserScopedRepository, utc_now_iso
 from app.schemas.citation import CitationInput, CitationStyle
 from app.schemas.gap_explorer import (
+    CROSS_PAPER_METHOD_NOTE,
+    CROSS_PAPER_NOTE,
     EVIDENCE_DISCLAIMER,
     GAP_LABEL,
     CreateReportRequest,
     CreateReportResponse,
+    CrossPaperIntelligence,
+    CrossPaperSummary,
+    GapAICrossPaperInterpretation,
     GapAIFutureWorkInterpretation,
     GapAIStatus,
     GapAIThemeInterpretation,
@@ -54,6 +59,10 @@ from app.schemas.gap_explorer import (
 from app.schemas.paper import NormalizedPaper
 from app.services.citations.service import CitationService
 from app.services.gap_explorer.ai_synthesis import GapAISynthesizer
+from app.services.gap_explorer.cross_paper import (
+    build_cross_paper_analysis,
+    validate_ai_cross_paper_interpretations,
+)
 from app.services.gap_explorer.fulltext import FullTextService, sanitize_url
 from app.services.gap_explorer.mining import (
     analyze_coverage,
@@ -72,6 +81,21 @@ from app.services.research.ranking import relevance_score
 from app.services.research.service import ResearchSearchService
 
 logger = get_logger(__name__)
+
+
+def _cross_paper_defaults() -> Dict[str, Any]:
+    """Backward-compatible empty cross-paper fields for failed/initial records."""
+    return {
+        "paper_comparisons": [],
+        "contradictions": [],
+        "rejected_contradiction_candidates": [],
+        "gap_validations": [],
+        "validated_gaps": [],
+        "cross_paper_summary": CrossPaperSummary().model_dump(),
+        "cross_paper_note": CROSS_PAPER_NOTE,
+        "cross_paper_method_note": CROSS_PAPER_METHOD_NOTE,
+        "ai_cross_paper_interpretations": [],
+    }
 
 ERROR_PROVIDER_STATES = {
     ProviderStates.RATE_LIMITED,
@@ -478,6 +502,7 @@ class GapExplorerService:
                 "questions": [],
                 "ai_theme_interpretations": [],
                 "ai_future_work_interpretations": [],
+                **_cross_paper_defaults(),
                 "ai": GapAIStatus(
                     requested=request.use_ai,
                     model=getattr(self.ai, "model", ""),
@@ -726,6 +751,21 @@ class GapExplorerService:
             )
         )
 
+        # Deterministic cross-paper comparison and contradiction detection.
+        # Computed before optional AI synthesis so AI can only interpret
+        # deterministic cross-paper findings, never invent them.
+        base_cross_paper = build_cross_paper_analysis(
+            paper_records,
+            full_texts_by_paper,
+            limitations,
+            future_work,
+            gaps,
+            questions,
+            extracted_at=extracted_at,
+            full_text_pages=pages_by_paper,
+            corpus_size=len(paper_records),
+        )
+
         # Optional local Ollama synthesis, strictly validated against evidence.
         ai_status = GapAIStatus(
             requested=request.use_ai,
@@ -733,6 +773,8 @@ class GapExplorerService:
         )
         ai_theme_interpretations: List[GapAIThemeInterpretation] = []
         ai_future_work_interpretations: List[GapAIFutureWorkInterpretation] = []
+        ai_cross_paper_interpretations: List[GapAICrossPaperInterpretation] = []
+        ai_cross_paper_payload: Optional[Dict[str, Any]] = None
         if request.use_ai:
             ai_status.checked = True
             try:
@@ -758,6 +800,7 @@ class GapExplorerService:
                     limitations,
                     future_work,
                     gaps,
+                    base_cross_paper,
                 )
                 try:
                     raw = await self.ai.generate(payload)
@@ -778,6 +821,7 @@ class GapExplorerService:
                             GapAIRejectedClaim(claim=snippet, reason="invalid_json")
                         )
                     else:
+                        ai_cross_paper_payload = parsed
                         accepted_gaps, accepted_questions, rejected = validate_ai_suggestions(
                             parsed,
                             papers_by_id,
@@ -836,6 +880,37 @@ class GapExplorerService:
             extracted_at=extracted_at,
             full_text_pages=pages_by_paper,
         )
+
+        # Genuine cross-paper analysis over the final findings (including any
+        # validated AI-suggested candidates, still labelled as AI suggestions).
+        cross_paper = build_cross_paper_analysis(
+            paper_records,
+            full_texts_by_paper,
+            limitations,
+            future_work,
+            gaps,
+            questions,
+            extracted_at=extracted_at,
+            full_text_pages=pages_by_paper,
+            corpus_size=len(paper_records),
+        )
+        if ai_cross_paper_payload is not None:
+            (
+                accepted_cross_paper,
+                rejected_cross_paper,
+            ) = validate_ai_cross_paper_interpretations(
+                ai_cross_paper_payload,
+                papers_by_id,
+                cross_paper,
+            )
+            ai_cross_paper_interpretations = accepted_cross_paper
+            ai_status.rejected_claims = list(ai_status.rejected_claims) + list(
+                rejected_cross_paper
+            )
+            ai_status.cross_paper_interpretation_count = len(accepted_cross_paper)
+            if accepted_cross_paper and not ai_status.used:
+                ai_status.used = True
+                ai_status.status = "used"
 
         self._emit_stage(
             on_stage,
@@ -990,8 +1065,9 @@ class GapExplorerService:
                     ai_note = (
                         f" Local AI synthesis added {ai_status.suggestion_count} validated gap "
                         f"suggestion(s), {ai_status.question_count} question suggestion(s), "
-                        f"{ai_status.theme_interpretation_count} theme interpretation(s) and "
+                        f"{ai_status.theme_interpretation_count} theme interpretation(s), "
                         f"{ai_status.future_work_interpretation_count} future-work interpretation(s) "
+                        f"and {ai_status.cross_paper_interpretation_count} cross-paper interpretation(s) "
                         f"({len(ai_status.rejected_claims)} claim(s) rejected)."
                     )
                 elif ai_status.status == "unavailable":
@@ -1049,11 +1125,33 @@ class GapExplorerService:
             "future_work": [e.model_dump() for e in future_work],
             "gaps": [g.model_dump() for g in gaps],
             "questions": [q.model_dump() for q in questions],
+            "paper_comparisons": [
+                c.model_dump() for c in cross_paper.paper_comparisons
+            ],
+            "contradictions": [
+                c.model_dump() for c in cross_paper.contradictions
+            ],
+            "rejected_contradiction_candidates": [
+                r.model_dump()
+                for r in cross_paper.rejected_contradiction_candidates
+            ],
+            "gap_validations": [
+                v.model_dump() for v in cross_paper.gap_validations
+            ],
+            "validated_gaps": [
+                v.model_dump() for v in cross_paper.validated_gaps
+            ],
+            "cross_paper_summary": cross_paper.summary.model_dump(),
+            "cross_paper_note": cross_paper.note,
+            "cross_paper_method_note": cross_paper.method_note,
             "ai_theme_interpretations": [
                 t.model_dump() for t in ai_theme_interpretations
             ],
             "ai_future_work_interpretations": [
                 f.model_dump() for f in ai_future_work_interpretations
+            ],
+            "ai_cross_paper_interpretations": [
+                i.model_dump() for i in ai_cross_paper_interpretations
             ],
             "ai": ai_status.model_dump(),
         }
@@ -1066,6 +1164,7 @@ class GapExplorerService:
         limitations: Sequence[GapEvidenceExcerpt],
         future_work: Sequence[GapEvidenceExcerpt],
         gaps: Sequence[GapFinding],
+        cross_paper: Optional[CrossPaperIntelligence] = None,
     ) -> Dict[str, Any]:
         excerpt_items = list(limitations) + list(future_work)
         payload = {
@@ -1116,6 +1215,38 @@ class GapExplorerService:
             ],
             "deterministic_gap_titles": [g.title for g in gaps[:10]],
         }
+        if cross_paper is not None:
+            payload["cross_paper_contradictions"] = [
+                {
+                    "target_id": item.id,
+                    "claim": item.claim,
+                    "paper_ids": list(item.paper_ids),
+                    "matched_terms": list(item.matched_terms[:8]),
+                    "excerpts": [
+                        clean_excerpt(item.finding_a, 180)[0],
+                        clean_excerpt(item.finding_b, 180)[0],
+                    ],
+                }
+                for item in cross_paper.contradictions[:5]
+            ]
+            payload["cross_paper_validated_gaps"] = [
+                {
+                    "target_id": item.id,
+                    "gap_id": item.gap_id,
+                    "title": item.title,
+                    "paper_ids": [
+                        paper.paper_id for paper in item.supporting_papers
+                    ],
+                    "evidence_excerpts": [
+                        {
+                            "paper_id": ev.paper_id,
+                            "excerpt": clean_excerpt(ev.excerpt, 220)[0],
+                        }
+                        for ev in item.supporting_excerpts[:6]
+                    ],
+                }
+                for item in cross_paper.validated_gaps[:5]
+            ]
         return payload
 
     # ------------------------------------------------------------------ public API
@@ -1180,6 +1311,7 @@ class GapExplorerService:
                 "questions": [],
                 "ai_theme_interpretations": [],
                 "ai_future_work_interpretations": [],
+                **_cross_paper_defaults(),
                 "ai": GapAIStatus(
                     requested=request.use_ai,
                     model=str(getattr(self.ai, "model", "") or ""),
@@ -1193,6 +1325,7 @@ class GapExplorerService:
         public_results["ai"] = GapAIStatus().model_dump()
         public_results["ai_theme_interpretations"] = []
         public_results["ai_future_work_interpretations"] = []
+        public_results["ai_cross_paper_interpretations"] = []
         public_request = request.model_dump()
         public_request.pop("use_ai", None)
         return {
@@ -1249,6 +1382,7 @@ class GapExplorerService:
                 "questions": [],
                 "ai_theme_interpretations": [],
                 "ai_future_work_interpretations": [],
+                **_cross_paper_defaults(),
                 "ai": GapAIStatus(requested=request.use_ai).model_dump(),
                 "saved_note_ids": [],
                 "created_report_ids": [],
@@ -1296,6 +1430,7 @@ class GapExplorerService:
                 "questions": [],
                 "ai_theme_interpretations": [],
                 "ai_future_work_interpretations": [],
+                **_cross_paper_defaults(),
                 "ai": GapAIStatus(
                     requested=request.use_ai,
                     model=str(getattr(self.ai, "model", "") or ""),
@@ -1610,6 +1745,143 @@ class GapExplorerService:
             lines.append(f"- Disclaimer: {disclaimer}")
         return lines
 
+    @staticmethod
+    def _cross_paper_markdown(record: Dict[str, Any], heading: str = "##") -> List[str]:
+        comparisons = record.get("paper_comparisons") or []
+        contradictions = record.get("contradictions") or []
+        rejected = record.get("rejected_contradiction_candidates") or []
+        validations = record.get("gap_validations") or []
+        validated_gaps = record.get("validated_gaps") or []
+        summary = record.get("cross_paper_summary") or {}
+        if not (
+            comparisons
+            or contradictions
+            or rejected
+            or validations
+            or validated_gaps
+            or int(summary.get("papers_compared") or 0) > 0
+        ):
+            return []
+        lines = [
+            f"{heading} Cross-Paper Intelligence (retrieved corpus only)",
+            "_Cross-paper comparison, contradiction screening and gap validation reflect "
+            "only the retrieved corpus and accessible excerpts. Fields that are not "
+            "reported are marked Unknown and are not evidence of absence._",
+            f"- Scope: {summary.get('scope', 'observed_retrieved_corpus_only')}; "
+            f"papers compared: {summary.get('papers_compared', len(comparisons))}; "
+            f"potential contradictions: {summary.get('contradiction_count', len(contradictions))}; "
+            f"wording-only candidates rejected: {summary.get('rejected_wording_only_count', 0)}; "
+            f"gap validations: {summary.get('gap_validation_count', len(validations))}; "
+            f"validated gaps: {summary.get('validated_gap_count', len(validated_gaps))}.",
+        ]
+        if comparisons:
+            lines.append("### Paper comparison")
+            for comp in comparisons[:12]:
+                unknown = ", ".join(comp.get("unknown_fields") or []) or "none"
+                fields = (
+                    ("objectives", "objectives"),
+                    ("research_questions", "research questions"),
+                    ("methodology", "methodology"),
+                    ("datasets_samples", "datasets/samples"),
+                    ("context_geography", "context/geography"),
+                    ("findings_conclusions", "findings"),
+                    ("author_limitations", "author limitations"),
+                    ("future_directions", "future directions"),
+                )
+                parts = []
+                for key, label in fields:
+                    value = (comp.get(key) or {}).get("value") or "Unknown"
+                    parts.append(f"{label}: {value}")
+                lines.append(
+                    f"- {comp.get('title') or 'Untitled'} (paper ID: {comp.get('paper_id')}; "
+                    f"access: {comp.get('access_level')}; Unknown fields: {unknown}) - "
+                    + "; ".join(parts)
+                )
+        if contradictions:
+            lines.append("### Potential cross-paper contradictions")
+            for item in contradictions:
+                lines.append(
+                    f"- {item.get('claim')} (confidence: {item.get('confidence')}; "
+                    f"papers: {', '.join(item.get('paper_ids') or []) or 'none'})"
+                )
+                lines.append(f"  - Finding A: \"{item.get('finding_a', '')}\"")
+                lines.append(f"  - Finding B: \"{item.get('finding_b', '')}\"")
+                for diff in item.get("methodological_differences") or []:
+                    lines.append(f"  - Method difference: {diff}")
+                for diff in item.get("contextual_differences") or []:
+                    lines.append(f"  - Context/dataset difference: {diff}")
+                lines.append(f"  - Explanation: {item.get('explanation', '')}")
+                lines.append(f"  - Confidence: {item.get('confidence_explanation', '')}")
+        if rejected:
+            lines.append("### Rejected contradiction candidates")
+            for item in rejected:
+                lines.append(
+                    f"- Not treated as a contradiction ({item.get('reason')}) between "
+                    f"{', '.join(item.get('paper_ids') or []) or 'unknown papers'}: "
+                    f"{item.get('detail', '')}"
+                )
+        if validations:
+            lines.append("### Gap validation in the retrieved corpus")
+            for item in validations:
+                lines.append(
+                    f"- {item.get('gap_title')} (status: {item.get('validation_status')}; "
+                    f"validated: {item.get('validated')}; evidence strength: "
+                    f"{item.get('evidence_strength')}; independent papers: "
+                    f"{item.get('independent_paper_count')}; traceability: {item.get('traceability')}; "
+                    f"corpus support ratio: {item.get('corpus_support_ratio')}; years: "
+                    f"{item.get('year_span')}; contradictions linked: "
+                    f"{item.get('contradiction_finding_count', 0)} + "
+                    f"{item.get('contradictory_evidence_count', 0)} mapped)"
+                )
+                for criterion in item.get("criteria") or []:
+                    mark = "met" if criterion.get("passed") else "not met"
+                    lines.append(
+                        f"  - [{mark}] {criterion.get('label')}: {criterion.get('detail')}"
+                    )
+                lines.append(f"  - Evidence strength: {item.get('evidence_strength_explanation', '')}")
+                lines.append(f"  - Conclusion: {item.get('conclusion', '')}")
+        if validated_gaps:
+            lines.append("### Validated potential gaps in the retrieved corpus")
+            for item in validated_gaps:
+                lines.append(
+                    f"- {item.get('title')} (label: {item.get('label', GAP_LABEL)}; "
+                    f"validated gap ID: {item.get('id')}; gap ID: {item.get('gap_id')}; "
+                    f"origin: {'AI-assisted suggestion - not evidence' if item.get('ai_assisted') else 'deterministic evidence analysis'})"
+                )
+                lines.append(f"  - Explanation: {item.get('explanation', '')}")
+                lines.append(f"  - Methodological context: {item.get('methodological_context', '')}")
+                lines.append(f"  - Evidence strength: {item.get('evidence_strength_explanation', '')}")
+                lines.append(f"  - Research opportunity: {item.get('research_opportunity', '')}")
+                lines.append(f"  - Why it matters: {item.get('why_it_matters', '')}")
+                lines.append(
+                    "  - Linked questions: "
+                    + (
+                        "; ".join(
+                            q.get("question", "")
+                            for q in (item.get("linked_questions") or [])
+                        )
+                        or "none"
+                    )
+                )
+                lines.append(
+                    "  - Contradictions linked: "
+                    + (
+                        "; ".join(
+                            c.get("claim", "")
+                            for c in (item.get("contradictions") or [])
+                        )
+                        or "none"
+                    )
+                )
+                for ev in item.get("supporting_excerpts") or []:
+                    lines.append(GapExplorerService._evidence_markdown(ev))
+        disclaimer = record.get("cross_paper_note") or ""
+        if disclaimer:
+            lines.append(f"- Note: {disclaimer}")
+        if record.get("cross_paper_method_note"):
+            lines.append(f"- Method: {record.get('cross_paper_method_note')}")
+        return lines
+
     def _findings_markdown(
         self,
         record: Dict[str, Any],
@@ -1656,6 +1928,10 @@ class GapExplorerService:
         ai_future_lines = self._ai_future_work_lines(record, "##")
         if ai_future_lines:
             lines.extend(ai_future_lines)
+            lines.append("")
+        cross_paper_lines = self._cross_paper_markdown(record, "##")
+        if cross_paper_lines:
+            lines.extend(cross_paper_lines)
             lines.append("")
         lines.append("## Potential Gaps in the Retrieved Literature")
         for index, gap in enumerate(selected_gaps, start=1):
@@ -1735,7 +2011,9 @@ class GapExplorerService:
             tags.append(str(req["domain"])[:60])
         if any(gap.get("ai_assisted") for gap in selected_gaps) or record.get(
             "ai_theme_interpretations"
-        ) or record.get("ai_future_work_interpretations"):
+        ) or record.get("ai_future_work_interpretations") or record.get(
+            "ai_cross_paper_interpretations"
+        ):
             tags.append("ai-assisted")
         note = self.notes_repo.create_for_user(
             user_id,
@@ -1863,6 +2141,10 @@ class GapExplorerService:
             for ev in gap.get("evidence") or []:
                 gap_lines.append(self._evidence_markdown(ev))
             gap_lines.append("")
+        cross_paper_lines = self._cross_paper_markdown(record, "###")
+        if cross_paper_lines:
+            gap_lines.extend(cross_paper_lines)
+            gap_lines.append("")
 
         limitations_lines = [
             "### Author-Stated Limitations (verbatim excerpts)",
@@ -1926,6 +2208,13 @@ class GapExplorerService:
             f"{len(record.get('ai_theme_interpretations') or [])}",
             f"- AI future-work interpretations retained (verify against cited excerpts): "
             f"{len(record.get('ai_future_work_interpretations') or [])}",
+            f"- AI cross-paper interpretations retained (verify against cited excerpts; not proof): "
+            f"{len(record.get('ai_cross_paper_interpretations') or [])}",
+            "- Cross-paper comparison, contradiction screening and gap validation are "
+            "deterministic over the retrieved corpus only; unknown fields stay Unknown and "
+            "are never treated as evidence of absence. Cross-paper criteria: "
+            "independent_papers, evidence_traceability, repeated_signal, contradiction_screen, "
+            "year_coverage, method_context_diversity, corpus_support.",
             "- AI-assisted interpretations, suggestions and questions are optional outputs "
             "validated against cited evidence; they are not proof of a research gap or of "
             "global absence.",

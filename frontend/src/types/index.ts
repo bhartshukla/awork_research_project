@@ -149,6 +149,18 @@ export interface GapAIFutureWorkInterpretation {
   disclaimer: string;
 }
 
+export interface GapAICrossPaperInterpretation {
+  id: string;
+  target_type: 'contradiction' | 'validated_gap' | string;
+  target_id: string;
+  interpretation: string;
+  paper_ids: string[];
+  matched_terms: string[];
+  origin?: string;
+  ai_assisted: boolean;
+  disclaimer: string;
+}
+
 export interface GapCoverage {
   scope: string;
   note: string;
@@ -308,7 +320,163 @@ export interface GapAIStatus {
   question_count: number;
   theme_interpretation_count: number;
   future_work_interpretation_count: number;
+  cross_paper_interpretation_count?: number;
   rejected_claims: GapAIRejectedClaim[];
+}
+
+export interface ValidationCriterion {
+  key: string;
+  label: string;
+  passed: boolean;
+  detail: string;
+}
+
+export interface ComparisonField {
+  key: string;
+  label: string;
+  value: string;
+  status: 'reported' | 'unknown' | string;
+  basis: string;
+  evidence: GapEvidenceExcerpt[];
+  note: string;
+}
+
+export interface PaperComparison {
+  paper_id: string;
+  title: string;
+  year: number | null;
+  authors: string[];
+  doi: string | null;
+  journal: string | null;
+  source: string;
+  providers: string[];
+  canonical_url: string | null;
+  access_level: string;
+  evidence_excerpt_count: number;
+  objectives: ComparisonField;
+  research_questions: ComparisonField;
+  methodology: ComparisonField;
+  datasets_samples: ComparisonField;
+  context_geography: ComparisonField;
+  findings_conclusions: ComparisonField;
+  author_limitations: ComparisonField;
+  future_directions: ComparisonField;
+  unknown_fields: string[];
+  note: string;
+}
+
+export interface RejectedContradiction {
+  paper_ids: string[];
+  reason: string;
+  detail: string;
+  excerpt_a: string;
+  excerpt_b: string;
+}
+
+export interface ContradictionFinding {
+  id: string;
+  claim: string;
+  summary: string;
+  finding_a: string;
+  finding_b: string;
+  involved_papers: GapSupportingPaper[];
+  supporting_excerpts: GapEvidenceExcerpt[];
+  opposing_excerpts: GapEvidenceExcerpt[];
+  paper_ids: string[];
+  matched_terms: string[];
+  methodological_differences: string[];
+  contextual_differences: string[];
+  explanation: string;
+  confidence: string;
+  confidence_explanation: string;
+  evidence_coverage?: GapFindingEvidenceCoverage;
+  status: string;
+  disclaimer: string;
+}
+
+export interface GapValidation {
+  gap_id: string;
+  gap_title: string;
+  gap_kind: string;
+  label: string;
+  validated: boolean;
+  validation_status:
+    | 'validated_in_corpus'
+    | 'weak_evidence'
+    | 'contested'
+    | 'insufficient'
+    | string;
+  evidence_strength: string;
+  evidence_strength_explanation: string;
+  independent_paper_count: number;
+  supporting_excerpt_count: number;
+  full_text_excerpt_count: number;
+  abstract_excerpt_count: number;
+  metadata_excerpt_count: number;
+  repeated_limitation: boolean;
+  contradictory_evidence_count: number;
+  contradiction_finding_count: number;
+  contradictory_paper_count: number;
+  year_span: string;
+  distinct_years: number[];
+  methods_observed: string[];
+  contexts_observed: string[];
+  datasets_observed: string[];
+  corpus_support_ratio: number;
+  traceability: string;
+  criteria: ValidationCriterion[];
+  conclusion: string;
+  note: string;
+  disclaimer: string;
+}
+
+export interface ValidatedGap {
+  id: string;
+  gap_id: string;
+  title: string;
+  label: string;
+  ai_label?: string | null;
+  explanation: string;
+  supporting_papers: GapSupportingPaper[];
+  supporting_excerpts: GapEvidenceExcerpt[];
+  contradictions: ContradictionFinding[];
+  contradictory_evidence: GapContradictoryEvidence[];
+  methodological_context: string;
+  methods_observed: string[];
+  contexts_observed: string[];
+  datasets_observed: string[];
+  evidence_strength: string;
+  evidence_strength_explanation: string;
+  research_opportunity: string;
+  linked_question_ids: string[];
+  linked_questions: GapQuestion[];
+  why_it_matters: string;
+  validation: GapValidation;
+  ai_assisted: boolean;
+  disclaimer: string;
+}
+
+export interface CrossPaperSummary {
+  scope: string;
+  papers_compared: number;
+  contradiction_count: number;
+  rejected_wording_only_count: number;
+  gap_validation_count: number;
+  validated_gap_count: number;
+  gaps_with_contradictions: number;
+  note: string;
+  method_note: string;
+}
+
+export interface CrossPaperIntelligence {
+  paper_comparisons: PaperComparison[];
+  contradictions: ContradictionFinding[];
+  rejected_contradiction_candidates: RejectedContradiction[];
+  gap_validations: GapValidation[];
+  validated_gaps: ValidatedGap[];
+  summary: CrossPaperSummary;
+  note: string;
+  method_note: string;
 }
 
 export interface PublicResearchAnalysis {
@@ -335,8 +503,17 @@ export interface PublicResearchAnalysis {
   future_work: GapEvidenceExcerpt[];
   gaps: GapFinding[];
   questions: GapQuestion[];
+  paper_comparisons?: PaperComparison[];
+  contradictions?: ContradictionFinding[];
+  rejected_contradiction_candidates?: RejectedContradiction[];
+  gap_validations?: GapValidation[];
+  validated_gaps?: ValidatedGap[];
+  cross_paper_summary?: CrossPaperSummary;
+  cross_paper_note?: string;
+  cross_paper_method_note?: string;
   ai_theme_interpretations: GapAIThemeInterpretation[];
   ai_future_work_interpretations: GapAIFutureWorkInterpretation[];
+  ai_cross_paper_interpretations?: GapAICrossPaperInterpretation[];
   ai: GapAIStatus;
 }
 

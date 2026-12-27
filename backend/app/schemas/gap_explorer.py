@@ -54,6 +54,35 @@ GAP_CONFIDENCE_DISCLAIMER = (
     "Confidence reflects support within the retrieved corpus only and is not proof of a "
     "research gap or of global absence. AI/model confidence is not proof."
 )
+AUTHOR_LIMITATION_LABEL = "Author-reported limitation"
+AUTHOR_FUTURE_DIRECTION_LABEL = "Author-reported future direction"
+CROSS_PAPER_NOTE = (
+    "Cross-paper comparison, contradiction signals and gap validation reflect only the "
+    "retrieved corpus and accessible excerpts. Fields that are not reported are marked "
+    "Unknown and are not treated as evidence of absence."
+)
+CROSS_PAPER_METHOD_NOTE = (
+    "Deterministic sentence-cue extraction and lexical stance comparison over retrieved "
+    "title/abstract metadata and accessible full text. Missing fields are marked Unknown; "
+    "wording-only differences are rejected as contradictions. No claim is made about the "
+    "global literature."
+)
+CONTRADICTION_DISCLAIMER = (
+    "Potential contradiction detected within the retrieved corpus only; inspect the exact "
+    "excerpts and any methodological or contextual differences before relying on it. It is "
+    "not proof of global disagreement or consensus."
+)
+VALIDATED_GAP_DISCLAIMER = (
+    "Potential gap in the retrieved literature validated against corpus-scoped evidence "
+    "criteria; it is not proof that research is absent globally and must be verified "
+    "against the cited excerpts and wider literature. AI suggestions are not evidence."
+)
+VALIDATION_METHOD_NOTE = (
+    "Gap validation uses independent supporting-paper count, excerpt traceability and access "
+    "level, repeated limitation/future-work signals, mapped contradictory evidence, reported "
+    "year coverage, observed methodological/contextual diversity and corpus support ratio. "
+    "Missing fields are recorded as Unknown and never filled by inference."
+)
 AI_THEME_DISCLAIMER = (
     "AI-assisted interpretation of an observed theme in the retrieved corpus only; verify "
     "against the cited papers. It is not a finding, not proof of a gap, and not evidence "
@@ -63,6 +92,11 @@ AI_FUTURE_WORK_DISCLAIMER = (
     "AI-assisted interpretation of author-stated future-work excerpts in the retrieved "
     "corpus only; verify against the cited excerpts. It is not an author claim, finding, "
     "or proof of global absence."
+)
+AI_CROSS_PAPER_DISCLAIMER = (
+    "AI-assisted interpretation of cross-paper evidence in the retrieved corpus only; "
+    "verify against the cited excerpts. It is not a finding, not evidence of a global "
+    "gap or contradiction, and not proof of global absence."
 )
 
 
@@ -398,6 +432,20 @@ class GapAIFutureWorkInterpretation(BaseModel):
     disclaimer: str = AI_FUTURE_WORK_DISCLAIMER
 
 
+class GapAICrossPaperInterpretation(BaseModel):
+    """Validated AI interpretation of deterministic cross-paper findings."""
+
+    id: str
+    target_type: str  # contradiction | validated_gap
+    target_id: str
+    interpretation: str
+    paper_ids: List[str] = Field(default_factory=list)
+    matched_terms: List[str] = Field(default_factory=list)
+    origin: str = "ai_assisted_interpretation"
+    ai_assisted: bool = True
+    disclaimer: str = AI_CROSS_PAPER_DISCLAIMER
+
+
 class GapAIRejectedClaim(BaseModel):
     claim: str
     reason: str
@@ -416,6 +464,7 @@ class GapAIStatus(BaseModel):
     question_count: int = 0
     theme_interpretation_count: int = 0
     future_work_interpretation_count: int = 0
+    cross_paper_interpretation_count: int = 0
     rejected_claims: List[GapAIRejectedClaim] = Field(default_factory=list)
 
 
@@ -431,6 +480,162 @@ class GapProgress(BaseModel):
     percent: int = 0
     message: str = ""
     timeline: List[GapTimelineStep] = Field(default_factory=list)
+
+
+class ValidationCriterion(BaseModel):
+    key: str
+    label: str
+    passed: bool = False
+    detail: str = ""
+
+
+class ComparisonField(BaseModel):
+    """One structured cross-paper dimension. Unreported dimensions stay Unknown."""
+
+    key: str
+    label: str
+    value: str = "Unknown"
+    status: str = "unknown"  # reported | unknown
+    basis: str = "not_reported"  # title_abstract | full_text | metadata | not_reported
+    evidence: List[GapEvidenceExcerpt] = Field(default_factory=list)
+    note: str = ""
+
+
+class PaperComparison(BaseModel):
+    paper_id: str
+    title: str
+    year: Optional[int] = None
+    authors: List[str] = Field(default_factory=list)
+    doi: Optional[str] = None
+    journal: Optional[str] = None
+    source: str = ""
+    providers: List[str] = Field(default_factory=list)
+    canonical_url: Optional[str] = None
+    access_level: str = "metadata"  # full_text | abstract | metadata
+    evidence_excerpt_count: int = 0
+    objectives: ComparisonField
+    research_questions: ComparisonField
+    methodology: ComparisonField
+    datasets_samples: ComparisonField
+    context_geography: ComparisonField
+    findings_conclusions: ComparisonField
+    author_limitations: ComparisonField
+    future_directions: ComparisonField
+    unknown_fields: List[str] = Field(default_factory=list)
+    note: str = CROSS_PAPER_NOTE
+
+
+class RejectedContradiction(BaseModel):
+    paper_ids: List[str] = Field(default_factory=list)
+    reason: str  # wording_only_same_stance | insufficient_shared_focus | ...
+    detail: str = ""
+    excerpt_a: str = ""
+    excerpt_b: str = ""
+
+
+class ContradictionFinding(BaseModel):
+    id: str
+    claim: str
+    summary: str
+    finding_a: str = ""  # exact positive/confirming excerpt
+    finding_b: str = ""  # exact null/opposing excerpt
+    involved_papers: List[GapSupportingPaper] = Field(default_factory=list)
+    supporting_excerpts: List[GapEvidenceExcerpt] = Field(default_factory=list)
+    opposing_excerpts: List[GapEvidenceExcerpt] = Field(default_factory=list)
+    paper_ids: List[str] = Field(default_factory=list)
+    matched_terms: List[str] = Field(default_factory=list)
+    methodological_differences: List[str] = Field(default_factory=list)
+    contextual_differences: List[str] = Field(default_factory=list)
+    explanation: str = ""
+    confidence: str = "limited"  # limited | moderate
+    confidence_explanation: str = ""
+    evidence_coverage: GapFindingEvidenceCoverage = Field(
+        default_factory=GapFindingEvidenceCoverage
+    )
+    status: str = "potential_contradiction"
+    disclaimer: str = CONTRADICTION_DISCLAIMER
+
+
+class GapValidation(BaseModel):
+    gap_id: str
+    gap_title: str
+    gap_kind: str = "limitation"
+    label: str = GAP_LABEL
+    validated: bool = False
+    validation_status: str = "weak_evidence"  # validated_in_corpus | weak_evidence | contested | insufficient
+    evidence_strength: str = "limited"  # limited | moderate
+    evidence_strength_explanation: str = ""
+    independent_paper_count: int = 0
+    supporting_excerpt_count: int = 0
+    full_text_excerpt_count: int = 0
+    abstract_excerpt_count: int = 0
+    metadata_excerpt_count: int = 0
+    repeated_limitation: bool = False
+    contradictory_evidence_count: int = 0
+    contradiction_finding_count: int = 0
+    contradictory_paper_count: int = 0
+    year_span: str = "not reported"
+    distinct_years: List[int] = Field(default_factory=list)
+    methods_observed: List[str] = Field(default_factory=list)
+    contexts_observed: List[str] = Field(default_factory=list)
+    datasets_observed: List[str] = Field(default_factory=list)
+    corpus_support_ratio: float = 0.0
+    traceability: str = "weak"  # strong | partial | weak
+    criteria: List[ValidationCriterion] = Field(default_factory=list)
+    conclusion: str = ""
+    note: str = VALIDATION_METHOD_NOTE
+    disclaimer: str = VALIDATED_GAP_DISCLAIMER
+
+
+class ValidatedGap(BaseModel):
+    id: str
+    gap_id: str
+    title: str
+    label: str = GAP_LABEL
+    ai_label: Optional[str] = None
+    explanation: str = ""
+    supporting_papers: List[GapSupportingPaper] = Field(default_factory=list)
+    supporting_excerpts: List[GapEvidenceExcerpt] = Field(default_factory=list)
+    contradictions: List[ContradictionFinding] = Field(default_factory=list)
+    contradictory_evidence: List[GapContradictoryEvidence] = Field(default_factory=list)
+    methodological_context: str = ""
+    methods_observed: List[str] = Field(default_factory=list)
+    contexts_observed: List[str] = Field(default_factory=list)
+    datasets_observed: List[str] = Field(default_factory=list)
+    evidence_strength: str = "limited"
+    evidence_strength_explanation: str = ""
+    research_opportunity: str = ""
+    linked_question_ids: List[str] = Field(default_factory=list)
+    linked_questions: List[GapQuestion] = Field(default_factory=list)
+    why_it_matters: str = ""
+    validation: GapValidation
+    ai_assisted: bool = False
+    disclaimer: str = VALIDATED_GAP_DISCLAIMER
+
+
+class CrossPaperSummary(BaseModel):
+    scope: str = "observed_retrieved_corpus_only"
+    papers_compared: int = 0
+    contradiction_count: int = 0
+    rejected_wording_only_count: int = 0
+    gap_validation_count: int = 0
+    validated_gap_count: int = 0
+    gaps_with_contradictions: int = 0
+    note: str = CROSS_PAPER_NOTE
+    method_note: str = CROSS_PAPER_METHOD_NOTE
+
+
+class CrossPaperIntelligence(BaseModel):
+    paper_comparisons: List[PaperComparison] = Field(default_factory=list)
+    contradictions: List[ContradictionFinding] = Field(default_factory=list)
+    rejected_contradiction_candidates: List[RejectedContradiction] = Field(
+        default_factory=list
+    )
+    gap_validations: List[GapValidation] = Field(default_factory=list)
+    validated_gaps: List[ValidatedGap] = Field(default_factory=list)
+    summary: CrossPaperSummary = Field(default_factory=CrossPaperSummary)
+    note: str = CROSS_PAPER_NOTE
+    method_note: str = CROSS_PAPER_METHOD_NOTE
 
 
 class GapAnalysisResponse(BaseModel):
@@ -462,8 +667,21 @@ class GapAnalysisResponse(BaseModel):
     future_work: List[GapEvidenceExcerpt] = Field(default_factory=list)
     gaps: List[GapFinding] = Field(default_factory=list)
     questions: List[GapQuestion] = Field(default_factory=list)
+    paper_comparisons: List[PaperComparison] = Field(default_factory=list)
+    contradictions: List[ContradictionFinding] = Field(default_factory=list)
+    rejected_contradiction_candidates: List[RejectedContradiction] = Field(
+        default_factory=list
+    )
+    gap_validations: List[GapValidation] = Field(default_factory=list)
+    validated_gaps: List[ValidatedGap] = Field(default_factory=list)
+    cross_paper_summary: CrossPaperSummary = Field(default_factory=CrossPaperSummary)
+    cross_paper_note: str = CROSS_PAPER_NOTE
+    cross_paper_method_note: str = CROSS_PAPER_METHOD_NOTE
     ai_theme_interpretations: List[GapAIThemeInterpretation] = Field(default_factory=list)
     ai_future_work_interpretations: List[GapAIFutureWorkInterpretation] = Field(
+        default_factory=list
+    )
+    ai_cross_paper_interpretations: List[GapAICrossPaperInterpretation] = Field(
         default_factory=list
     )
     ai: GapAIStatus = Field(default_factory=GapAIStatus)

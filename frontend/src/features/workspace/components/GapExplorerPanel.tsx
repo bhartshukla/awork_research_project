@@ -42,6 +42,7 @@ import {
   SectionCard,
 } from './WorkspaceUi';
 import { GapCard } from './GapCard';
+import { CrossPaperIntelligenceSection } from './CrossPaperIntelligenceSection';
 import { gapStatusLabel, gapTone } from '../workspaceHelpers';
 import { EvidenceDrawer } from './EvidenceDrawer';
 
@@ -904,6 +905,25 @@ export function GapExplorerPanel({
               </div>
             )}
           </SectionCard>
+
+          <CrossPaperIntelligenceSection
+            key={selected.id}
+            comparisons={selected.paper_comparisons}
+            contradictions={selected.contradictions}
+            rejected={selected.rejected_contradiction_candidates}
+            validations={selected.gap_validations}
+            validatedGaps={selected.validated_gaps}
+            summary={selected.cross_paper_summary}
+            note={selected.cross_paper_note}
+            methodNote={selected.cross_paper_method_note}
+            aiInterpretations={selected.ai_cross_paper_interpretations}
+            onOpenEvidence={setExcerpt}
+            onSaveQuestion={(question) => {
+              void handleSaveQuestion(question);
+            }}
+            questionSavingId={questionSavingId}
+            canSaveQuestions={Boolean(linkedProjectId ?? projectId)}
+          />
 
           <div className="ws-grid ws-grid-2 items-start">
             <SectionCard
