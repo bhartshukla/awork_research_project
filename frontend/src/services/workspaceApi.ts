@@ -13,11 +13,20 @@ import type {
   ProjectWorkspaceData,
   ProjectWorkspaceResponse,
   ProviderHealth,
+  QuestionBuilderRequest,
+  QuestionBuilderResponse,
+  QuestionEvaluation,
+  QuestionRefinementRequest,
+  QuestionRefinementResponse,
+  QuestionSaveResponse,
   ResearchNote,
   ResearchProject,
   ResearchReportRecord,
+  ResearchQuestion,
   SavedPaper,
   SavedPaperPayload,
+  SavedQuestionCreate,
+  SavedQuestionResponse,
   SearchResponse,
   SelectedQuestion,
   WorkspaceExport,
@@ -355,6 +364,43 @@ export const workspaceApi = {
       ...current,
       selected_questions: [...current.selected_questions, question],
     });
+  },
+
+  async buildQuestions(payload: QuestionBuilderRequest): Promise<QuestionBuilderResponse> {
+    return (await workspaceHttp.post('/question-builder/questions', payload)).data;
+  },
+  async evaluateQuestion(
+    question: ResearchQuestion
+  ): Promise<QuestionEvaluation> {
+    return (await workspaceHttp.post('/question-builder/evaluate', question)).data;
+  },
+  async refineQuestion(
+    payload: QuestionRefinementRequest,
+    aiAvailable = false
+  ): Promise<QuestionRefinementResponse> {
+    return (
+      await workspaceHttp.post(
+        '/question-builder/refine',
+        payload,
+        { params: { ai_available: aiAvailable } }
+      )
+    ).data;
+  },
+  async listSavedQuestions(): Promise<SavedQuestionResponse[]> {
+    return (await workspaceHttp.get('/question-builder/saved')).data.questions ?? [];
+  },
+  async saveQuestion(payload: SavedQuestionCreate): Promise<QuestionSaveResponse> {
+    return (await workspaceHttp.post('/question-builder/saved', payload)).data;
+  },
+  async updateQuestion(
+    questionId: string,
+    payload: SavedQuestionCreate
+  ): Promise<QuestionSaveResponse> {
+    return (await workspaceHttp.patch(`/question-builder/saved/${enc(questionId)}`, payload))
+      .data;
+  },
+  async deleteQuestion(questionId: string): Promise<void> {
+    await workspaceHttp.delete(`/question-builder/saved/${enc(questionId)}`);
   },
 };
 

@@ -482,3 +482,17 @@ export interface ResearchStageOption {
 }
 
 export type { GapCoverage, ResearchStage };
+export type {
+  QuestionVariable,
+  QuestionContext,
+  QuestionEvaluation,
+  ResearchQuestion,
+  QuestionBuilderRequest,
+  QuestionBuilderResponse,
+  QuestionRefinementRequest,
+  QuestionRefinementResponse,
+  SavedQuestionCreate,
+  SavedQuestionResponse,
+  QuestionSaveResponse,
+  QuestionRefinementAction,
+} from './index';

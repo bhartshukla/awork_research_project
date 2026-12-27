@@ -378,10 +378,10 @@ export function Field({
   );
 }
 
-export function InlineSpinner({ label = 'Working' }: { label?: string }) {
+export function InlineSpinner({ label = 'Working', size = 'md' }: { label?: string; size?: 'sm' | 'md' }) {
   return (
     <span className="inline-flex items-center gap-1.5" role="status">
-      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+      <Loader2 className={size === 'sm' ? 'h-3 w-3 animate-spin' : 'h-3.5 w-3.5 animate-spin'} aria-hidden="true" />
       {label}
     </span>
   );

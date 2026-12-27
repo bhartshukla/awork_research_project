@@ -14,6 +14,7 @@ from app.api.v1 import (
     projects,
     project_workspace,
     public_research,
+    question_builder,
     reports,
     research,
     workspace,
@@ -26,6 +27,7 @@ api_router.include_router(contact.router)
 api_router.include_router(auth.router)
 api_router.include_router(projects.router)
 api_router.include_router(project_workspace.router)
+api_router.include_router(question_builder.router)
 api_router.include_router(research.router)
 api_router.include_router(papers.router)
 api_router.include_router(pdf.router)

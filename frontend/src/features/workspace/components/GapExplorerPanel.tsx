@@ -43,6 +43,7 @@ import {
 } from './WorkspaceUi';
 import { GapCard } from './GapCard';
 import { CrossPaperIntelligenceSection } from './CrossPaperIntelligenceSection';
+import { ResearchQuestionBuilder } from './ResearchQuestionBuilder';
 import { gapStatusLabel, gapTone } from '../workspaceHelpers';
 import { EvidenceDrawer } from './EvidenceDrawer';
 
@@ -168,6 +169,30 @@ export function GapExplorerPanel({
 
   const linkedProjectId = selected ? projectIdOf(selected) : null;
   const linkedProject = projects.find((project) => project.id === linkedProjectId);
+
+  const questionBuilderProps = useMemo(() => {
+    if (!selected) return null;
+    const validatedGap = (selected.validated_gaps ?? []).find(
+      (gap) => (gap.supporting_excerpts?.length ?? 0) > 0
+    );
+    if (!validatedGap) return null;
+    const gapPaperIds = new Set(
+      validatedGap.supporting_papers?.map((p) => p.paper_id) ??
+        validatedGap.supporting_excerpts?.map((e) => e.paper_id) ??
+        []
+    );
+    const supportingPapers = (selected.papers ?? []).filter((p) => gapPaperIds.has(p.id));
+    const supportingExcerpts = (selected.evidence ?? []).filter((e) =>
+      gapPaperIds.has(e.paper_id)
+    );
+    return {
+      validatedGap,
+      supportingPapers,
+      supportingExcerpts,
+      comparisons: selected.paper_comparisons ?? [],
+      contradictions: selected.contradictions ?? [],
+    };
+  }, [selected]);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -924,6 +949,19 @@ export function GapExplorerPanel({
             questionSavingId={questionSavingId}
             canSaveQuestions={Boolean(linkedProjectId ?? projectId)}
           />
+
+          {questionBuilderProps && (
+            <ResearchQuestionBuilder
+              validatedGap={questionBuilderProps.validatedGap}
+              supportingPapers={questionBuilderProps.supportingPapers}
+              supportingExcerpts={questionBuilderProps.supportingExcerpts}
+              comparisons={questionBuilderProps.comparisons}
+              contradictions={questionBuilderProps.contradictions}
+              onOpenEvidence={setExcerpt}
+              projectId={linkedProjectId ?? projectId ?? null}
+              aiAvailable
+            />
+          )}
 
           <div className="ws-grid ws-grid-2 items-start">
             <SectionCard

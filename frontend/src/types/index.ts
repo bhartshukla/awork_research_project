@@ -527,3 +527,152 @@ export interface PublicResearchJobStatus {
 }
 
 export type ExportFormat = 'markdown' | 'json';
+
+export interface QuestionVariable {
+  name: string;
+  description: string;
+  role: string;
+  evidence: string[];
+  source_paper_ids: string[];
+  status: string;
+}
+
+export interface QuestionContext {
+  domain: string;
+  population: string;
+  geography: string;
+  methodology: string;
+  datasets_samples: string;
+  publication_years: number[];
+  notes: string;
+}
+
+export interface QuestionEvaluation {
+  question_id: string;
+  clarity: string;
+  specificity: string;
+  researchability: string;
+  scope: string;
+  gap_alignment: string;
+  evidence_coverage: string;
+  feasibility_notes: string;
+  score: number;
+  passed: boolean;
+  suggestions: string[];
+  criteria: any[];
+}
+
+export interface ResearchQuestion {
+  id: string;
+  question: string;
+  label: string;
+  rationale: string;
+  why_it_matters: string;
+  gap_id: string;
+  gap_title: string;
+  origin: string;
+  ai_assisted: boolean;
+  ai_disclaimer_shown: boolean;
+  paper_ids: string[];
+  evidence: any[];
+  variables: QuestionVariable[];
+  context: QuestionContext;
+  framework: string;
+  research_direction: string;
+  known_limitations: string[];
+  unanswered_details: string[];
+  evaluation: QuestionEvaluation | null;
+  saved: boolean;
+  saved_id: string | null;
+  disclaimer: string;
+}
+
+export interface QuestionBuilderRequest {
+  validated_gap_id: string;
+  gap_title: string;
+  gap_description: string;
+  gap_kind: string;
+  gap_terms: string[];
+  supporting_papers: any[];
+  supporting_excerpts: any[];
+  comparisons?: any[];
+  contradictions?: any[];
+  max_questions?: number;
+}
+
+export interface QuestionBuilderResponse {
+  gap_id: string;
+  gap_title: string;
+  gap_kind: string;
+  questions: ResearchQuestion[];
+  generated_count: number;
+  note: string;
+  disclaimer: string;
+}
+
+export interface QuestionRefinementRequest {
+  question_id: string;
+  current_question: string;
+  gap_id: string;
+  gap_title: string;
+  refinement_type: string;
+  context?: any;
+}
+
+export interface QuestionRefinementResponse {
+  question_id: string;
+  original_question: string;
+  refined_question: string;
+  refinement_type: string;
+  rationale: string;
+  gap_id: string;
+  gap_title: string;
+  paper_ids: string[];
+  ai_assisted: boolean;
+  ai_disclaimer_shown: boolean;
+  disclaimer: string;
+}
+
+export interface SavedQuestionCreate {
+  project_id: string | null;
+  gap_id: string;
+  gap_title: string;
+  question: string;
+  rationale: string;
+  why_it_matters: string;
+  origin: string;
+  ai_assisted: boolean;
+  paper_ids: string[];
+  evidence_ids: string[];
+  variables: QuestionVariable[];
+  context: QuestionContext | null;
+  framework: string;
+  research_direction: string;
+  known_limitations: string[];
+  unanswered_details: string[];
+  evaluation: QuestionEvaluation | null;
+}
+
+export interface SavedQuestionResponse extends SavedQuestionCreate {
+  id: string;
+  saved_at: string;
+  updated_at: string;
+}
+
+export interface QuestionSaveResponse {
+  id: string;
+  saved: boolean;
+  message: string;
+}
+
+export interface QuestionListResponse {
+  questions: SavedQuestionResponse[];
+}
+
+export type QuestionRefinementAction =
+  | 'improve'
+  | 'make_specific'
+  | 'narrow_scope'
+  | 'alternative'
+  | 'explain';
+
