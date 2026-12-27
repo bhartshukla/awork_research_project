@@ -528,6 +528,145 @@ export interface PublicResearchJobStatus {
 
 export type ExportFormat = 'markdown' | 'json';
 
+export interface MethodologyRecommendation {
+  id: string;
+  name: string;
+  fit: string;
+  fit_explanation: string;
+  what_it_can_answer: string[];
+  what_it_cannot_answer: string[];
+  evidence: string[];
+  supporting_paper_ids: string[];
+  missing_information: string[];
+  assumptions: string[];
+  feasibility: string;
+  disclaimer: string;
+}
+
+export interface StudyDesign {
+  id: string;
+  name: string;
+  purpose: string;
+  alignment: string;
+  procedure: string;
+  strengths: string[];
+  limitations: string[];
+  evidence_refs: string[];
+  appropriateness: string;
+}
+
+export interface SamplingStrategy {
+  id: string;
+  name: string;
+  approach: string;
+  probability: boolean;
+  rationale: string;
+  sample_size: number | null;
+  sample_size_formula: string;
+  sample_size_assumptions: string[];
+  saturation_notes: string;
+  evidence_refs: string[];
+}
+
+export interface DataCollectionMethod {
+  id: string;
+  name: string;
+  data_required: string;
+  instruments: string[];
+  procedure: string;
+  quality_considerations: string[];
+  potential_biases: string[];
+  evidence_refs: string[];
+}
+
+export interface DataAnalysisMethod {
+  id: string;
+  name: string;
+  category: string;
+  required_data: string;
+  assumptions: string;
+  limitations: string;
+  suitability: string;
+  evidence_refs: string[];
+}
+
+export interface EthicsChecklistItem {
+  id: string;
+  item: string;
+  status: string;
+  note: string;
+}
+
+export interface StudyProtocol {
+  id: string;
+  research_title: string;
+  research_question: string;
+  research_objectives: string[];
+  methodology: string;
+  study_design: string;
+  population_setting: string;
+  sampling_strategy: string;
+  sample_size_rationale: string;
+  data_collection: string;
+  data_analysis: string;
+  ethical_considerations: string[];
+  quality_assurance: string[];
+  limitations: string[];
+  evidence_references: string[];
+  ai_assisted: boolean;
+  disclaimer: string;
+}
+
+export interface MethodologyResponse {
+  question_id: string;
+  question_text: string;
+  methodologies: MethodologyRecommendation[];
+  study_designs: StudyDesign[];
+  sampling_strategies: SamplingStrategy[];
+  data_collection_methods: DataCollectionMethod[];
+  data_analysis_methods: DataAnalysisMethod[];
+  ethics_checklist: EthicsChecklistItem[];
+  protocol: StudyProtocol;
+  note: string;
+  disclaimer: string;
+}
+
+export interface SampleSizeRequest {
+  study_type: string;
+  effect_size?: number | null;
+  alpha?: number | null;
+  power?: number | null;
+  population_size?: number | null;
+  margin_of_error?: number | null;
+  confidence_level?: number | null;
+  saturation_target?: number | null;
+}
+
+export interface SampleSizeResponse {
+  study_type: string;
+  sample_size: number | null;
+  formula: string;
+  assumptions: string[];
+  missing_inputs: string[];
+  note: string;
+  disclaimer: string;
+}
+
+export interface MethodologyRequest {
+  question_id: string;
+  question_text: string;
+  gap_id?: string | null;
+  gap_title?: string | null;
+  gap_kind?: string;
+  gap_terms?: string[];
+  domain?: string;
+  population?: string;
+  variables?: string[];
+  paper_ids?: string[];
+  evidence_excerpts?: string[];
+  researcher_constraints?: string | null;
+}
+
 export interface QuestionVariable {
   name: string;
   description: string;

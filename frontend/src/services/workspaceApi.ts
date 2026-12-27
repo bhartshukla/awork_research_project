@@ -9,7 +9,11 @@ import type {
   GapAnalysisRecord,
   GapAnalysisRequestPayload,
   GapAnalysisSummary,
+  MethodologyRequest,
+  MethodologyResponse,
   ProjectPayload,
+  SampleSizeRequest,
+  SampleSizeResponse,
   ProjectWorkspaceData,
   ProjectWorkspaceResponse,
   ProviderHealth,
@@ -401,6 +405,25 @@ export const workspaceApi = {
   },
   async deleteQuestion(questionId: string): Promise<void> {
     await workspaceHttp.delete(`/question-builder/saved/${enc(questionId)}`);
+  },
+
+  async recommendMethodology(payload: MethodologyRequest): Promise<MethodologyResponse> {
+    return (await workspaceHttp.post('/methodology/recommend', payload)).data;
+  },
+  async computeSampleSize(payload: SampleSizeRequest): Promise<SampleSizeResponse> {
+    return (await workspaceHttp.post('/methodology/sample-size', payload)).data;
+  },
+  async listProtocols(): Promise<any[]> {
+    return (await workspaceHttp.get('/methodology/protocols')).data;
+  },
+  async saveProtocol(payload: any): Promise<{ id: string; saved: boolean; message: string }> {
+    return (await workspaceHttp.post('/methodology/protocols', payload)).data;
+  },
+  async updateProtocol(protocolId: string, payload: any): Promise<{ id: string; saved: boolean; message: string }> {
+    return (await workspaceHttp.patch(`/methodology/protocols/${enc(protocolId)}`, payload)).data;
+  },
+  async deleteProtocol(protocolId: string): Promise<void> {
+    await workspaceHttp.delete(`/methodology/protocols/${enc(protocolId)}`);
   },
 };
 

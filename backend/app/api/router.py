@@ -8,6 +8,7 @@ from app.api.v1 import (
     evidence,
     gap_explorer,
     health,
+    methodology,
     notes,
     papers,
     pdf,
@@ -38,5 +39,6 @@ api_router.include_router(citations.router)
 api_router.include_router(activity.router)
 api_router.include_router(evidence.router)
 api_router.include_router(gap_explorer.router)
+api_router.include_router(methodology.router)
 api_router.include_router(workspace.router)
 
