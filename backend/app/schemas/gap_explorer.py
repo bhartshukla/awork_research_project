@@ -5,8 +5,10 @@ from app.schemas.note import NoteResponse
 from app.schemas.report import ReportResponse
 
 GAP_LABEL = "Potential gap in the retrieved literature"
+AI_SUGGESTION_LABEL = "AI suggestion - not evidence"
 AI_GAP_SUGGESTION_LABEL = (
-    "Potential gap in the retrieved literature (AI-assisted synthesis; verify against cited evidence)"
+    f"{GAP_LABEL} ({AI_SUGGESTION_LABEL}; AI-assisted synthesis; "
+    "verify against cited evidence)"
 )
 EVIDENCE_DISCLAIMER = (
     "Coverage, themes and gaps reflect only the retrieved corpus for this analysis, "
@@ -326,6 +328,7 @@ class GapFinding(BaseModel):
     title: str
     description: str
     label: str = GAP_LABEL
+    ai_label: Optional[str] = None
     kind: str = "limitation"  # limitation | future_work | mixed | ai_synthesis
     gap_type: str = "empirical"  # theoretical | methodological | empirical | contextual | technological
     gap_type_label: str = GAP_TYPE_LABELS["empirical"]
@@ -355,6 +358,7 @@ class GapQuestion(BaseModel):
     question: str
     label: str = "Suggested research question (evidence-derived)"
     rationale: str = ""
+    why_it_matters: str = ""
     origin: str = "deterministic_evidence_analysis"
     ai_assisted: bool = False
     gap_id: Optional[str] = None

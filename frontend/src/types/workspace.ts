@@ -429,6 +429,8 @@ export interface SearchResponse {
   provider_errors: { provider: string; message: string }[];
   results: SearchPaperResult[];
   has_more: boolean;
+  ranking_method?: string;
+  unrelated_results_filtered?: number;
 }
 
 export interface CitationResponse {

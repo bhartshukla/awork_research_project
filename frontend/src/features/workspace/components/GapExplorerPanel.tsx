@@ -925,7 +925,7 @@ export function GapExplorerPanel({
                     >
                       <div className="flex flex-wrap items-center gap-1.5">
                         <Badge tone="blue">Evidence-linked suggestion</Badge>
-                        {question.ai_assisted && <Badge tone="purple">AI-assisted wording</Badge>}
+                        {question.ai_assisted && <Badge tone="purple">AI suggestion - not evidence</Badge>}
                         {question.gap_title && (
                           <span className="text-[10.5px] text-[var(--ws-muted)]">
                             From gap: {question.gap_title}
@@ -938,6 +938,12 @@ export function GapExplorerPanel({
                       <p className="mt-1.5 text-xs leading-relaxed text-[var(--ws-ink-soft)]">
                         {question.rationale}
                       </p>
+                      {question.why_it_matters && (
+                        <p className="mt-1.5 text-[11.5px] leading-relaxed text-[var(--ws-ink-soft)]">
+                          <span className="font-semibold">Why it matters:</span>{' '}
+                          {question.why_it_matters}
+                        </p>
+                      )}
                       <div className="mt-2 flex flex-wrap items-center gap-2">
                         <span className="text-[10.5px] text-[var(--ws-muted)]">
                           {question.evidence?.length ?? 0} supporting excerpt(s) ·{' '}
@@ -1227,7 +1233,9 @@ export function GapExplorerPanel({
             <div className="flex flex-wrap items-center gap-1.5">
               <Badge tone={gapTone(inspectGap)}>{gapStatusLabel(inspectGap)}</Badge>
               {inspectGap.gap_type_label && <Badge tone="slate">{inspectGap.gap_type_label}</Badge>}
-              {inspectGap.ai_assisted && <Badge tone="purple">AI-assisted wording</Badge>}
+              {inspectGap.ai_assisted && (
+                <Badge tone="purple">{inspectGap.ai_label || 'AI suggestion - not evidence'}</Badge>
+              )}
             </div>
             <p className="text-xs leading-relaxed text-[var(--ws-ink-soft)]">
               {inspectGap.description}

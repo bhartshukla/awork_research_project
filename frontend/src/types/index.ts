@@ -251,6 +251,7 @@ export interface GapFinding {
   title: string;
   description: string;
   label: string;
+  ai_label?: string | null;
   kind: string;
   gap_type?: string;
   gap_type_label?: string;
@@ -278,6 +279,7 @@ export interface GapQuestion {
   question: string;
   label: string;
   rationale: string;
+  why_it_matters?: string;
   origin: string;
   ai_assisted: boolean;
   gap_id?: string;
