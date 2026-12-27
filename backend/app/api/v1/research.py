@@ -40,7 +40,12 @@ async def search_papers(
         page=page,
         page_size=page_size,
     )
-    return await _service.search(q, provider_list, filters)
+    return await _service.search(
+        q,
+        provider_list,
+        filters,
+        filter_unrelated=sort == "relevance",
+    )
 
 
 @router.get("/papers/{paper_id:path}", response_model=NormalizedPaper)

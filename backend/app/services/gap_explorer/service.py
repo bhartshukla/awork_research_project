@@ -61,15 +61,14 @@ from app.services.gap_explorer.mining import (
     build_deterministic_questions,
     build_gap_findings,
     clean_excerpt,
-    content_terms,
     derive_themes,
     methodology_cue_matches,
     mine_evidence,
     parse_ai_json,
-    salient_terms,
     validate_ai_interpretations,
     validate_ai_suggestions,
 )
+from app.services.research.ranking import relevance_score
 from app.services.research.service import ResearchSearchService
 
 logger = get_logger(__name__)
@@ -335,15 +334,11 @@ class GapExplorerService:
         query_text = " ".join(
             [request.topic, *request.keywords, request.domain or "", request.research_question or ""]
         )
-        terms = salient_terms(query_text)
         scored: List[Tuple[float, int, NormalizedPaper]] = []
         for idx, paper in enumerate(papers):
-            haystack = f"{paper.title} {paper.abstract or ''} {' '.join(paper.topics or [])}"
-            hits = len(terms & content_terms(haystack))
-            citation_bonus = min(paper.citation_count or 0, 100_000) / 1_000_000
-            abstract_bonus = 0.01 if paper.abstract else 0.0
-            score = hits * 3.0 + citation_bonus + abstract_bonus
-            scored.append((score, idx, paper))
+            scored.append((relevance_score(query_text, paper), idx, paper))
+        # Stable deterministic ranking; metadata/citation bonuses are bounded
+        # inside relevance_score and never replace evidence relevance.
         scored.sort(key=lambda item: (-item[0], item[1]))
         return [paper for _, _, paper in scored[: request.max_papers]]
 
@@ -789,6 +784,7 @@ class GapExplorerService:
                             limitations,
                             future_work,
                             corpus_size=len(paper_records),
+                            existing_gaps=gaps,
                         )
                         (
                             accepted_themes,

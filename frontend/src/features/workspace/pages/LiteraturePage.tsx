@@ -557,6 +557,18 @@ export function LiteraturePage({
                 <> · sources: {response.providers_queried.join(', ')}</>
               )}
             </p>
+            {(response.ranking_method || response.unrelated_results_filtered) && (
+              <p className="mt-1 text-[11px] leading-relaxed text-[var(--ws-muted)]">
+                {response.ranking_method === 'deterministic_lexical'
+                  ? 'Ranking: deterministic lexical relevance (title, topics, abstract; no semantic model).'
+                  : response.ranking_method
+                    ? `Ranking: ${response.ranking_method.replace(/_/g, ' ')}.`
+                    : ''}
+                {response.unrelated_results_filtered
+                  ? ` ${response.unrelated_results_filtered} unrelated result(s) filtered from this relevance view.`
+                  : ''}
+              </p>
+            )}
             <div className="flex items-center gap-2">
               {compareList.length > 0 && (
                 <button

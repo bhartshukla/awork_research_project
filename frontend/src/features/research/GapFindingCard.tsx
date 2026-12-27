@@ -50,6 +50,9 @@ export function GapFindingCard({
           <Badge variant={gapClassVariant(finding.gap_class)} title={finding.gap_class_note}>
             {gapClassLabel(finding)}
           </Badge>
+          {finding.ai_assisted && (
+            <Badge variant="neutral">{finding.ai_label || 'AI suggestion - not evidence'}</Badge>
+          )}
           {finding.gap_type_label && <Badge variant="neutral">{finding.gap_type_label}</Badge>}
         </div>
 

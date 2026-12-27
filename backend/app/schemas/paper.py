@@ -41,6 +41,10 @@ class SearchResponse(BaseModel):
     provider_errors: List[ProviderError] = Field(default_factory=list)
     results: List[NormalizedPaper]
     has_more: bool = False
+    # Transparent reporting of ranking/filtering so callers never infer a
+    # semantic model was used when only deterministic lexical matching ran.
+    ranking_method: str = "deterministic_lexical"
+    unrelated_results_filtered: int = 0
 
 
 class SavedPaperCreate(BaseModel):

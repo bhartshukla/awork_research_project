@@ -36,7 +36,7 @@ export function GapCard({
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge tone={tone}>{gapStatusLabel(gap)}</Badge>
           {gap.gap_type_label && <Badge tone="slate">{gap.gap_type_label}</Badge>}
-          {gap.ai_assisted && <Badge tone="purple">AI-assisted wording</Badge>}
+          {gap.ai_assisted && <Badge tone="purple">{gap.ai_label || 'AI suggestion - not evidence'}</Badge>}
         </div>
         <span className="text-[11px] text-[var(--ws-muted)]">
           {gap.support_count} supporting excerpt{gap.support_count === 1 ? '' : 's'} ·{' '}

@@ -38,7 +38,7 @@ export function ResearchQuestionCard({
           </Badge>
           <Badge variant="neutral">No specific question suggested</Badge>
           {question.ai_assisted && (
-            <Badge variant="neutral">AI-assisted suggestion · not a finding</Badge>
+            <Badge variant="neutral">AI suggestion - not evidence</Badge>
           )}
         </div>
         <h3 className="mt-2.5 text-[15px] font-semibold leading-snug text-[#17251f]">
@@ -98,7 +98,7 @@ export function ResearchQuestionCard({
         </Badge>
         <Badge variant="neutral">Suggestion, not an established finding</Badge>
         {question.ai_assisted && (
-          <Badge variant="neutral">AI-assisted suggestion · not a finding</Badge>
+          <Badge variant="neutral">AI suggestion - not evidence</Badge>
         )}
       </div>
 
@@ -108,6 +108,15 @@ export function ResearchQuestionCard({
 
       {question.rationale && (
         <p className="mt-1.5 text-sm leading-relaxed text-[#46534c]">{question.rationale}</p>
+      )}
+
+      {question.why_it_matters && (
+        <div className="mt-2.5 rounded-lg border border-[#E5EAF2] bg-[#FAFBFE] px-3.5 py-2.5">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-[#566277]">
+            Why it matters
+          </p>
+          <p className="mt-1 text-xs leading-relaxed text-[#334155]">{question.why_it_matters}</p>
+        </div>
       )}
 
       {(linkedGap || question.gap_title) && (

@@ -317,11 +317,22 @@ function QuestionCard({ question }: { question: GapQuestion }) {
       <div className="flex flex-wrap items-center gap-1.5">
         <Badge variant="blue">{question.label || 'Suggested research question'}</Badge>
         <Badge variant="neutral">Suggestions, not established findings</Badge>
+        {question.ai_assisted && (
+          <Badge variant="neutral">AI suggestion - not evidence</Badge>
+        )}
       </div>
       <h3 className="mt-2.5 text-[15px] font-semibold leading-snug text-[#101B35]">
         {question.question}
       </h3>
       <p className="mt-1.5 text-sm leading-relaxed text-[#475467]">{question.rationale}</p>
+      {question.why_it_matters && (
+        <div className="mt-2.5 rounded-lg border border-[#E5EAF2] bg-white px-3.5 py-2.5">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-[#566277]">
+            Why it matters
+          </p>
+          <p className="mt-1 text-xs leading-relaxed text-[#334155]">{question.why_it_matters}</p>
+        </div>
+      )}
       {question.paper_ids.length > 0 && (
         <p className="mt-1.5 text-xs text-[#566277]">
           Supporting paper records: {question.paper_ids.join(', ')}

@@ -16,6 +16,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 from app.schemas.gap_explorer import (
     AI_FUTURE_WORK_DISCLAIMER,
     AI_GAP_SUGGESTION_LABEL,
+    AI_SUGGESTION_LABEL,
     AI_THEME_DISCLAIMER,
     COVERAGE_ANALYSIS_NOTE,
     COVERAGE_METHOD_NOTE,
@@ -1926,11 +1927,23 @@ def build_deterministic_questions(gaps: Sequence[GapFinding]) -> List[GapQuestio
             "ai_synthesis": "synthesised concern",
         }.get(gap.kind, "limitation or future-work need")
         terms_phrase = ", ".join(gap.terms[:3]) if gap.terms else "the reported concern"
+        first_focus = ""
+        if gap.evidence:
+            first_focus = _focus_phrase_from_excerpt(
+                gap.evidence[0].excerpt, gap.kind
+            ).rstrip(" .;:,-")
         if gap.support_count >= 2:
-            question = (
-                f"What evidence could address the {kind_label} related to "
-                f"{terms_phrase} reported across {gap.support_count} retrieved papers?"
-            )
+            if first_focus and len(first_focus) >= 16:
+                question = (
+                    f"What evidence could clarify how to address the {kind_label} "
+                    f"concerning \"{first_focus[:140]}\" reported across "
+                    f"{gap.support_count} retrieved papers?"
+                )
+            else:
+                question = (
+                    f"What evidence could address the {kind_label} related to "
+                    f"{terms_phrase} reported across {gap.support_count} retrieved papers?"
+                )
         else:
             first = gap.evidence[0]
             focus = _focus_phrase_from_excerpt(first.excerpt, gap.kind).rstrip(" .;:,-")
@@ -1954,6 +1967,12 @@ def build_deterministic_questions(gaps: Sequence[GapFinding]) -> List[GapQuestio
                 rationale=(
                     f"Derived from {len(gap.evidence)} retrieved excerpt(s) across "
                     f"{gap.support_count} paper(s). Grounded only in the attached evidence."
+                ),
+                why_it_matters=(
+                    f"Investigating this author-reported {kind_label} could test whether "
+                    f"the concern observed in {gap.support_count} retrieved paper(s) "
+                    "extends beyond this corpus and inform a directly testable study. "
+                    "It does not show that the topic is absent from the wider literature."
                 ),
                 origin="deterministic_evidence_analysis",
                 ai_assisted=False,
@@ -2045,6 +2064,7 @@ def validate_ai_suggestions(
     future_work: Sequence[GapEvidenceExcerpt],
     *,
     corpus_size: Optional[int] = None,
+    existing_gaps: Optional[Sequence[GapFinding]] = None,
 ) -> Tuple[List[GapFinding], List[GapQuestion], List[GapAIRejectedClaim]]:
     """Validate AI suggestions against actual retrieved evidence and provenance.
 
@@ -2132,9 +2152,9 @@ def validate_ai_suggestions(
         raw_kind = str(raw_item.get("kind") or "ai_synthesis").strip().lower()
         kind = raw_kind if raw_kind in {"limitation", "future_work", "mixed", "ai_synthesis"} else "ai_synthesis"
         description = (
-            "AI-assisted synthesis grounded in cited evidence; verify against the excerpts. "
-            f"{rationale or title}. This is a potential gap in the retrieved literature only, "
-            "not a claim of global absence."
+            f"{AI_SUGGESTION_LABEL}. AI-assisted synthesis grounded in cited evidence; "
+            f"verify against the excerpts. {rationale or title}. This is a potential "
+            "gap in the retrieved literature only, not a claim of global absence."
         )
         gap_id = _stable_id("gap-ai", f"{title}|{','.join(paper_ids)}|{rationale}")
         strength = "moderate" if len(paper_ids) >= 2 else "limited"
@@ -2170,6 +2190,7 @@ def validate_ai_suggestions(
                 title=title,
                 description=description,
                 label=GAP_LABEL,
+                ai_label=AI_SUGGESTION_LABEL,
                 kind=kind,
                 gap_type=gap_type,
                 gap_type_label=GAP_TYPE_LABELS[gap_type],
@@ -2234,19 +2255,52 @@ def validate_ai_suggestions(
         if len(overlap) < 2:
             reject(question, "unsupported_or_conflicting_with_cited_evidence")
             continue
+        # A suggested question must remain traceable to an actual accepted gap
+        # (AI-assisted or deterministic). Prefer the gap sharing the most cited
+        # papers and lexical terms; never invent a gap link.
+        linked_gap: Optional[GapFinding] = None
+        linked_score = -1.0
+        for candidate in list(accepted_gaps) + list(existing_gaps or []):
+            shared_paper_count = len(set(paper_ids) & set(candidate.paper_ids))
+            if shared_paper_count <= 0:
+                continue
+            gap_terms = content_terms(
+                f"{candidate.title} {candidate.description} {' '.join(candidate.terms or [])}"
+            )
+            score = shared_paper_count * 2.0 + len(claim_terms & gap_terms)
+            if score > linked_score:
+                linked_score = score
+                linked_gap = candidate
+        if linked_gap is None:
+            reject(question, "no_linked_gap")
+            continue
         qid = _stable_id("question-ai", f"{question}|{','.join(paper_ids)}|{rationale}")
         accepted_questions.append(
             GapQuestion(
                 id=qid,
                 question=question,
-                label="AI-assisted suggestion (research question; verify against cited evidence)",
+                label=(
+                    f"{AI_SUGGESTION_LABEL} (AI-assisted research question; "
+                    "verify against cited evidence)"
+                ),
                 rationale=(
-                    ("AI-assisted suggestion: " + rationale)
+                    (f"{AI_SUGGESTION_LABEL}: " + rationale)
                     if rationale
-                    else "AI-assisted suggestion grounded in the cited evidence excerpts."
+                    else (
+                        f"{AI_SUGGESTION_LABEL}: AI-assisted research question "
+                        "grounded in the cited evidence excerpts."
+                    )
+                ),
+                why_it_matters=(
+                    "If checked against the cited excerpts, this AI-suggested question "
+                    f"could guide investigation of a concern linked to {len(paper_ids)} "
+                    "retrieved paper(s). It is not evidence and must not be treated as "
+                    "an established gap without human verification."
                 ),
                 origin="ai_assisted_suggestion",
                 ai_assisted=True,
+                gap_id=linked_gap.id,
+                gap_title=linked_gap.title,
                 research_direction=(
                     "Test this direction against the cited excerpts and a broader literature search."
                 ),
@@ -2464,6 +2518,7 @@ def validate_ai_interpretations(
 
 __all__ = [
     "AI_GAP_SUGGESTION_LABEL",
+    "AI_SUGGESTION_LABEL",
     "GAP_LABEL",
     "analyze_coverage",
     "attach_contradictions_to_findings",
