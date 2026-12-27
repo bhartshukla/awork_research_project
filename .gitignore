@@ -37,6 +37,9 @@ frontend/playwright-report/
 frontend/blob-report/
 frontend/e2e-output*.txt
 
+# TypeScript
+*.tsbuildinfo
+
 # Builds
 dist/
 frontend/dist/

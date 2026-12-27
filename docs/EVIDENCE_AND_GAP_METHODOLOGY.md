@@ -130,3 +130,15 @@ When an operator enables internal AI (not exposed in the public product):
 - Deterministic cue detection has recall/precision limits and is not a systematic review or meta-analysis.
 - Themes/coverage use term rules, not manual domain coding.
 - Every conclusion requires human validation against the cited papers and a broader literature search.
+
+## 9. Cross-Paper Comparison and Contradiction Detection
+
+The cross-paper intelligence engine (`backend/app/services/gap_explorer/cross_paper.py`) adds deterministic cross-corpus analysis:
+
+- **Paper comparison** — each retrieved paper is structured across objectives, research questions, methodology, datasets/samples, context/geography, findings/conclusions, author-reported limitations and author-reported future directions. Every field carries `status` (`reported` | `unknown`), value, basis and verbatim evidence excerpts with full provenance. Unreported facets remain `Unknown` and are never inferred.
+
+- **Contradiction detection** — stance-bearing claim sentences are extracted with resolved direction (supportive/positive vs opposing/null). A contradiction is flagged only when two independent papers report opposing stance cues on a shared research focus (gated on shared non-stance focus terms and Jaccard similarity). Wording-only differences with the same stance are rejected as `wording_only_same_stance`; pairs with opposing cues but insufficient shared focus are rejected as `insufficient_shared_focus`. Rejected candidates are recorded separately and never surfaced as contradictions. Each accepted finding lists involved papers, respective findings, exact verbatim excerpts, methodological/contextual differences, confidence (`moderate`/`limited`) and evidence coverage, with a disclaimer that it is a potential corpus-scoped contradiction, not proof of global disagreement.
+
+- **Gap validation** — each potential gap is validated against corpus-scoped criteria (independent supporting papers ≥2, strong evidence traceability, repeated signal, no mapped contradictory evidence, publication-year coverage, methodological/contextual diversity, corpus support ratio). Validation statuses: `validated_in_corpus`, `contested`, `insufficient`, `weak_evidence`. Validated gaps keep the `Potential gap in the retrieved literature` label and are never claimed as globally established. Kinds distinguish author-reported limitations, author-reported future directions, mixed concerns and AI-assisted synthesised concerns.
+
+- **AI interpretation validation** — optional AI may only interpret deterministic contradictions or validated gaps. Claims citing papers outside the target, unsupported by cited evidence, or making global absence/novelty claims are rejected. Accepted interpretations are labelled `ai_assisted_interpretation` with the `AI suggestion - not evidence` disclaimer.
