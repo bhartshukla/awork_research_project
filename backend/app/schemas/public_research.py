@@ -10,7 +10,12 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from app.schemas.ai import AIResponse
 from app.schemas.gap_explorer import (
+    CROSS_PAPER_METHOD_NOTE,
+    CROSS_PAPER_NOTE,
     EVIDENCE_DISCLAIMER,
+    ContradictionFinding,
+    CrossPaperSummary,
+    GapAICrossPaperInterpretation,
     GapAIStatus,
     GapAIFutureWorkInterpretation,
     GapAIThemeInterpretation,
@@ -22,6 +27,10 @@ from app.schemas.gap_explorer import (
     GapPaperRecord,
     GapQuestion,
     GapTheme,
+    GapValidation,
+    PaperComparison,
+    RejectedContradiction,
+    ValidatedGap,
 )
 
 
@@ -266,8 +275,21 @@ class PublicResearchAnalysis(BaseModel):
     future_work: List[GapEvidenceExcerpt] = Field(default_factory=list)
     gaps: List[GapFinding] = Field(default_factory=list)
     questions: List[GapQuestion] = Field(default_factory=list)
+    paper_comparisons: List[PaperComparison] = Field(default_factory=list)
+    contradictions: List[ContradictionFinding] = Field(default_factory=list)
+    rejected_contradiction_candidates: List[RejectedContradiction] = Field(
+        default_factory=list
+    )
+    gap_validations: List[GapValidation] = Field(default_factory=list)
+    validated_gaps: List[ValidatedGap] = Field(default_factory=list)
+    cross_paper_summary: CrossPaperSummary = Field(default_factory=CrossPaperSummary)
+    cross_paper_note: str = CROSS_PAPER_NOTE
+    cross_paper_method_note: str = CROSS_PAPER_METHOD_NOTE
     ai_theme_interpretations: List[GapAIThemeInterpretation] = Field(default_factory=list)
     ai_future_work_interpretations: List[GapAIFutureWorkInterpretation] = Field(
+        default_factory=list
+    )
+    ai_cross_paper_interpretations: List[GapAICrossPaperInterpretation] = Field(
         default_factory=list
     )
     ai: GapAIStatus = Field(default_factory=GapAIStatus)

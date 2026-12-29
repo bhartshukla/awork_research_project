@@ -188,6 +188,19 @@ def build_json_report(
         "author_reported_future_directions": record.get("future_work") or [],
         "potential_research_gaps": record.get("gaps") or [],
         "suggested_research_questions": record.get("questions") or [],
+        "cross_paper_intelligence": {
+            "paper_comparisons": record.get("paper_comparisons") or [],
+            "contradictions": record.get("contradictions") or [],
+            "rejected_contradiction_candidates": record.get(
+                "rejected_contradiction_candidates"
+            )
+            or [],
+            "gap_validations": record.get("gap_validations") or [],
+            "validated_gaps": record.get("validated_gaps") or [],
+            "summary": record.get("cross_paper_summary") or {},
+            "note": record.get("cross_paper_note") or "",
+            "method_note": record.get("cross_paper_method_note") or "",
+        },
         "supporting_evidence": record.get("evidence") or [],
         "retrieved_papers": record.get("papers") or [],
         "references": references,
@@ -245,6 +258,132 @@ def _facet_line(facets: List[Dict[str, Any]], corpus_size: int) -> str:
             f"{facet.get('label', 'Unlabelled')} ({facet.get('paper_count', 0)}/{corpus_size} retrieved paper(s); paper IDs: {ids})"
         )
     return "; ".join(parts)
+
+
+def _cross_paper_markdown(record: Dict[str, Any]) -> List[str]:
+    """Render deterministic cross-paper screening under the gaps section."""
+    comparisons = record.get("paper_comparisons") or []
+    contradictions = record.get("contradictions") or []
+    rejected = record.get("rejected_contradiction_candidates") or []
+    validations = record.get("gap_validations") or []
+    validated_gaps = record.get("validated_gaps") or []
+    summary = record.get("cross_paper_summary") or {}
+    if not (
+        comparisons
+        or contradictions
+        or rejected
+        or validations
+        or validated_gaps
+        or int(summary.get("papers_compared") or 0) > 0
+    ):
+        return []
+    lines = [
+        "",
+        "### Cross-Paper Intelligence (retrieved corpus only)",
+        f"- Scope: {summary.get('scope', 'observed_retrieved_corpus_only')}; "
+        f"papers compared: {summary.get('papers_compared', len(comparisons))}; "
+        f"potential contradictions: {summary.get('contradiction_count', len(contradictions))}; "
+        f"wording-only candidates rejected: {summary.get('rejected_wording_only_count', 0)}; "
+        f"gap validations: {summary.get('gap_validation_count', len(validations))}; "
+        f"validated gaps: {summary.get('validated_gap_count', len(validated_gaps))}.",
+        f"- Note: {record.get('cross_paper_note', '')}",
+        f"- Method: {record.get('cross_paper_method_note', '')}",
+    ]
+    for comp in comparisons[:12]:
+        unknown = ", ".join(comp.get("unknown_fields") or []) or "none"
+        lines.append(
+            f"- Comparison: {comp.get('title') or 'Untitled'} (paper ID: {comp.get('paper_id')}; "
+            f"access: {comp.get('access_level')}; Unknown fields: {unknown}; "
+            f"objectives: {(comp.get('objectives') or {}).get('value', 'Unknown')}; "
+            f"methodology: {(comp.get('methodology') or {}).get('value', 'Unknown')}; "
+            f"findings: {(comp.get('findings_conclusions') or {}).get('value', 'Unknown')})"
+        )
+    for item in contradictions:
+        lines.append(
+            f"- Potential contradiction: {item.get('claim')} (confidence: {item.get('confidence')}; "
+            f"papers: {', '.join(item.get('paper_ids') or []) or 'none'})"
+        )
+        lines.append(f"  - Finding A: \"{item.get('finding_a', '')}\"")
+        lines.append(f"  - Finding B: \"{item.get('finding_b', '')}\"")
+        for diff in item.get("methodological_differences") or []:
+            lines.append(f"  - Method difference: {diff}")
+        for diff in item.get("contextual_differences") or []:
+            lines.append(f"  - Context/dataset difference: {diff}")
+        lines.append(f"  - Explanation: {item.get('explanation', '')}")
+    for item in rejected:
+        lines.append(
+            f"- Rejected contradiction candidate ({item.get('reason')}): papers "
+            f"{', '.join(item.get('paper_ids') or []) or 'unknown'}; {item.get('detail', '')}"
+        )
+        if item.get("excerpt_a"):
+            lines.append(f"  - Compared excerpt A: \"{item.get('excerpt_a')}\"")
+        if item.get("excerpt_b"):
+            lines.append(f"  - Compared excerpt B: \"{item.get('excerpt_b')}\"")
+    for item in validations:
+        lines.append(
+            f"- Gap validation: {item.get('gap_title')} (status: {item.get('validation_status')}; "
+            f"validated: {item.get('validated')}; independent papers: "
+            f"{item.get('independent_paper_count')}; traceability: {item.get('traceability')}; "
+            f"corpus support ratio: {item.get('corpus_support_ratio')}; years: "
+            f"{item.get('year_span')}; contradictions linked: "
+            f"{item.get('contradiction_finding_count', 0)} + {item.get('contradictory_evidence_count', 0)} mapped)"
+        )
+        for criterion in item.get("criteria") or []:
+            lines.append(
+                f"  - [{'met' if criterion.get('passed') else 'not met'}] "
+                f"{criterion.get('label')}: {criterion.get('detail')}"
+            )
+        lines.append(f"  - Conclusion: {item.get('conclusion', '')}")
+    for item in validated_gaps:
+        lines.append(
+            f"- Validated potential gap in the retrieved literature: {item.get('title')} "
+            f"(validated gap ID: {item.get('id')}; gap ID: {item.get('gap_id')})"
+        )
+        lines.append(f"  - Explanation: {item.get('explanation', '')}")
+        supporting_papers = item.get("supporting_papers") or []
+        if supporting_papers:
+            lines.append(
+                "  - Supporting papers: "
+                + "; ".join(
+                    f"{paper.get('paper_title', 'Untitled')} "
+                    f"({paper.get('year') or 'year not reported'})"
+                    for paper in supporting_papers
+                )
+            )
+        supporting_excerpts = item.get("supporting_excerpts") or []
+        if supporting_excerpts:
+            lines.append(f"  - Supporting excerpts ({len(supporting_excerpts)}):")
+            for excerpt in supporting_excerpts[:6]:
+                lines.append(
+                    f"    - \"{excerpt.get('excerpt', '')}\" "
+                    f"({excerpt.get('paper_title', 'Untitled')}; "
+                    f"{excerpt.get('section', 'section not reported')}; "
+                    f"{excerpt.get('access_level', 'access not reported')})"
+                )
+        lines.append(f"  - Methodological context: {item.get('methodological_context', '')}")
+        lines.append(f"  - Evidence strength: {item.get('evidence_strength_explanation', '')}")
+        lines.append(f"  - Research opportunity: {item.get('research_opportunity', '')}")
+        lines.append(f"  - Why it matters: {item.get('why_it_matters', '')}")
+        linked_contradictions = item.get("contradictions") or []
+        mapped_contradictions = item.get("contradictory_evidence") or []
+        lines.append(
+            f"  - Linked contradictions: {len(linked_contradictions)} finding(s), "
+            f"{len(mapped_contradictions)} mapped contradictory excerpt(s)"
+        )
+        for contradiction in linked_contradictions:
+            lines.append(
+                f"    - {contradiction.get('claim', '')}: "
+                f"\"{contradiction.get('finding_a', '')}\" vs "
+                f"\"{contradiction.get('finding_b', '')}\" — "
+                f"{contradiction.get('explanation', '')}"
+            )
+        linked_questions = item.get("linked_questions") or []
+        lines.append(
+            "  - Linked questions: "
+            + ("; ".join(q.get("question", "") for q in linked_questions) or "none")
+        )
+        lines.append(f"  - Disclaimer: {item.get('disclaimer', '')}")
+    return lines
 
 
 def build_markdown_report(
@@ -406,6 +545,8 @@ def build_markdown_report(
                 "- Contradictory evidence: none mapped in the retrieved corpus (not evidence of consensus)."
             )
         lines.append("")
+
+    lines.extend(_cross_paper_markdown(record))
 
     lines += ["## 7. Evidence-Backed Research Questions"]
     questions = record.get("questions") or []

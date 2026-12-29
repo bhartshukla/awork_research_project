@@ -5,7 +5,24 @@ import type {
   SavedPaper,
   WorkspaceTask,
 } from '../types/workspace';
-import { makeEvidence, makeGap, makeQuestion, makeResult } from './fixtures';
+import {
+  CROSS_PAPER_METHOD_NOTE,
+  CROSS_PAPER_NOTE,
+  makeAiCrossPaperInterpretation,
+  makeComparisonField,
+  makeContradiction,
+  makeCrossPaperSummary,
+  makeEvidence,
+  makeGap,
+  makeGapValidation,
+  makePaper,
+  makePaperComparison,
+  makeQuestion,
+  makeRejectedContradiction,
+  makeResult,
+  makeValidatedGap,
+  makeValidationCriterion,
+} from './fixtures';
 
 export function makeProject(overrides: Partial<ResearchProject> = {}): ResearchProject {
   return {
@@ -183,5 +200,220 @@ export function makeEvidenceIntegrityAnalysis(
     limitations: [fullText],
     gaps: [gap],
     questions: [question],
+  };
+}
+
+/**
+ * Builds an analysis with structured comparisons (including a metadata-only
+ * record), a potential contradiction, a wording-only rejection, a validated
+ * gap with linked question and a validated AI cross-paper interpretation.
+ */
+export function makeCrossPaperAnalysis(
+  projectId = 'proj-1'
+): GapAnalysisRecord {
+  const base = makeEvidenceIntegrityAnalysis(projectId);
+  const primaryGap = makeGap({
+    id: 'gap-1',
+    evidence: [makeEvidence()],
+    contradictory_evidence: [],
+  });
+  const secondPaper = makePaper({
+    id: 'openalex:W2',
+    title: 'Abstract-only Screening Trial',
+    abstract: 'A screening trial reporting no improvement in limitation reporting.',
+    publication_year: 2024,
+    doi: '10.1000/xyz',
+    url: 'https://example.org/paper-2',
+    pdf_url: null,
+    analysis_level: 'abstract',
+    abstract_available: true,
+    full_text_attempted: false,
+    full_text_status: 'not_retrieved',
+    evidence_count: 1,
+  });
+  const metadataPaper = makePaper({
+    id: 'metadata:CP4',
+    title: 'Metadata-only record with no abstract',
+    abstract: null,
+    publication_year: null,
+    doi: null,
+    url: null,
+    pdf_url: null,
+    analysis_level: 'metadata',
+    abstract_available: false,
+    full_text_attempted: false,
+    full_text_status: 'not_attempted',
+    full_text_source: null,
+    full_text_format: null,
+    full_text_chars: 0,
+    evidence_count: 0,
+  });
+  const comparisonA = makePaperComparison();
+  const comparisonB = makePaperComparison({
+    paper_id: secondPaper.id,
+    title: secondPaper.title,
+    year: secondPaper.publication_year,
+    authors: secondPaper.authors,
+    doi: secondPaper.doi,
+    journal: secondPaper.journal,
+    source: secondPaper.source,
+    providers: secondPaper.providers,
+    canonical_url: secondPaper.url,
+    access_level: secondPaper.analysis_level,
+    objectives: makeComparisonField({
+      key: 'objectives',
+      label: 'Objectives',
+      value: 'Assess whether full-text access changes reported limitations.',
+      status: 'reported',
+      basis: 'title_abstract',
+      evidence: [
+        makeEvidence({
+          id: 'ev-w2',
+          paper_id: secondPaper.id,
+          paper_title: secondPaper.title,
+          year: 2024,
+          excerpt: 'We assess whether full-text access changes reported limitations.',
+        }),
+      ],
+    }),
+    datasets_samples: makeComparisonField({
+      key: 'datasets_samples',
+      label: 'Datasets / samples',
+      value: 'Unknown',
+    }),
+    future_directions: makeComparisonField({
+      key: 'future_directions',
+      label: 'Author-reported future direction',
+      value: 'Unknown',
+    }),
+    unknown_fields: ['datasets_samples', 'future_directions'],
+  });
+  const comparisonC = makePaperComparison({
+    paper_id: metadataPaper.id,
+    title: metadataPaper.title,
+    year: null,
+    authors: metadataPaper.authors,
+    doi: null,
+    journal: null,
+    source: metadataPaper.source,
+    providers: metadataPaper.providers,
+    canonical_url: null,
+    access_level: metadataPaper.analysis_level,
+    evidence_excerpt_count: 0,
+    objectives: makeComparisonField({ key: 'objectives', label: 'Objectives' }),
+    research_questions: makeComparisonField({
+      key: 'research_questions',
+      label: 'Research questions',
+    }),
+    methodology: makeComparisonField({ key: 'methodology', label: 'Methodology' }),
+    datasets_samples: makeComparisonField({
+      key: 'datasets_samples',
+      label: 'Datasets / samples',
+    }),
+    context_geography: makeComparisonField({
+      key: 'context_geography',
+      label: 'Context / geography',
+    }),
+    findings_conclusions: makeComparisonField({
+      key: 'findings_conclusions',
+      label: 'Findings / conclusions',
+    }),
+    author_limitations: makeComparisonField({
+      key: 'author_limitations',
+      label: 'Author-reported limitation',
+    }),
+    future_directions: makeComparisonField({
+      key: 'future_directions',
+      label: 'Author-reported future direction',
+    }),
+    unknown_fields: [
+      'objectives',
+      'research_questions',
+      'methodology',
+      'datasets_samples',
+      'context_geography',
+      'findings_conclusions',
+      'author_limitations',
+      'future_directions',
+    ],
+  });
+  const contradiction = makeContradiction();
+  const validation = makeGapValidation({
+    gap_id: primaryGap.id,
+    gap_title: primaryGap.title,
+  });
+  const validatedGap = makeValidatedGap({
+    gap_id: primaryGap.id,
+    title: primaryGap.title,
+    explanation: primaryGap.description,
+    supporting_excerpts: primaryGap.evidence,
+    supporting_papers: primaryGap.supporting_papers ?? [],
+    linked_question_ids: [base.questions[0].id],
+    linked_questions: [base.questions[0]],
+    validation,
+  });
+  const weakValidation = makeGapValidation({
+    gap_id: 'gap-2',
+    gap_title: 'Author-reported limitation: Single-journal sample',
+    validated: false,
+    validation_status: 'weak_evidence',
+    evidence_strength: 'limited',
+    independent_paper_count: 1,
+    supporting_excerpt_count: 1,
+    full_text_excerpt_count: 1,
+    abstract_excerpt_count: 0,
+    corpus_support_ratio: 0.33,
+    traceability: 'strong',
+    evidence_strength_explanation:
+      'Limited evidence strength within the retrieved corpus: only 1 independent paper supports this candidate, so cross-paper validation is insufficient. This is not proof of global absence.',
+    criteria: [
+      makeValidationCriterion({
+        key: 'independent_papers',
+        label: 'Independent supporting papers >= 2',
+        passed: false,
+        detail: '1 independent paper supplies 1 excerpt.',
+      }),
+      makeValidationCriterion({
+        key: 'corpus_support',
+        label: 'Corpus support ratio',
+        passed: false,
+        detail: '1 of 3 retrieved papers supports this candidate (ratio 0.33).',
+      }),
+    ],
+    conclusion:
+      'Not validated across the retrieved corpus: only 1 independent paper supports this candidate, so it remains weak evidence rather than a validated gap.',
+  });
+  return {
+    ...base,
+    papers: [base.papers[0], secondPaper, metadataPaper],
+    gaps: [primaryGap],
+    questions: base.questions,
+    paper_comparisons: [comparisonA, comparisonB, comparisonC],
+    contradictions: [contradiction],
+    rejected_contradiction_candidates: [makeRejectedContradiction()],
+    gap_validations: [validation, weakValidation],
+    validated_gaps: [validatedGap],
+    cross_paper_summary: makeCrossPaperSummary({
+      papers_compared: 3,
+      contradiction_count: 1,
+      rejected_wording_only_count: 1,
+      gap_validation_count: 2,
+      validated_gap_count: 1,
+      gaps_with_contradictions: 0,
+    }),
+    cross_paper_note: CROSS_PAPER_NOTE,
+    cross_paper_method_note: CROSS_PAPER_METHOD_NOTE,
+    ai_cross_paper_interpretations: [makeAiCrossPaperInterpretation()],
+    ai: {
+      ...base.ai,
+      requested: true,
+      checked: true,
+      available: true,
+      used: true,
+      model: 'local-test-model',
+      status: 'used',
+      details: 'Optional local AI interpretation validated against the cited findings.',
+      cross_paper_interpretation_count: 1,
+    },
   };
 }

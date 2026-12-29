@@ -1,4 +1,8 @@
 import type {
+  ComparisonField,
+  ContradictionFinding,
+  CrossPaperSummary,
+  GapAICrossPaperInterpretation,
   GapCoverage,
   GapCoverageAnalysis,
   GapEvidenceExcerpt,
@@ -7,8 +11,19 @@ import type {
   GapProviderHealth,
   GapProviderStatus,
   GapQuestion,
+  GapValidation,
+  PaperComparison,
   PublicResearchAnalysis,
+  RejectedContradiction,
+  ValidatedGap,
+  ValidationCriterion,
 } from '../types';
+
+export const CROSS_PAPER_NOTE =
+  'Cross-paper comparison, contradiction signals and gap validation reflect only the retrieved corpus and accessible excerpts. Fields not reported are marked Unknown and are not evidence of absence.';
+
+export const CROSS_PAPER_METHOD_NOTE =
+  'Deterministic sentence-cue extraction and lexical stance comparison over retrieved metadata and accessible full text. Wording-only differences are rejected as contradictions.';
 
 export const EVIDENCE_NOTE =
   'Findings describe only the retrieved corpus and are not proof that research is absent from the wider literature.';
@@ -141,6 +156,365 @@ export function makeQuestion(overrides: Partial<GapQuestion> = {}): GapQuestion 
     paper_ids: ['openalex:W1'],
     evidence: [makeEvidence()],
     disclaimer: EVIDENCE_NOTE,
+    ...overrides,
+  };
+}
+
+export function makeComparisonField(
+  overrides: Partial<ComparisonField> = {}
+): ComparisonField {
+  return {
+    key: 'objectives',
+    label: 'Objectives',
+    value: 'Unknown',
+    status: 'unknown',
+    basis: 'not_reported',
+    evidence: [],
+    note:
+      'Not reported in the retrieved metadata or accessible full text; recorded as Unknown and not treated as evidence of absence.',
+    ...overrides,
+  };
+}
+
+export function makePaperComparison(
+  overrides: Partial<PaperComparison> = {}
+): PaperComparison {
+  const paper = makePaper();
+  return {
+    paper_id: paper.id,
+    title: paper.title,
+    year: paper.publication_year,
+    authors: paper.authors,
+    doi: paper.doi,
+    journal: paper.journal,
+    source: paper.source,
+    providers: paper.providers,
+    canonical_url: paper.url,
+    access_level: paper.analysis_level,
+    evidence_excerpt_count: 1,
+    objectives: makeComparisonField({
+      value: 'Evaluate provenance-preserving extraction of research limitations.',
+      status: 'reported',
+      basis: 'title_abstract',
+      evidence: [makeEvidence()],
+      note: 'Observed in the retrieved abstract.',
+    }),
+    research_questions: makeComparisonField({
+      key: 'research_questions',
+      label: 'Research questions',
+      value: 'How can evidence grounding support research gap analysis?',
+      status: 'reported',
+      basis: 'title_abstract',
+      evidence: [makeEvidence()],
+      note: 'Observed in the retrieved abstract.',
+    }),
+    methodology: makeComparisonField({
+      key: 'methodology',
+      label: 'Methodology',
+      value: 'Systematic literature review and lexical sentence analysis.',
+      status: 'reported',
+      basis: 'full_text',
+      evidence: [makeEvidence()],
+      note: 'Observed in accessible full text.',
+    }),
+    datasets_samples: makeComparisonField({
+      key: 'datasets_samples',
+      label: 'Datasets / samples',
+    }),
+    context_geography: makeComparisonField({
+      key: 'context_geography',
+      label: 'Context / geography',
+      value: 'Higher education literature reviews.',
+      status: 'reported',
+      basis: 'title_abstract',
+      evidence: [makeEvidence()],
+      note: 'Observed in the retrieved abstract.',
+    }),
+    findings_conclusions: makeComparisonField({
+      key: 'findings_conclusions',
+      label: 'Findings / conclusions',
+      value: 'Provenance-preserving extraction improves traceability of reported limitations.',
+      status: 'reported',
+      basis: 'full_text',
+      evidence: [makeEvidence()],
+      note: 'Observed in accessible full text.',
+    }),
+    author_limitations: makeComparisonField({
+      key: 'author_limitations',
+      label: 'Author-reported limitation',
+      value: 'The study is limited to English-language open-access papers.',
+      status: 'reported',
+      basis: 'full_text',
+      evidence: [makeEvidence()],
+      note: 'Author-reported limitation excerpt.',
+    }),
+    future_directions: makeComparisonField({
+      key: 'future_directions',
+      label: 'Author-reported future direction',
+      value: 'Unknown',
+    }),
+    unknown_fields: ['datasets_samples', 'future_directions'],
+    note: CROSS_PAPER_NOTE,
+    ...overrides,
+  };
+}
+
+export function makeRejectedContradiction(
+  overrides: Partial<RejectedContradiction> = {}
+): RejectedContradiction {
+  return {
+    paper_ids: ['openalex:W1', 'openalex:W2'],
+    reason: 'wording_only_same_stance',
+    detail:
+      'Both excerpts take the same stance using different wording, so this pair is not treated as a contradiction.',
+    excerpt_a: 'The study is limited to English-language papers.',
+    excerpt_b: 'Only English-language papers were evaluated.',
+    ...overrides,
+  };
+}
+
+export function makeContradiction(
+  overrides: Partial<ContradictionFinding> = {}
+): ContradictionFinding {
+  const supporting = makeEvidence({
+    id: 'ev-contradiction-a',
+    paper_id: 'openalex:W1',
+    paper_title: 'Evidence Grounding in Literature Reviews',
+    excerpt: 'Full-text access improved the reporting of study limitations.',
+  });
+  const opposing = makeEvidence({
+    id: 'ev-contradiction-b',
+    paper_id: 'openalex:W2',
+    paper_title: 'Abstract-only Screening Trial',
+    year: 2024,
+    excerpt: 'Full-text access did not improve the reporting of study limitations.',
+  });
+  return {
+    id: 'contradiction-1',
+    claim: 'Whether full-text access improves reporting of study limitations',
+    summary:
+      'One retrieved paper reports improvement while another reports no improvement on the shared focus.',
+    finding_a: supporting.excerpt,
+    finding_b: opposing.excerpt,
+    involved_papers: [
+      {
+        paper_id: supporting.paper_id,
+        paper_title: supporting.paper_title,
+        doi: supporting.doi,
+        providers: supporting.providers,
+        canonical_url: supporting.canonical_url,
+        year: supporting.year,
+        evidence_ids: [supporting.id],
+        sections: [supporting.section],
+        access_levels: [supporting.access_level],
+        extraction_methods: [supporting.extraction_method],
+      },
+      {
+        paper_id: opposing.paper_id,
+        paper_title: opposing.paper_title,
+        doi: opposing.doi,
+        providers: opposing.providers,
+        canonical_url: opposing.canonical_url,
+        year: 2024,
+        evidence_ids: [opposing.id],
+        sections: [opposing.section],
+        access_levels: [opposing.access_level],
+        extraction_methods: [opposing.extraction_method],
+      },
+    ],
+    supporting_excerpts: [supporting],
+    opposing_excerpts: [opposing],
+    paper_ids: ['openalex:W1', 'openalex:W2'],
+    matched_terms: ['full-text', 'access', 'reporting', 'limitations'],
+    methodological_differences: [
+      'One paper used a controlled trial while the other used a literature review.',
+    ],
+    contextual_differences: ['Different publication years (2023 vs 2024).'],
+    explanation:
+      'The opposing findings may reflect methodological and temporal differences; inspect both excerpts before relying on the contradiction.',
+    confidence: 'limited',
+    confidence_explanation:
+      'Based on one opposing excerpt from each of two retrieved papers; confidence is not proof.',
+    evidence_coverage: {
+      scope: 'retrieved_corpus',
+      corpus_size: 3,
+      supporting_papers_count: 2,
+      supporting_excerpts_count: 2,
+      full_text_excerpts: 1,
+      abstract_excerpts: 1,
+      metadata_excerpts: 0,
+      contradictory_evidence_count: 1,
+      supporting_paper_ratio: 0.667,
+      coverage_label: 'limited',
+      note: 'Coverage describes only the retrieved corpus.',
+    },
+    status: 'potential_contradiction',
+    disclaimer:
+      'Potential contradiction detected within the retrieved corpus only; it is not proof of global disagreement.',
+    ...overrides,
+  };
+}
+
+export function makeValidationCriterion(
+  overrides: Partial<ValidationCriterion> = {}
+): ValidationCriterion {
+  return {
+    key: 'independent_papers',
+    label: 'Independent supporting papers >= 2',
+    passed: true,
+    detail: '3 independent papers supply 3 excerpts.',
+    ...overrides,
+  };
+}
+
+export function makeGapValidation(
+  overrides: Partial<GapValidation> = {}
+): GapValidation {
+  const gap = makeGap();
+  const criteria: ValidationCriterion[] = [
+    makeValidationCriterion(),
+    makeValidationCriterion({
+      key: 'evidence_traceability',
+      label: 'Evidence quality and traceability',
+      detail: 'Traceability strong with full-text and abstract excerpts.',
+    }),
+    makeValidationCriterion({
+      key: 'repeated_signal',
+      label: 'Repeated limitation or future-work signal',
+      detail: '3 independent papers report the clustered concern.',
+    }),
+    makeValidationCriterion({
+      key: 'contradiction_screen',
+      label: 'No mapped contradictory evidence',
+      detail: 'No contradiction finding or mapped contradictory excerpt is linked.',
+    }),
+    makeValidationCriterion({
+      key: 'year_coverage',
+      label: 'Publication-year coverage',
+      detail: 'Reported years: 2021, 2022, 2024 (span 2021-2024).',
+    }),
+    makeValidationCriterion({
+      key: 'method_context_diversity',
+      label: 'Observed methodological or contextual diversity',
+      detail: 'Observed methods: survey, interview; observed contexts: higher education, secondary school.',
+    }),
+    makeValidationCriterion({
+      key: 'corpus_support',
+      label: 'Corpus support ratio',
+      detail: '3 of 4 retrieved papers support this candidate (ratio 0.75).',
+    }),
+  ];
+  return {
+    gap_id: gap.id,
+    gap_title: gap.title,
+    gap_kind: 'limitation',
+    label: 'Potential gap in the retrieved literature',
+    validated: true,
+    validation_status: 'validated_in_corpus',
+    evidence_strength: 'moderate',
+    evidence_strength_explanation:
+      'Moderate evidence strength within the retrieved corpus: 3 independent papers, traceable excerpts, years 2021-2024 and no linked contradictory evidence. This is corpus-scoped validation, not proof of global absence.',
+    independent_paper_count: 3,
+    supporting_excerpt_count: 3,
+    full_text_excerpt_count: 2,
+    abstract_excerpt_count: 1,
+    metadata_excerpt_count: 0,
+    repeated_limitation: true,
+    contradictory_evidence_count: 0,
+    contradiction_finding_count: 0,
+    contradictory_paper_count: 0,
+    year_span: '2021-2024',
+    distinct_years: [2021, 2022, 2024],
+    methods_observed: ['survey', 'interview'],
+    contexts_observed: ['higher education', 'secondary school'],
+    datasets_observed: ['open-access corpus'],
+    corpus_support_ratio: 0.75,
+    traceability: 'strong',
+    criteria,
+    conclusion:
+      'Validated as a potential gap in the retrieved literature under all corpus-scoped criteria; it is not proof that the topic is absent globally.',
+    note: 'Validation uses corpus-scoped criteria only; missing fields remain Unknown.',
+    disclaimer:
+      'Potential gap in the retrieved literature validated against corpus-scoped evidence criteria; it is not proof that research is absent globally.',
+    ...overrides,
+  };
+}
+
+export function makeValidatedGap(
+  overrides: Partial<ValidatedGap> = {}
+): ValidatedGap {
+  const gap = makeGap();
+  const question = makeQuestion({
+    gap_id: gap.id,
+    gap_title: gap.title,
+    why_it_matters:
+      'Addresses the cited limitation without claiming the gap exists across all literature.',
+  });
+  return {
+    id: 'validated-gap-1',
+    gap_id: gap.id,
+    title: gap.title,
+    label: 'Potential gap in the retrieved literature',
+    ai_label: null,
+    explanation: gap.description,
+    supporting_papers: gap.supporting_papers ?? [],
+    supporting_excerpts: gap.evidence,
+    contradictions: [],
+    contradictory_evidence: [],
+    methodological_context:
+      'Observed methods: survey, interview. Observed contexts: higher education, secondary school. Observed datasets/samples: open-access corpus. Reported years: 2021, 2022, 2024. Facets not detected remain Unknown.',
+    methods_observed: ['survey', 'interview'],
+    contexts_observed: ['higher education', 'secondary school'],
+    datasets_observed: ['open-access corpus'],
+    evidence_strength: 'moderate',
+    evidence_strength_explanation:
+      'Moderate evidence strength within the retrieved corpus: 3 independent papers, traceable excerpts and no linked contradictory evidence. This is not proof of global absence.',
+    research_opportunity:
+      'Test whether the author-reported limitation persists under additional methods, contexts, datasets and publication years; verify against a broader literature search.',
+    linked_question_ids: [question.id],
+    linked_questions: [question],
+    why_it_matters:
+      'This candidate is supported within the retrieved corpus by 3 independent papers with no linked contradictory evidence; it does not show that the topic is absent globally.',
+    validation: makeGapValidation(),
+    ai_assisted: false,
+    disclaimer:
+      'Potential gap in the retrieved literature validated against corpus-scoped evidence criteria; it is not proof that research is absent globally.',
+    ...overrides,
+  };
+}
+
+export function makeCrossPaperSummary(
+  overrides: Partial<CrossPaperSummary> = {}
+): CrossPaperSummary {
+  return {
+    scope: 'observed_retrieved_corpus_only',
+    papers_compared: 0,
+    contradiction_count: 0,
+    rejected_wording_only_count: 0,
+    gap_validation_count: 0,
+    validated_gap_count: 0,
+    gaps_with_contradictions: 0,
+    note: CROSS_PAPER_NOTE,
+    method_note: CROSS_PAPER_METHOD_NOTE,
+    ...overrides,
+  };
+}
+
+export function makeAiCrossPaperInterpretation(
+  overrides: Partial<GapAICrossPaperInterpretation> = {}
+): GapAICrossPaperInterpretation {
+  return {
+    id: 'ai-cross-1',
+    target_type: 'contradiction',
+    target_id: 'contradiction-1',
+    interpretation:
+      'The two papers may disagree because they used different research designs; verify both cited excerpts before relying on this interpretation.',
+    paper_ids: ['openalex:W1', 'openalex:W2'],
+    matched_terms: ['full-text', 'access', 'limitations'],
+    origin: 'ai_assisted_interpretation',
+    ai_assisted: true,
+    disclaimer:
+      'AI-assisted interpretation of cross-paper evidence in the retrieved corpus only; it is not a finding or evidence of a global gap or contradiction.',
     ...overrides,
   };
 }
@@ -333,8 +707,17 @@ export function makeResult(
     future_work: [],
     gaps: [makeGap()],
     questions: [makeQuestion()],
+    paper_comparisons: [],
+    contradictions: [],
+    rejected_contradiction_candidates: [],
+    gap_validations: [],
+    validated_gaps: [],
+    cross_paper_summary: makeCrossPaperSummary(),
+    cross_paper_note: CROSS_PAPER_NOTE,
+    cross_paper_method_note: CROSS_PAPER_METHOD_NOTE,
     ai_theme_interpretations: [],
     ai_future_work_interpretations: [],
+    ai_cross_paper_interpretations: [],
     ai: {
       requested: false,
       checked: false,
@@ -348,6 +731,7 @@ export function makeResult(
       question_count: 0,
       theme_interpretation_count: 0,
       future_work_interpretation_count: 0,
+      cross_paper_interpretation_count: 0,
       rejected_claims: [],
     },
     ...overrides,
