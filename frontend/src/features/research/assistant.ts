@@ -3,6 +3,7 @@ import { createLocalId } from './session/sessionFactory';
 
 const stopWords = new Set(['about', 'what', 'which', 'does', 'this', 'that', 'with', 'from', 'these', 'those', 'explain', 'paper', 'papers', 'research', 'source', 'sources', 'there', 'more']);
 export const asksAboutGaps = (text: string) => /\b(gaps?|limitations?|future work|missing|research question|open questions?|unanswered)\b/i.test(text);
+export const isChatGreeting = (text: string) => /^(?:hi|hello|hey|help|thanks|thank you|what can you do)[.!?\s]*$/i.test(text.trim());
 function words(text: string): string[] {
   return [...new Set((text.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []).filter((word) => !stopWords.has(word)))];
 }
@@ -23,7 +24,9 @@ export function answerFromSession(session: ResearchSession, prompt: string): Cha
     id: createLocalId('message'), role: 'assistant', content, createdAt: new Date().toISOString(), sourceIds,
   });
 
-  if (/\bdatasets?\b/i.test(intent)) {
+  if (isChatGreeting(prompt)) return create(`I can look for research gaps, compare study methods, and find datasets for “${session.input.topic}”. What would you like to investigate?`);
+
+  if (/\bdatasets?\b/i.test(intent) && !asksAboutGaps(intent)) {
     const matches = session.datasets.filter((record) => record.topicMatch !== false ||
       prompt.toLowerCase().includes(record.name.toLowerCase()) || session.datasetShortlist?.includes(record.id))
       .map((record) => ({ record, score: overlap(userTerms, `${record.name} ${record.description ?? ''}`) }))

@@ -23,7 +23,7 @@ import {
   putStoredSession,
 } from '../features/research/session/sessionDb';
 
-const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+const fetchMock = vi.fn(async (input: RequestInfo | URL, options?: RequestInit) => {
   const url = typeof input === 'string' ? input : input.toString();
   if (url.includes('/api/v1/providers/status')) {
     return jsonResponse({
@@ -34,6 +34,16 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     });
   }
   if (url.includes('/api/v1/literature/search')) {
+    const body = options?.body ? JSON.parse(String(options.body)) : {};
+    if (body.evidenceFocus === 'gaps') {
+      const result = makeSearchResponse();
+      const original = result.corpus.papers[0];
+      const abstract = 'Evidence remains scarce regarding validation across small rural clinics.';
+      return jsonResponse({ ...result, corpus: { ...result.corpus, totalPapers: 1, papers: [{ ...original,
+        abstract, relevance: { ...original.relevance, topicMatch: true },
+        providerRecords: [{ ...original.providerRecords[0], abstract }],
+      }] } });
+    }
     return jsonResponse(makeSearchResponse());
   }
   return apiErrorResponse(404, 'not_found', 'Not found');
@@ -79,6 +89,34 @@ function seedSession(topic: string, updatedAt: string, withChat = false) {
 }
 
 describe('landing page and public navigation', () => {
+  it('opens the floating assistant and restores focus when dismissed by Escape', async () => {
+    const user = userEvent.setup();
+    renderApp();
+    const open = screen.getByRole('button', { name: 'Open research assistant' });
+    await user.click(open);
+    const panel = screen.getByRole('dialog', { name: 'Research assistant' });
+    expect(within(panel).getByRole('link', { name: 'Start research' })).toBeVisible();
+    await user.keyboard('{Escape}');
+    expect(panel).not.toBeInTheDocument();
+    expect(open).toHaveFocus();
+  });
+
+  it('searches for gap evidence in the floating assistant and offers its source links', async () => {
+    const user = userEvent.setup();
+    const session = seedSession('Clinical validation in rural clinics', FIXED_NOW);
+    await putStoredSession(session);
+    setActiveSessionId(session.id);
+    renderApp();
+    await screen.findByRole('link', { name: 'Resume your last analysis' });
+    await user.click(screen.getByRole('button', { name: 'Open research assistant' }));
+    const panel = within(screen.getByRole('dialog', { name: 'Research assistant' }));
+    await user.click(panel.getByRole('button', { name: 'Find research gaps' }));
+    expect(await panel.findByText(/Evidence remains scarce/)).toBeInTheDocument();
+    await user.click(panel.getByText('See sources'));
+    expect(panel.getByRole('link')).toHaveAttribute('href', expect.stringMatching(/^https?:/));
+    expect(searchCallCount()).toBe(1);
+  });
+
   it('renders the required headline, primary navigation and topic entry', () => {
     renderApp(['/']);
 

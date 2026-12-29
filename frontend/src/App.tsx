@@ -11,6 +11,7 @@ import { HowItWorksPage } from './features/landing/pages/HowItWorksPage';
 import { LandingPage } from './features/landing/pages/LandingPage';
 import { NotFoundPage } from './features/landing/pages/NotFoundPage';
 import { ResearchNewPage } from './features/research/pages/ResearchNewPage';
+import { AssistantLauncher } from './features/research/components/AssistantLauncher';
 import { WorkspacePage } from './features/research/pages/WorkspacePage';
 import { SessionProvider } from './features/research/session/SessionProvider';
 
@@ -60,6 +61,7 @@ export default function App() {
       <QueryClientProvider client={queryClient}>
         <SessionProvider>
           <AppRoutes />
+          <AssistantLauncher />
         </SessionProvider>
       </QueryClientProvider>
     </ErrorBoundary>
