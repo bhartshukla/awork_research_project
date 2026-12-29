@@ -81,7 +81,8 @@ export function GapExplorer({ session, update }: { session: ResearchSession; upd
           paperIntelligence: changes.paperIntelligence ?? current.paperIntelligence };
         return changes;
       });
-      if (!saved || controller.signal.aborted) return;
+      if (controller.signal.aborted) return;
+      if (!saved) { setReviewState('The results could not be saved. Retry the source search.'); return; }
       const evidence = analyzed.evidence.filter((item) => externalUrl(item.sourceUrl) && item.validationStatus !== 'rejected');
       const gapsAvailable = analyzed.gaps.filter((gap) => gap.status !== 'rejected' &&
         evidence.some(({ id }) => gap.evidenceIds.includes(id)));

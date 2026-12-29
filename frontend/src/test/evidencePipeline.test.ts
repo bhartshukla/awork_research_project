@@ -99,4 +99,20 @@ describe('evidence pipeline', () => {
     const rejected = { ...session, gaps: session.gaps.map((gap) => ({ ...gap, status: 'rejected' })) };
     expect(answerFromSession(rejected, 'Explain a research gap').sourceIds).toEqual([]);
   });
+
+  it('finds a reported open question in licensed full text when the abstract has no gap signal', () => {
+    const base = makeCorpus();
+    const paper = abstractPaper(base.papers[0], 'We compared diagnosis procedures across the available records.');
+    const excerpt = 'Evidence remains scarce regarding validation across small rural clinics.';
+    const openText = {
+      pmcid: 'PMC123', sourceUrl: 'https://europepmc.org/articles/PMC123',
+      licenseUrl: 'https://creativecommons.org/licenses/by/4.0/', sections: [{ title: 'Discussion', text: excerpt }],
+    };
+    const result = analyzeCorpus({ ...base, papers: [paper] }, { [paper.id]: openText });
+    expect(result.gaps).toHaveLength(1);
+    expect(result.evidence).toContainEqual(expect.objectContaining({
+      id: result.gaps[0].evidenceIds[0], excerpt, sourceUrl: openText.sourceUrl,
+      licenseUrl: openText.licenseUrl, claimType: 'Author-reported uncertainty',
+    }));
+  });
 });

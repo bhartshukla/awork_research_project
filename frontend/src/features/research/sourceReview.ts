@@ -82,7 +82,7 @@ export async function retrieveReviewSources(session: ResearchSession, signal: Ab
   const selected = [...eligible.filter((paper) => /\breview\b/i.test(paper.title)), ...eligible.filter((paper) => !/\breview\b/i.test(paper.title))].slice(0, 6);
   for (let start = 0; start < selected.length && !signal.aborted; start += 3) {
     await Promise.all(selected.slice(start, start + 3).map(async ({ id, pmcid }) => {
-      const document = await fetchOpenText(pmcid!, signal).catch(() => undefined);
+      const document = await fetchOpenText(pmcid!, signal, 10_000).catch(() => undefined);
       if (document) openTexts[id] = document;
     }));
   }

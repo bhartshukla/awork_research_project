@@ -97,6 +97,14 @@ def test_open_text_requires_matching_identity_and_supported_license():
         parse_open_text("PMC123", b'<!ENTITY x "unsafe">' + ARTICLE)
 
 
+def test_late_limitations_survive_the_open_text_section_budget():
+    earlier = b"<sec><title>Methods</title><p>Samples were evaluated across sites.</p></sec>" * 22
+    parsed = parse_open_text("PMC123", ARTICLE.replace(b"<body>", b"<body>" + earlier))
+    assert len(parsed.sections) == 20
+    assert parsed.sections[0].title == "Limitations"
+    assert "small sample" in parsed.sections[0].text
+
+
 def test_model_output_cannot_insert_text_or_unlisted_ids():
     answers = iter(["2 1 2", "9 invented citation"])
 

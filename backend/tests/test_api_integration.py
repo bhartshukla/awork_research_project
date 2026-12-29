@@ -46,6 +46,20 @@ def make_client(settings: Settings, router: FakeProviderRouter) -> TestClient:
     return TestClient(app)
 
 
+def test_gap_search_executes_a_review_query_and_preserves_topic_relevance() -> None:
+    topic = "Artificial intelligence in healthcare"
+    with make_client(make_settings(), FakeProviderRouter()) as client:
+        response = client.post("/api/v1/literature/search", json={
+            "topic": topic, "evidenceFocus": "gaps", "providers": ["openalex"],
+        })
+    assert response.status_code == 200
+    data = response.json()
+    assert data["queryPlan"]["originalTopic"] == topic
+    assert data["queryPlan"]["queries"][1]["text"] == f"{topic} systematic review"
+    assert f"{topic} systematic review" in data["providerStatuses"][0]["queriesExecuted"]
+    assert "systematic review" not in {term["term"] for term in data["queryPlan"]["concepts"]}
+
+
 def test_search_endpoint_returns_unified_corpus_across_all_providers() -> None:
     router = FakeProviderRouter()
     settings = make_settings()
