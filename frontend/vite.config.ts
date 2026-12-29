@@ -1,22 +1,26 @@
-import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
-import tailwindcss from '@tailwindcss/vite';
+import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react()],
   server: {
     port: 5173,
+    strictPort: true,
+    proxy: {
+      '/api': {
+        target: 'http://127.0.0.1:8000',
+        changeOrigin: true,
+      },
+    },
+  },
+  preview: {
+    port: 4173,
+    strictPort: true,
   },
   test: {
-    globals: true,
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
-    include: ['src/**/*.{test,spec}.{ts,tsx}'],
-    css: true,
-    // Full-suite rendering on shared CI/Windows machines can exceed the
-    // Vitest 5s default while still completing deterministically.
-    testTimeout: 15000,
-    hookTimeout: 15000,
+    css: false,
+    restoreMocks: true,
   },
 });
-

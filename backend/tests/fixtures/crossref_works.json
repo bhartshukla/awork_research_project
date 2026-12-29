@@ -1,0 +1,50 @@
+{
+  "status": "ok",
+  "message-type": "work-list",
+  "message": {
+    "total-results": 2,
+    "items": [
+      {
+        "DOI": "10.1038/NATURE12373",
+        "title": ["Nanometre-scale thermometry in a living cell"],
+        "author": [
+          {
+            "given": "G.",
+            "family": "Kucsko",
+            "ORCID": "http://orcid.org/0000-0002-1825-0097",
+            "affiliation": [{"name": "Harvard University"}]
+          },
+          {"given": "P. C.", "family": "Maurer"}
+        ],
+        "published": {"date-parts": [[2013, 7, 31]]},
+        "container-title": ["Nature"],
+        "publisher": "Springer Science and Business Media LLC",
+        "type": "journal-article",
+        "URL": "https://www.nature.com/articles/nature12373",
+        "resource": {"primary": {"URL": "https://www.nature.com/articles/nature12373"}},
+        "link": [{"content-type": "application/pdf", "URL": "https://example.org/nature12373.pdf"}],
+        "abstract": "<jats:p>Nanoscale thermometry in living cells.</jats:p>",
+        "subject": ["Physics", "Multidisciplinary"],
+        "is-referenced-by-count": 1200,
+        "reference-count": 40,
+        "volume": "500",
+        "issue": "7460",
+        "page": "54-58"
+      },
+      {
+        "DOI": "10.1000/example-review",
+        "title": ["Artificial intelligence in healthcare: a review"],
+        "author": [{"given": "Asha", "family": "Rao"}],
+        "published": {"date-parts": [[2024, 2, 10]]},
+        "container-title": ["Journal of Health Informatics"],
+        "publisher": "Example Press",
+        "type": "journal-article",
+        "URL": "https://publisher.example/review",
+        "abstract": null,
+        "subject": ["Health Informatics"],
+        "is-referenced-by-count": 12,
+        "reference-count": 55
+      }
+    ]
+  }
+}

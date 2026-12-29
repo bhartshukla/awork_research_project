@@ -1,0 +1,92 @@
+{
+  "hitCount": 2,
+  "resultList": {
+    "result": [
+      {
+        "id": "PMC4221854",
+        "source": "PMC",
+        "pmid": "23903748",
+        "pmcid": "PMC4221854",
+        "doi": "10.1038/nature12373",
+        "title": "Nanometre-scale thermometry in a living cell",
+        "authorList": {
+          "author": [
+            {
+              "fullName": "Kucsko G",
+              "firstName": "G",
+              "lastName": "Kucsko",
+              "authorId": {"type": "ORCID", "value": "0000-0002-1825-0097"},
+              "authorAffiliationDetailsList": {
+                "authorAffiliation": [{"affiliation": "Harvard University"}]
+              }
+            }
+          ]
+        },
+        "journalInfo": {
+          "volume": "500",
+          "issue": "7460",
+          "yearOfPublication": 2013,
+          "printPublicationDate": "2013-07-31",
+          "journal": {
+            "title": "Nature",
+            "medlineAbbreviation": "Nature"
+          }
+        },
+        "pubYear": "2013",
+        "firstPublicationDate": "2013-07-31",
+        "abstractText": "Nanoscale thermometry in living cells.",
+        "isOpenAccess": "Y",
+        "inEPMC": "Y",
+        "hasPDF": "Y",
+        "fullTextUrlList": {
+          "fullTextUrl": [
+            {
+              "availability": "Open access",
+              "availabilityCode": "OA",
+              "documentStyle": "html",
+              "site": "Europe_PMC",
+              "url": "https://europepmc.org/articles/PMC4221854"
+            },
+            {
+              "availability": "Open access",
+              "availabilityCode": "OA",
+              "documentStyle": "pdf",
+              "site": "Europe_PMC",
+              "url": "https://europepmc.org/articles/PMC4221854?pdf=render"
+            }
+          ]
+        },
+        "pubTypeList": {"pubType": ["Journal Article"]},
+        "keywordList": {"keyword": ["Thermometry", "Physics"]},
+        "meshHeadingList": {"meshHeading": [{"descriptorName": "Thermometry"}]},
+        "citedByCount": 1234,
+        "pageInfo": "54-58"
+      },
+      {
+        "id": "PPR12345",
+        "source": "PPR",
+        "title": "Artificial intelligence in healthcare: a preprint",
+        "authorList": {
+          "author": [{"fullName": "Rao A", "firstName": "Asha", "lastName": "Rao"}]
+        },
+        "pubYear": "2024",
+        "firstPublicationDate": "2024-01-02",
+        "abstractText": "A preprint about artificial intelligence in healthcare.",
+        "isOpenAccess": "N",
+        "fullTextUrlList": {
+          "fullTextUrl": [
+            {
+              "availability": "Free",
+              "availabilityCode": "F",
+              "documentStyle": "pdf",
+              "site": "Preprint server",
+              "url": "https://preprints.example/ai-healthcare.pdf"
+            }
+          ]
+        },
+        "pubTypeList": {"pubType": ["Preprint"]},
+        "keywordList": {"keyword": ["Artificial intelligence", "Healthcare"]}
+      }
+    ]
+  }
+}

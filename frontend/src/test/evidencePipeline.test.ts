@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest';
+
+import { analyzeCorpus, selectTopicExcerpt } from '../features/research/evidence';
+import { answerFromSession } from '../features/research/assistant';
+import { applyLiteratureResponse } from '../features/research/session/corpusSession';
+import { createSessionFromInput } from '../features/research/session/sessionFactory';
+import { migrateSession } from '../features/research/session/sessionMigrations';
+import { activeTopicResults } from '../features/research/session/topicResults';
+import type { CorpusPaper } from '../features/research/session/types';
+import { DEFAULT_INPUT, FIXED_NOW, makeCorpus, makeSearchResponse } from './fixtures/literature';
+
+function abstractPaper(paper: CorpusPaper, abstract: string): CorpusPaper {
+  return {
+    ...paper,
+    abstract,
+    providerRecords: [{ ...paper.providerRecords[0], abstract }],
+  };
+}
+
+describe('evidence pipeline', () => {
+  it('excludes broader papers from evidence without removing their saved records', () => {
+    const base = makeCorpus();
+    const excerpt = 'Future work should use external validation.';
+    const [focused, broader] = base.papers.slice(0, 2).map((paper, index) => ({
+      ...abstractPaper(paper, excerpt),
+      relevance: { ...paper.relevance, topicMatch: index === 0 },
+    }));
+    const response = makeSearchResponse({ papers: [focused, broader], totalPapers: 2 });
+    const session = applyLiteratureResponse(createSessionFromInput(DEFAULT_INPUT), response, FIXED_NOW);
+    expect(session.corpus?.papers).toHaveLength(2);
+    expect(activeTopicResults(session).corpus?.papers.map(({ id }) => id)).toEqual([focused.id]);
+    expect(session.evidence.map(({ paperId }) => paperId)).toEqual([focused.id]);
+  });
+
+  it('previews an exact abstract sentence that covers the topic instead of generic background', () => {
+    const base = makeCorpus();
+    const plan = { ...base.queryPlan, concepts: [
+      { term: 'street trees', source: 'topic', weight: 3 },
+      { term: 'heat exposure', source: 'topic', weight: 3 },
+    ] };
+    const direct = 'Street trees reduced measured heat exposure along shaded paths.';
+    expect(selectTopicExcerpt(`Many cities are adapting to warmer summers. ${direct}`, plan)).toBe(direct);
+  });
+
+  it('retains exact excerpts, links the supplying provider, groups repeated limitations and preserves them on restore', () => {
+    const base = makeCorpus();
+    const excerpt = 'A limitation of this study was the small sample size.';
+    const papers = base.papers.slice(0, 2).map((paper) =>
+      abstractPaper(paper, `Methods: We used a cross-sectional design. Limitations: ${excerpt}`));
+    const response = makeSearchResponse({ papers, totalPapers: papers.length });
+    const session = applyLiteratureResponse(createSessionFromInput(DEFAULT_INPUT), response, FIXED_NOW);
+    const gap = session.gaps.find(({ title }) => title.includes('sample size'));
+    expect(gap?.evidenceIds).toHaveLength(2);
+    const supporting = session.evidence.filter(({ id }) => gap?.evidenceIds.includes(id));
+    expect(supporting.map(({ excerpt: value }) => value)).toEqual([excerpt, excerpt]);
+    expect(supporting.every(({ sourceUrl, section, accessLevel }) =>
+      sourceUrl?.startsWith('https://') && section === 'Abstract' && accessLevel === 'abstract')).toBe(true);
+    const restored = migrateSession(JSON.parse(JSON.stringify(session)));
+    expect(restored?.gaps).toEqual(session.gaps);
+    expect(restored?.evidence).toEqual(session.evidence);
+  });
+
+  it('links complete sentences from a legacy provider snapshot and excludes its unverified tail', () => {
+    const base = makeCorpus();
+    const limitation = 'A limitation of this study was the small sample size.';
+    const filler = 'The team collected additional observations during the study. '.repeat(25);
+    const tail = 'Future work should use external validation.';
+    const abstract = `${limitation} ${filler}${tail}`;
+    const paper = abstractPaper(base.papers[0], abstract);
+    paper.providerRecords[0].abstract = `${abstract.slice(0, 1200)}…`;
+    const result = analyzeCorpus({ ...base, papers: [paper] });
+    expect(result.evidence).toEqual(expect.arrayContaining([
+      expect.objectContaining({ excerpt: limitation, sourceUrl: expect.stringMatching(/^https:/) }),
+    ]));
+    expect(result.evidence.some(({ excerpt }) => excerpt === tail)).toBe(false);
+  });
+
+  it('reports opposing association statements as a candidate and refuses to extract unattested abstracts', () => {
+    const base = makeCorpus();
+    const first = abstractPaper(base.papers[0], 'Results: Soil moisture was associated with crop yield.');
+    const second = abstractPaper(base.papers[1], 'Results: Soil moisture was not associated with crop yield.');
+    const unsupported = { ...base.papers[2], abstract: 'Future work should create larger datasets.', providerRecords: [] };
+    const result = analyzeCorpus({ ...base, papers: [first, second, unsupported] });
+    const disagreement = result.gaps.find(({ category }) => category === 'Research Contradiction');
+    expect(disagreement?.counterEvidenceIds).toHaveLength(1);
+    expect(disagreement?.description).toContain('opposite wording');
+    expect(result.evidence.some(({ paperId }) => paperId === unsupported.id)).toBe(false);
+  });
+
+  it('keeps the assistant within the saved topic and excludes a rejected candidate', () => {
+    const base = makeCorpus();
+    const paper = abstractPaper(base.papers[0], 'Future work should use external validation.');
+    const session = applyLiteratureResponse(createSessionFromInput(DEFAULT_INPUT),
+      makeSearchResponse({ papers: [paper], totalPapers: 1 }), FIXED_NOW);
+    const first = answerFromSession(session, 'Explain a research gap');
+    expect(first.sourceIds).toHaveLength(1);
+    const followUp = answerFromSession({ ...session, chat: [first] }, 'What supports this gap?');
+    expect(followUp.sourceIds).toEqual(first.sourceIds);
+    const rejected = { ...session, gaps: session.gaps.map((gap) => ({ ...gap, status: 'rejected' })) };
+    expect(answerFromSession(rejected, 'Explain a research gap').sourceIds).toEqual([]);
+  });
+});

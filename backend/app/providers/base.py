@@ -1,0 +1,317 @@
+from __future__ import annotations
+
+import asyncio
+import time
+from abc import ABC, abstractmethod
+from dataclasses import dataclass
+from typing import Any, Literal
+
+import httpx
+
+from app.core.config import Settings
+from app.core.logging import get_logger
+from app.schemas.literature import (
+    ProviderId,
+    ProviderRecord,
+    ProviderRunStatus,
+    utc_now_iso,
+)
+
+logger = get_logger("awork.providers")
+
+
+class ProviderError(Exception):
+    """Safe, user-presentable provider failure without request content."""
+
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        *,
+        retryable: bool = False,
+        retry_after: float | None = None,
+        status_code: int | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.retryable = retryable
+        self.retry_after = retry_after
+        self.status_code = status_code
+
+
+def _parse_retry_after(value: str | None) -> float | None:
+    if not value:
+        return None
+    try:
+        seconds = float(value.strip())
+    except ValueError:
+        return None
+    if seconds < 0:
+        return None
+    return min(seconds, 30.0)
+
+
+@dataclass
+class ProviderRunStats:
+    request_count: int = 0
+    attempts: int = 0
+    rate_limited: bool = False
+    retry_after_seconds: float | None = None
+
+
+class ProviderHttpClient:
+    """Bounded HTTP client with per-provider spacing and exponential retries."""
+
+    def __init__(
+        self,
+        provider: str,
+        settings: Settings,
+        *,
+        base_url: str = "",
+        headers: dict[str, str] | None = None,
+        min_interval_seconds: float = 0.0,
+        timeout_seconds: float | None = None,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        self.provider = provider
+        self.settings = settings
+        self.min_interval_seconds = max(0.0, min_interval_seconds)
+        self.timeout_seconds = timeout_seconds or settings.provider_timeout_seconds
+        default_headers = {
+            "User-Agent": settings.polite_user_agent,
+            "Accept": "application/json",
+        }
+        if headers:
+            default_headers.update(headers)
+        self._client = httpx.AsyncClient(
+            base_url=base_url,
+            headers=default_headers,
+            timeout=httpx.Timeout(self.timeout_seconds),
+            follow_redirects=True,
+            transport=transport,
+        )
+        self._rate_lock = asyncio.Lock()
+        self._last_request_started = 0.0
+        self.stats = ProviderRunStats()
+
+    def reset_stats(self) -> None:
+        self.stats = ProviderRunStats()
+
+    async def _wait_for_slot(self) -> None:
+        if self.min_interval_seconds <= 0:
+            return
+        async with self._rate_lock:
+            elapsed = time.monotonic() - self._last_request_started
+            wait_for = self.min_interval_seconds - elapsed
+            if wait_for > 0:
+                await asyncio.sleep(wait_for)
+            self._last_request_started = time.monotonic()
+
+    async def request(
+        self,
+        method: str,
+        url: str,
+        *,
+        params: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
+        json: Any = None,
+    ) -> httpx.Response:
+        max_attempts = max(1, self.settings.provider_max_retries + 1)
+        last_error: ProviderError | None = None
+
+        for attempt in range(max_attempts):
+            await self._wait_for_slot()
+            self.stats.attempts += 1
+            if attempt == 0:
+                self.stats.request_count += 1
+            try:
+                response = await self._client.request(
+                    method, url, params=params, headers=headers, json=json
+                )
+            except httpx.TimeoutException:
+                last_error = ProviderError(
+                    "timeout",
+                    "The provider did not respond before the timeout.",
+                    retryable=True,
+                )
+            except httpx.RequestError:
+                last_error = ProviderError(
+                    "network_error",
+                    "The provider could not be reached from the backend.",
+                    retryable=True,
+                )
+            else:
+                if 200 <= response.status_code < 300:
+                    return response
+                retry_after = _parse_retry_after(response.headers.get("retry-after"))
+                if response.status_code == 429:
+                    self.stats.rate_limited = True
+                    if retry_after is not None:
+                        self.stats.retry_after_seconds = retry_after
+                    last_error = ProviderError(
+                        "rate_limited",
+                        "The provider rate-limited this request. Partial results were kept where available.",
+                        retryable=True,
+                        retry_after=retry_after,
+                        status_code=429,
+                    )
+                elif 500 <= response.status_code < 600:
+                    last_error = ProviderError(
+                        "upstream_unavailable",
+                        f"The provider returned a temporary server error ({response.status_code}).",
+                        retryable=True,
+                        status_code=response.status_code,
+                    )
+                else:
+                    raise ProviderError(
+                        "upstream_rejected",
+                        f"The provider rejected the request ({response.status_code}).",
+                        retryable=False,
+                        status_code=response.status_code,
+                    )
+
+            if attempt < max_attempts - 1:
+                backoff = self.settings.provider_retry_backoff_seconds * (2**attempt)
+                wait_seconds = last_error.retry_after if last_error else None
+                if wait_seconds is None:
+                    wait_seconds = backoff
+                wait_seconds = min(max(wait_seconds, 0.05), 10.0)
+                await asyncio.sleep(wait_seconds)
+
+        assert last_error is not None
+        logger.warning(
+            "provider_request_failed provider=%s code=%s status=%s",
+            self.provider,
+            last_error.code,
+            last_error.status_code,
+        )
+        raise last_error
+
+    async def get_json(
+        self,
+        url: str,
+        *,
+        params: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> Any:
+        response = await self.request("GET", url, params=params, headers=headers)
+        try:
+            return response.json()
+        except ValueError as exc:
+            raise ProviderError(
+                "invalid_response",
+                "The provider returned a response that was not valid JSON.",
+            ) from exc
+
+    async def get_text(
+        self,
+        url: str,
+        *,
+        params: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> str:
+        response = await self.request("GET", url, params=params, headers=headers)
+        return response.text
+
+    async def aclose(self) -> None:
+        await self._client.aclose()
+
+
+class ProviderAdapter(ABC):
+    provider: ProviderId
+    label: str
+    role: Literal["search", "doi_enrichment"] = "search"
+    capabilities: list[str] = ["search"]
+    docs_url: str = ""
+    rate_limit_note: str = ""
+    config_requirements: list[str] = []
+    max_queries: int = 2
+
+    def __init__(
+        self,
+        settings: Settings,
+        *,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        self.settings = settings
+        self.transport = transport
+        self.used_fallback: bool = False
+        self.fallback_note: str | None = None
+
+    @abstractmethod
+    def is_configured(self) -> bool:
+        raise NotImplementedError
+
+    def configuration_message(self) -> str | None:
+        return None
+
+    @abstractmethod
+    async def search(
+        self, query: str, *, limit: int, query_id: str | None = None
+    ) -> list[ProviderRecord]:
+        raise NotImplementedError
+
+    async def lookup_doi(self, doi: str) -> ProviderRecord | None:
+        return None
+
+    async def lookup_identifier(self, identifier_type: str, value: str) -> list[ProviderRecord]:
+        return []
+
+    def reset_stats(self) -> None:
+        self.used_fallback = False
+        self.fallback_note = None
+
+    def request_stats(self) -> ProviderRunStats:
+        return ProviderRunStats()
+
+    def overridden_status(
+        self, default_status: ProviderRunStatus
+    ) -> tuple[ProviderRunStatus, str | None] | None:
+        return None
+
+    async def aclose(self) -> None:
+        return None
+
+
+def status_from_error(error: ProviderError) -> ProviderRunStatus:
+    if error.code == "timeout":
+        return "timeout"
+    if error.code == "rate_limited":
+        return "rate_limited"
+    return "error"
+
+
+def finish_status(
+    *,
+    provider: ProviderId,
+    label: str,
+    role: Literal["search", "doi_enrichment"],
+    status: ProviderRunStatus,
+    message: str,
+    started_at: str,
+    started_monotonic: float,
+    request_count: int = 0,
+    result_count: int = 0,
+    attempts: int = 0,
+    queries_executed: list[str] | None = None,
+    rate_limited: bool = False,
+    retry_after_seconds: float | None = None,
+) -> dict[str, Any]:
+    finished = time.monotonic()
+    return {
+        "provider": provider,
+        "label": label,
+        "role": role,
+        "status": status,
+        "message": message,
+        "request_count": request_count,
+        "result_count": result_count,
+        "attempts": attempts,
+        "queries_executed": queries_executed or [],
+        "rate_limited": rate_limited,
+        "retry_after_seconds": retry_after_seconds,
+        "started_at": started_at,
+        "finished_at": utc_now_iso(),
+        "duration_ms": round((finished - started_monotonic) * 1000, 1),
+    }

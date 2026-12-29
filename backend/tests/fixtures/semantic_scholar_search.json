@@ -1,0 +1,50 @@
+{
+  "total": 2,
+  "offset": 0,
+  "data": [
+    {
+      "paperId": "a1b2c3d4e5f6",
+      "title": "Nanometre-scale thermometry in a living cell",
+      "year": 2013,
+      "venue": "Nature",
+      "externalIds": {
+        "DOI": "10.1038/nature12373",
+        "PubMed": "23903748",
+        "ArXiv": "1304.1068"
+      },
+      "authors": [
+        {"authorId": "1", "name": "G. Kucsko"},
+        {"authorId": "2", "name": "P. C. Maurer"}
+      ],
+      "abstract": "Nanoscale thermometry in living cells.",
+      "citationCount": 1100,
+      "referenceCount": 41,
+      "fieldsOfStudy": ["Physics", "Medicine"],
+      "openAccessPdf": {
+        "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC4221854/pdf/nihms636072.pdf",
+        "status": "GREEN"
+      },
+      "publicationTypes": ["JournalArticle"],
+      "url": "https://www.semanticscholar.org/paper/a1b2c3d4e5f6",
+      "publicationDate": "2013-07-31",
+      "journal": {"name": "Nature", "volume": "500", "pages": "54-58"}
+    },
+    {
+      "paperId": "f6e5d4c3b2a1",
+      "title": "A preprint about artificial intelligence in healthcare",
+      "year": 2024,
+      "venue": "medRxiv",
+      "externalIds": {"ArXiv": "2401.01234", "DOI": null},
+      "authors": [{"authorId": "3", "name": "Asha Rao"}],
+      "abstract": "We study artificial intelligence in healthcare.",
+      "citationCount": 0,
+      "referenceCount": 0,
+      "fieldsOfStudy": ["Medicine"],
+      "openAccessPdf": null,
+      "publicationTypes": ["Preprint"],
+      "url": "https://www.semanticscholar.org/paper/f6e5d4c3b2a1",
+      "publicationDate": "2024-01-02",
+      "journal": null
+    }
+  ]
+}

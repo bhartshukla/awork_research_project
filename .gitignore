@@ -1,54 +1,32 @@
-# Dependencies
-node_modules/
-frontend/node_modules/
-.pnp
-.pnp.js
-
 # Python
 __pycache__/
 *.py[cod]
-*$py.class
-*.so
-.Python
-backend/.venv/
-venv/
-env/
+*.egg-info/
 .pytest_cache/
 .coverage
 htmlcov/
-
-# Environment variables & secrets
-.env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
-frontend/.env
-frontend/.env.local
+backend/.venv/
+backend/venv/
 backend/.env
 backend/.env.local
-*firebase-adminsdk*.json
-service-account*.json
-serviceAccountKey.json
+backend/.env.*.local
 
-# Frontend test artifacts
-frontend/test-results/
-frontend/playwright-report/
-frontend/blob-report/
-frontend/e2e-output*.txt
-
-# Builds
-dist/
+# Node / frontend
+frontend/node_modules/
 frontend/dist/
-build/
+frontend/.vite/
+frontend/coverage/
+frontend/.env
+frontend/.env.local
+frontend/.env.*.local
+*.tsbuildinfo
 
-# Logs & OS
-*.log
-npm-debug.log*
-.DS_Store
-Thumbs.db
+# Editors and OS
 .vscode/
 .idea/
-tmp/
-backend/tmp/
-
+.DS_Store
+Thumbs.db
+*.log
+.vscode-local/
+.npm-cache/
+.local-data/

@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PubmedArticleSet>
+  <PubmedArticle>
+    <MedlineCitation>
+      <PMID Version="1">23903748</PMID>
+      <Article>
+        <Journal>
+          <JournalIssue CitedMedium="Internet">
+            <Volume>500</Volume>
+            <Issue>7460</Issue>
+            <PubDate>
+              <Year>2013</Year>
+              <Month>Aug</Month>
+              <Day>01</Day>
+            </PubDate>
+          </JournalIssue>
+          <Title>Nature</Title>
+          <ISOAbbreviation>Nature</ISOAbbreviation>
+        </Journal>
+        <ArticleTitle>Nanometre-scale <i>thermometry</i> in a living cell.</ArticleTitle>
+        <Pagination><MedlinePgn>54-58</MedlinePgn></Pagination>
+        <Abstract>
+          <AbstractText>Nanoscale thermometry in living cells.</AbstractText>
+        </Abstract>
+        <AuthorList CompleteYN="Y">
+          <Author ValidYN="Y">
+            <LastName>Kucsko</LastName>
+            <ForeName>G</ForeName>
+            <Initials>G</Initials>
+            <Identifier Source="ORCID">0000-0002-1825-0097</Identifier>
+            <AffiliationInfo>
+              <Affiliation>Department of Physics, Harvard University, Cambridge, MA, USA.</Affiliation>
+            </AffiliationInfo>
+          </Author>
+          <Author ValidYN="Y">
+            <LastName>Maurer</LastName>
+            <ForeName>P C</ForeName>
+            <Initials>PC</Initials>
+          </Author>
+        </AuthorList>
+        <PublicationTypeList>
+          <PublicationType UI="D016428">Journal Article</PublicationType>
+        </PublicationTypeList>
+      </Article>
+      <MeshHeadingList>
+        <MeshHeading><DescriptorName UI="D000001">Thermometry</DescriptorName></MeshHeading>
+      </MeshHeadingList>
+      <KeywordList>
+        <Keyword>temperature</Keyword>
+      </KeywordList>
+    </MedlineCitation>
+    <PubmedData>
+      <ArticleIdList>
+        <ArticleId IdType="pubmed">23903748</ArticleId>
+        <ArticleId IdType="doi">10.1038/nature12373</ArticleId>
+        <ArticleId IdType="pmc">PMC4221854</ArticleId>
+      </ArticleIdList>
+    </PubmedData>
+  </PubmedArticle>
+  <PubmedArticle>
+    <MedlineCitation>
+      <PMID Version="1">39068482</PMID>
+      <Article>
+        <Journal>
+          <JournalIssue CitedMedium="Internet">
+            <Volume>24</Volume>
+            <Issue>1</Issue>
+            <PubDate>
+              <Year>2024</Year>
+              <Month>Jul</Month>
+              <Day>27</Day>
+            </PubDate>
+          </JournalIssue>
+          <Title>BMC medical education</Title>
+          <ISOAbbreviation>BMC Med Educ</ISOAbbreviation>
+        </Journal>
+        <ArticleTitle>Artificial intelligence in medical education - perception among medical students.</ArticleTitle>
+        <Abstract>
+          <AbstractText Label="BACKGROUND">Artificial intelligence is becoming pervasive in healthcare.</AbstractText>
+          <AbstractText Label="METHODS">We surveyed medical students.</AbstractText>
+        </Abstract>
+        <AuthorList CompleteYN="Y">
+          <Author ValidYN="Y">
+            <LastName>Jackson</LastName>
+            <ForeName>Preetha</ForeName>
+            <Initials>P</Initials>
+          </Author>
+        </AuthorList>
+        <PublicationTypeList>
+          <PublicationType UI="D016428">Journal Article</PublicationType>
+        </PublicationTypeList>
+      </Article>
+      <MeshHeadingList>
+        <MeshHeading><DescriptorName UI="D000001">Artificial Intelligence</DescriptorName></MeshHeading>
+      </MeshHeadingList>
+    </MedlineCitation>
+    <PubmedData>
+      <ArticleIdList>
+        <ArticleId IdType="pubmed">39068482</ArticleId>
+        <ArticleId IdType="doi">10.1186/s12909-024-05760-0</ArticleId>
+        <ArticleId IdType="pmc">PMC11283685</ArticleId>
+      </ArticleIdList>
+    </PubmedData>
+  </PubmedArticle>
+</PubmedArticleSet>

@@ -1,0 +1,536 @@
+from __future__ import annotations
+
+import asyncio
+
+import httpx
+import pytest
+
+from app.core.config import Settings
+from app.providers.arxiv import ArxivAdapter
+from app.providers.base import ProviderError, ProviderHttpClient
+from app.providers.crossref import CrossrefAdapter
+from app.providers.europe_pmc import EuropePmcAdapter
+from app.providers.openalex import OpenAlexAdapter
+from app.providers.pubmed import PubMedAdapter
+from app.providers.semantic_scholar import SemanticScholarAdapter
+from app.providers.unpaywall import UnpaywallAdapter
+from support import FakeProviderRouter
+
+
+def make_settings(**overrides) -> Settings:
+    base = dict(
+        app_name="AWORK.RE API",
+        version="0.2.0",
+        environment="test",
+        cors_origins=("http://localhost:5173",),
+        contact_email="research@example.org",
+        provider_max_retries=1,
+        provider_retry_backoff_seconds=0.05,
+        provider_timeout_seconds=2.0,
+    )
+    base.update(overrides)
+    return Settings(**base)
+
+
+def run(coroutine):
+    return asyncio.run(coroutine)
+
+
+def test_openalex_contract_normalizes_record_and_sends_optional_key() -> None:
+    router = FakeProviderRouter()
+    settings = make_settings(openalex_api_key="secret-openalex-key")
+
+    async def scenario():
+        adapter = OpenAlexAdapter(settings, transport=router.transport())
+        try:
+            records = await adapter.search("artificial intelligence in healthcare", limit=2)
+            doi_record = await adapter.lookup_doi("10.1038/NATURE12373")
+            by_id = await adapter.lookup_identifier("openalex", "https://openalex.org/W2741809807")
+            return records, doi_record, by_id
+        finally:
+            await adapter.aclose()
+
+    records, doi_record, by_id = run(scenario())
+    assert len(records) == 2
+    first = records[0]
+    assert first.provider == "openalex"
+    assert first.provider_id == "W2741809807"
+    assert first.doi == "10.1038/nature12373"
+    assert first.title == "Nanometre-scale thermometry in a living cell"
+    assert first.year == 2013
+    assert first.publication_date == "2013-07-31"
+    assert first.authors == ["G. Kucsko", "P. C. Maurer"]
+    assert first.author_details[0].orcid == "0000-0002-1825-0097"
+    assert first.author_details[0].affiliations
+    assert first.abstract is not None and first.abstract.startswith("Sensitive probing of temperature")
+    assert first.abstract_available is True
+    assert first.venue == "Nature"
+    assert first.publisher == "Springer Nature"
+    assert first.pages == "54-58"
+    assert first.volume == "500"
+    assert first.issue == "7460"
+    assert first.open_access_status == "open_access"
+    assert first.open_access is True
+    assert "is_oa=true" in (first.open_access_evidence or "")
+    assert first.pdf_url and first.pdf_url.endswith(".pdf")
+    assert first.landing_page_url == "https://www.nature.com/articles/nature12373"
+    assert first.cited_by_count == 1234
+    assert first.reference_count == 42
+    assert first.keywords == ["Thermometry", "Nanoscale"]
+    assert first.concepts[:2] == ["Cell biology", "Physics"]
+    assert first.is_preprint is False
+
+    closed = records[1]
+    assert closed.abstract is None and closed.abstract_available is False
+    assert closed.open_access_status == "closed"
+    assert closed.open_access is False
+    assert closed.venue == "Journal of Health Informatics"
+    assert closed.authors == ["Asha Rao"]
+
+    assert doi_record is not None and doi_record.title == first.title
+    assert by_id and by_id[0].provider_id == "W2741809807"
+
+    search_call = router.calls[0]
+    assert search_call.url.params["api_key"] == "secret-openalex-key"
+    assert search_call.url.params["mailto"] == "research@example.org"
+
+
+def test_crossref_contract_normalizes_record_and_mailto_header() -> None:
+    router = FakeProviderRouter()
+    settings = make_settings(crossref_mailto="crossref@example.org")
+
+    async def scenario():
+        adapter = CrossrefAdapter(settings, transport=router.transport())
+        try:
+            records = await adapter.search("thermometry", limit=2)
+            looked = await adapter.lookup_doi("https://doi.org/10.1038/nature12373")
+            return records, looked
+        finally:
+            await adapter.aclose()
+
+    records, looked = run(scenario())
+    assert len(records) == 2
+    first = records[0]
+    assert first.provider == "crossref"
+    assert first.doi == "10.1038/nature12373"
+    assert first.title == "Nanometre-scale thermometry in a living cell"
+    assert first.year == 2013
+    assert first.publication_date == "2013-07-31"
+    assert first.authors == ["G. Kucsko", "P. C. Maurer"]
+    assert first.author_details[0].orcid == "0000-0002-1825-0097"
+    assert first.abstract == "Nanoscale thermometry in living cells."
+    assert first.venue == "Nature"
+    assert first.publisher == "Springer Science and Business Media LLC"
+    assert first.publication_type == "journal-article"
+    assert first.pdf_url == "https://example.org/nature12373.pdf"
+    assert first.landing_page_url == "https://www.nature.com/articles/nature12373"
+    # Crossref does not assert open-access status, even when a PDF link exists.
+    assert first.open_access_status == "unknown"
+    assert first.open_access is None
+    assert first.license is None
+    assert first.cited_by_count == 1200
+    assert first.reference_count == 40
+    assert first.volume == "500"
+    assert first.pages == "54-58"
+    assert first.keywords == ["Physics", "Multidisciplinary"]
+
+    assert looked is not None and looked.doi == "10.1038/nature12373"
+    assert router.calls[0].headers["user-agent"].endswith("(mailto:crossref@example.org)")
+    assert router.calls[0].url.params["mailto"] == "crossref@example.org"
+
+
+def test_crossref_retries_once_after_rate_limit() -> None:
+    router = FakeProviderRouter()
+    router.fail_once["api.crossref.org"] = 429
+    settings = make_settings(provider_max_retries=1)
+
+    async def scenario():
+        adapter = CrossrefAdapter(settings, transport=router.transport())
+        try:
+            records = await adapter.search("thermometry", limit=1)
+            return records, adapter.request_stats()
+        finally:
+            await adapter.aclose()
+
+    records, stats = run(scenario())
+    assert len(records) == 2
+    assert stats.request_count == 1
+    assert stats.attempts == 2
+    assert stats.rate_limited is True
+    assert stats.retry_after_seconds == 0.0
+
+
+def test_semantic_scholar_contract_and_exact_match_fallback() -> None:
+    router = FakeProviderRouter()
+    settings = make_settings(semantic_scholar_api_key="secret-s2-key")
+
+    async def scenario():
+        adapter = SemanticScholarAdapter(settings, transport=router.transport())
+        try:
+            records = await adapter.search("artificial intelligence in healthcare", limit=2)
+            doi_record = await adapter.lookup_doi("10.1038/nature12373")
+            return records, doi_record, adapter
+        finally:
+            await adapter.aclose()
+
+    records, doi_record, adapter = run(scenario())
+    assert len(records) == 2
+    first = records[0]
+    assert first.provider == "semantic_scholar"
+    assert first.provider_id == "a1b2c3d4e5f6"
+    assert first.doi == "10.1038/nature12373"
+    assert first.pmid == "23903748"
+    assert first.arxiv_id == "1304.1068"
+    assert first.venue == "Nature"
+    assert first.authors == ["G. Kucsko", "P. C. Maurer"]
+    assert first.open_access_status == "open_access"
+    assert "openAccessPdf.status=GREEN" in (first.open_access_evidence or "")
+    assert first.pdf_url and "nihms636072.pdf" in first.pdf_url
+    assert first.cited_by_count == 1100
+    assert first.reference_count == 41
+    assert first.keywords == []
+    assert first.concepts == ["Physics", "Medicine"]
+    preprint = records[1]
+    assert preprint.is_preprint is True
+    assert preprint.arxiv_id == "2401.01234"
+    assert preprint.open_access_status == "unknown"
+
+    assert doi_record is not None and doi_record.doi == "10.1038/nature12373"
+    assert router.calls[0].headers["x-api-key"] == "secret-s2-key"
+
+    # Search is rate limited -> bounded exact-title match fallback, reported partial.
+    fallback_router = FakeProviderRouter()
+    fallback_router.always_fail["api.semanticscholar.org"] = 429
+
+    async def fallback_scenario():
+        fallback_adapter = SemanticScholarAdapter(settings, transport=fallback_router.transport())
+        try:
+            # Make only the search endpoint fail by intercepting and rewriting match calls.
+            records = await fallback_adapter.search("thermometry living cell", limit=2)
+            return records, fallback_adapter, fallback_adapter.request_stats()
+        finally:
+            await fallback_adapter.aclose()
+
+    # Using always_fail fails both endpoints; assert the honest error path instead.
+    with pytest.raises(ProviderError) as excinfo:
+        run(fallback_scenario())
+    assert excinfo.value.code == "rate_limited"
+
+
+def test_semantic_scholar_match_fallback_marks_partial() -> None:
+    settings = make_settings(provider_max_retries=0)
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        if request.url.path.endswith("/paper/search"):
+            return httpx.Response(429, json={"error": "rate limited"})
+        return httpx.Response(
+            200,
+            json={
+                "paperId": "a1b2c3d4e5f6",
+                "title": "Nanometre-scale thermometry in a living cell",
+                "year": 2013,
+                "externalIds": {"DOI": "10.1038/nature12373"},
+                "authors": [{"name": "G. Kucsko"}],
+            },
+        )
+
+    async def scenario():
+        adapter = SemanticScholarAdapter(settings, transport=httpx.MockTransport(handler))
+        try:
+            records = await adapter.search("Nanometre-scale thermometry in a living cell", limit=1)
+            return records, adapter
+        finally:
+            await adapter.aclose()
+
+    records, adapter = run(scenario())
+    assert len(records) == 1
+    assert adapter.used_fallback is True
+    assert adapter.fallback_note
+    assert adapter.overridden_status("ok") is not None
+    status, _message = adapter.overridden_status("ok")  # type: ignore[misc]
+    assert status == "partial"
+    assert any(path.endswith("/paper/search") for path in calls)
+    assert any(path.endswith("/paper/search/match") for path in calls)
+
+
+def test_arxiv_contract_preprint_flags_and_urls() -> None:
+    router = FakeProviderRouter()
+    adapter_settings = make_settings()
+
+    async def scenario():
+        adapter = ArxivAdapter(adapter_settings, transport=router.transport())
+        try:
+            records = await adapter.search("artificial intelligence in healthcare", limit=2)
+            looked = await adapter.lookup_identifier("arxiv", "2401.01234v2")
+            return records, looked
+        finally:
+            await adapter.aclose()
+
+    records, looked = run(scenario())
+    assert len(records) == 2
+    first = records[0]
+    assert first.provider == "arxiv"
+    assert first.provider_id == "2401.01234"
+    assert first.arxiv_id == "2401.01234"
+    assert first.doi == "10.1000/preprint-doi"
+    assert first.title == "Artificial intelligence in healthcare: a preprint study"
+    assert first.year == 2024
+    assert first.publication_date == "2024-01-02"
+    assert first.authors == ["Asha Rao", "Vikram Mehta"]
+    assert first.is_preprint is True
+    assert first.publication_type == "preprint"
+    assert first.venue == "arXiv"
+    assert first.open_access_status == "open_access"
+    assert first.landing_page_url == "https://arxiv.org/abs/2401.01234"
+    assert first.pdf_url == "https://arxiv.org/pdf/2401.01234"
+    assert first.abstract and first.abstract.startswith("We study")
+    assert first.concepts[:2] == ["cs.AI", "cs.CY"]
+    assert first.keywords == ["cs.AI", "cs.CY"]
+    assert looked and looked[0].provider_id == "2401.01234"
+
+    search_params = router.calls[0].url.params
+    assert search_params["search_query"] == 'all:"artificial" AND all:"intelligence" AND all:"healthcare"'
+    assert search_params["max_results"] == "2"
+
+
+def test_pubmed_contract_esearch_efetch_and_lookup() -> None:
+    router = FakeProviderRouter()
+    settings = make_settings(ncbi_api_key="secret-ncbi", pubmed_email="pubmed@example.org")
+
+    async def scenario():
+        adapter = PubMedAdapter(settings, transport=router.transport())
+        try:
+            records = await adapter.search("artificial intelligence in healthcare", limit=2)
+            looked = await adapter.lookup_doi("10.1038/nature12373")
+            by_pmid = await adapter.lookup_identifier("pmid", "23903748")
+            return records, looked, by_pmid
+        finally:
+            await adapter.aclose()
+
+    records, looked, by_pmid = run(scenario())
+    assert len(records) == 2
+    first = records[0]
+    assert first.provider == "pubmed"
+    assert first.pmid == "23903748"
+    assert first.pmcid == "PMC4221854"
+    assert first.doi == "10.1038/nature12373"
+    assert first.title == "Nanometre-scale thermometry in a living cell."
+    assert "<i>" not in first.title
+    assert first.year == 2013
+    assert first.publication_date == "2013-08-01"
+    assert first.venue == "Nature"
+    assert first.authors == ["G Kucsko", "P C Maurer"]
+    assert first.author_details[0].orcid == "0000-0002-1825-0097"
+    assert first.author_details[0].affiliations
+    assert first.abstract == "Nanoscale thermometry in living cells."
+    assert first.keywords == ["temperature"]
+    assert first.concepts == ["Thermometry"]
+    assert first.landing_page_url == "https://pubmed.ncbi.nlm.nih.gov/23903748/"
+    assert first.pdf_url is None
+    assert first.open_access_status == "unknown"
+    assert first.open_access_evidence is None
+    assert first.volume == "500"
+    assert first.issue == "7460"
+    assert first.pages == "54-58"
+
+    second = records[1]
+    assert second.title == "Artificial intelligence in medical education - perception among medical students."
+    assert second.abstract and "BACKGROUND:" in second.abstract and "METHODS:" in second.abstract
+
+    assert looked is not None and looked.pmid == "23903748"
+    assert by_pmid and by_pmid[0].doi == "10.1038/nature12373"
+    esearch = router.calls[0]
+    assert esearch.url.path.endswith("esearch.fcgi")
+    assert esearch.url.params["api_key"] == "secret-ncbi"
+    assert esearch.url.params["email"] == "pubmed@example.org"
+    assert esearch.url.params["tool"] == "awork-re"
+    assert router.calls[1].url.path.endswith("efetch.fcgi")
+
+
+def test_europe_pmc_contract_open_access_and_full_text_urls() -> None:
+    router = FakeProviderRouter()
+
+    async def scenario():
+        adapter = EuropePmcAdapter(make_settings(), transport=router.transport())
+        try:
+            records = await adapter.search("thermometry", limit=2)
+            looked = await adapter.lookup_doi("10.1038/nature12373")
+            by_pmid = await adapter.lookup_identifier("pmid", "23903748")
+            return records, looked, by_pmid
+        finally:
+            await adapter.aclose()
+
+    records, looked, by_pmid = run(scenario())
+    assert len(records) == 2
+    first = records[0]
+    assert first.provider == "europe_pmc"
+    assert first.provider_id == "PMC:PMC4221854"
+    assert first.pmid == "23903748"
+    assert first.pmcid == "PMC4221854"
+    assert first.doi == "10.1038/nature12373"
+    assert first.title == "Nanometre-scale thermometry in a living cell"
+    assert first.year == 2013
+    assert first.publication_date == "2013-07-31"
+    assert first.venue == "Nature"
+    assert first.authors == ["G Kucsko"]
+    assert first.author_details[0].orcid == "0000-0002-1825-0097"
+    assert first.abstract == "Nanoscale thermometry in living cells."
+    assert first.open_access_status == "open_access"
+    assert first.open_access is True
+    assert "isOpenAccess=Y" in (first.open_access_evidence or "")
+    assert first.landing_page_url == "https://europepmc.org/articles/PMC4221854"
+    assert first.pdf_url == "https://europepmc.org/articles/PMC4221854?pdf=render"
+    assert first.record_url == "https://europepmc.org/article/PMC/PMC4221854"
+    assert first.cited_by_count == 1234
+    assert first.volume == "500"
+    assert first.pages == "54-58"
+    assert first.keywords == ["Thermometry", "Physics"]
+    assert first.concepts == ["Thermometry"]
+
+    preprint = records[1]
+    assert preprint.is_preprint is True
+    assert preprint.provider_id == "PPR:PPR12345"
+    assert preprint.open_access_status == "closed"
+    assert preprint.open_access_evidence == "Europe PMC isOpenAccess=N"
+    # Europe PMC reports a free PDF link, not a verified OA claim; the closed
+    # provider claim is preserved and no OA truth is invented here.
+    assert preprint.pdf_url == "https://preprints.example/ai-healthcare.pdf"
+
+    assert looked and looked.doi == "10.1038/nature12373"
+    assert by_pmid and by_pmid[0].pmcid == "PMC4221854"
+    assert router.calls[0].url.params["resultType"] == "core"
+    assert router.calls[0].url.params["format"] == "json"
+
+
+def test_unpaywall_requires_configured_email_and_normalizes_oa() -> None:
+    router = FakeProviderRouter()
+
+    async def scenario():
+        unconfigured = UnpaywallAdapter(
+            make_settings(contact_email=None, unpaywall_email=None),
+            transport=router.transport(),
+        )
+        configured = UnpaywallAdapter(
+            make_settings(unpaywall_email="oa@example.org"),
+            transport=router.transport(),
+        )
+        try:
+            assert unconfigured.is_configured() is False
+            assert unconfigured.configuration_message()
+            assert await unconfigured.lookup_doi("10.1038/nature12373") is None
+            record = await configured.lookup_doi("https://doi.org/10.1038/NATURE12373")
+            missing = await configured.lookup_doi("10.9999/does-not-exist")
+            assert await configured.search("ignored query", limit=5) == []
+            return record, missing, configured.request_stats()
+        finally:
+            await unconfigured.aclose()
+            await configured.aclose()
+
+    record, missing, stats = run(scenario())
+    assert missing is None
+    assert record is not None
+    assert record.provider == "unpaywall"
+    assert record.provider_id == "10.1038/nature12373"
+    assert record.doi == "10.1038/nature12373"
+    assert record.title == "Nanometre-scale thermometry in a living cell"
+    assert record.year == 2013
+    assert record.abstract is None and record.abstract_available is False
+    assert record.authors == ["G. Kucsko", "P. C. Maurer"]
+    assert record.open_access is True
+    assert record.open_access_status == "open_access"
+    assert "is_oa=true" in (record.open_access_evidence or "")
+    assert "oa_status=green" in (record.open_access_evidence or "")
+    assert record.landing_page_url == "https://pmc.ncbi.nlm.nih.gov/articles/PMC4221854/"
+    assert record.pdf_url == "https://pmc.ncbi.nlm.nih.gov/articles/PMC4221854/pdf/nihms636072.pdf"
+    assert record.license == "cc-by"
+    assert record.record_url == "https://doi.org/10.1038/nature12373"
+    assert stats.request_count == 2
+    # Only the configured adapter made network calls, with the email param.
+    assert len(router.calls) == 2
+    assert all(call.url.params["email"] == "oa@example.org" for call in router.calls)
+
+
+@pytest.mark.parametrize(
+    ("status", "expected_code", "expected_attempts"),
+    [
+        (429, "rate_limited", 2),
+        (503, "upstream_unavailable", 2),
+        (400, "upstream_rejected", 1),
+    ],
+)
+def test_http_client_error_classification_and_bounded_retries(
+    status: int, expected_code: str, expected_attempts: int
+) -> None:
+    calls: list[int] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        return httpx.Response(status, json={"error": "failure"})
+
+    async def scenario():
+        settings = make_settings(provider_max_retries=1)
+        client = ProviderHttpClient(
+            "openalex",
+            settings,
+            base_url="https://example.test",
+            transport=httpx.MockTransport(handler),
+        )
+        try:
+            await client.get_json("/works")
+        finally:
+            await client.aclose()
+
+    with pytest.raises(ProviderError) as excinfo:
+        run(scenario())
+    assert excinfo.value.code == expected_code
+    assert len(calls) == expected_attempts
+
+
+def test_http_client_timeout_and_network_errors_are_safe() -> None:
+    def timeout_handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("timed out", request=request)
+
+    def network_handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("dns failure", request=request)
+
+    async def scenario(handler):
+        settings = make_settings(provider_max_retries=0)
+        client = ProviderHttpClient(
+            "openalex",
+            settings,
+            base_url="https://example.test",
+            transport=httpx.MockTransport(handler),
+        )
+        try:
+            await client.get_json("/works", params={"search": "secret query term"})
+        finally:
+            await client.aclose()
+
+    for handler, code in ((timeout_handler, "timeout"), (network_handler, "network_error")):
+        with pytest.raises(ProviderError) as excinfo:
+            run(scenario(handler))
+        assert excinfo.value.code == code
+        assert "secret query term" not in excinfo.value.message
+
+
+def test_http_client_rejects_invalid_json_safely() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, text="<html>not json</html>")
+
+    async def scenario():
+        client = ProviderHttpClient(
+            "openalex",
+            make_settings(),
+            base_url="https://example.test",
+            transport=httpx.MockTransport(handler),
+        )
+        try:
+            await client.get_json("/works")
+        finally:
+            await client.aclose()
+
+    with pytest.raises(ProviderError) as excinfo:
+        run(scenario())
+    assert excinfo.value.code == "invalid_response"

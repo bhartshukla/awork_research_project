@@ -1,12 +1,14 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, configure } from '@testing-library/react';
+import 'fake-indexeddb/auto';
+
+import { cleanup } from '@testing-library/react';
 import { afterEach } from 'vitest';
 
-// Async UI updates can be slower when the full suite runs in parallel.
-configure({ asyncUtilTimeout: 8000 });
+import { deleteSessionDatabase } from '../features/research/session/sessionDb';
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
-  localStorage.clear();
+  window.localStorage.clear();
   window.sessionStorage.clear();
+  await deleteSessionDatabase();
 });

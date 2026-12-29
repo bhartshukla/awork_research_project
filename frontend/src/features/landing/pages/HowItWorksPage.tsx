@@ -1,66 +1,29 @@
-import { PublicInfoPage } from './PublicInfoPage';
-import { HERO_WORKFLOW, WORKFLOW_STAGES } from '../content';
+import { Link } from 'react-router-dom';
+import { Icon } from '../../../components/ui/Icon';
+
+const workflow = [
+  ['search-line', 'Enter your topic', 'Use a phrase, question or DOI. Add a research domain in Search options if you want to narrow the results.'],
+  ['file-search-line', 'Start with matching papers', 'Read the overview and open a paper to see why it matched. Broader records are available under Search details.'],
+  ['focus-3-line', 'Check gaps against the sources', 'Expand supporting excerpts before drawing a conclusion. Gaps describe only the literature found for your search.'],
+  ['database-2-line', 'Compare and plan your next step', 'Compare reported methods and findings, look for relevant datasets, or export your session.'],
+] as const;
 
 export function HowItWorksPage() {
-  return (
-    <PublicInfoPage
-      eyebrow="How It Works"
-      title="From a research question to an evidence-linked report."
-      intro="AWORK.RE runs a scoped retrieval and analysis, then presents the result as a report with explicit coverage, author-reported evidence and candidate findings. You stay in control of what gets saved, selected and exported."
-      blocks={[
-        {
-          heading: 'The research workflow',
-          paragraphs:
-            'Start with a topic, question, problem or set of keywords. AWORK.RE queries the configured scholarly sources, combines the records it can retrieve, and runs the analysis against that corpus.',
-          bullets: HERO_WORKFLOW.map((step) => `${step.label}: ${step.concept}`),
-        },
-        {
-          heading: 'What happens during an analysis',
-          paragraphs:
-            'Providers are queried with the submitted scope. Retrieved records are normalised, access levels are recorded, and the system extracts author-reported limitations and future-work statements where full or abstract text is available. Coverage, themes and candidate gaps are then derived from the retrieved corpus.',
-          bullets: WORKFLOW_STAGES.map(
-            (stage) => `${stage.step} · ${stage.title}: ${stage.description}`
-          ),
-        },
-        {
-          heading: 'What the report contains',
-          paragraphs:
-            'The report follows a fixed structure so the same evidence is presented consistently: research overview, literature landscape, research themes, author-reported limitations, future research directions, potential research gaps, evidence-backed research questions, supporting evidence, references and export.',
-          bullets: [
-            'Research overview: what was asked, which sources responded and how much of the corpus was accessible.',
-            'Literature landscape: the retrieved papers and their access levels.',
-            'Research themes: recurring patterns observed in titles, abstracts and accessible texts.',
-            'Author-reported limitations and future directions: verbatim excerpts with provenance.',
-            'Potential research gaps: candidates derived from the retrieved evidence, with coverage and contrary evidence where available.',
-            'Evidence-backed questions: suggestions linked to the gaps and excerpts that motivated them.',
-            'Supporting evidence, references and export: every excerpt, paper record and export option.',
-          ],
-        },
-        {
-          heading: 'What you control',
-          paragraphs:
-            'Analyses are scoped to the submitted query. You can review, save, select and export findings, and project-linked workflows keep records tied to the project. Temporary analysis state is separate from permanent projects and library records.',
-          bullets: [
-            'New Analysis resets the temporary analysis workspace without deleting permanent projects or saved papers.',
-            'Saving findings, questions and decisions requires explicit action and is labelled appropriately.',
-            'Exporting generates files only from the retrieved analysis, never from assumptions.',
-            'Temporary state is cleared when a new analysis starts or when the browser refresh reset applies.',
-          ],
-        },
-        {
-          heading: 'What the report does not claim',
-          paragraphs:
-            'AWORK.RE labels candidate gaps as potential and corpus-scoped. It does not prove global absence, establish consensus, or replace peer review. Metadata-only papers do not produce excerpt-based findings, and partial provider results are disclosed.',
-          bullets: [
-            'Potential gap means a candidate supported by the retrieved evidence, not a confirmed research gap.',
-            'Absence of mapped counter-evidence is not evidence that no counter-evidence exists.',
-            'AI-assisted wording, when used, is separated from deterministic evidence.',
-            'References come only from retrieved paper metadata; missing fields are marked, not guessed.',
-          ],
-        },
-      ]}
-      ctaLabel="Run a discovery analysis"
-      ctaTo="/discover"
-    />
-  );
+  return <div className="container-page py-12 sm:py-16">
+    <div className="page-reading">
+      <h1>How it works</h1>
+      <p className="workspace-description">Go from a research question to papers and evidence you can check yourself.</p>
+      <ol className="workflow-list">
+        {workflow.map(([icon, title, body]) => <li key={title}>
+          <span className="workflow-icon"><Icon name={icon} /></span>
+          <div><h2 className="font-bold">{title}</h2><p>{body}</p></div>
+        </li>)}
+      </ol>
+      <details className="see-more">
+        <summary>See more about search and evidence <Icon name="arrow-down-s-line" /></summary>
+        <p className="app-empty">The workspace combines records from multiple scholarly providers. It ranks papers using title and abstract matches, then links excerpts to their sources. Some records may have limited text or come from a provider that temporarily restricts access.</p>
+      </details>
+      <div className="mt-6"><Link className="btn-primary gap-2" to="/research/new">Start research <Icon name="arrow-right-line" /></Link></div>
+    </div>
+  </div>;
 }

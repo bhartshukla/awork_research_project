@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:arxiv="http://arxiv.org/schemas/atom">
+  <title>arXiv Query Results</title>
+  <entry>
+    <id>http://arxiv.org/abs/2401.01234v2</id>
+    <updated>2024-01-03T10:00:00Z</updated>
+    <published>2024-01-02T09:00:00Z</published>
+    <title>Artificial intelligence in healthcare: a preprint study</title>
+    <summary>We study artificial intelligence in healthcare using a retrospective cohort.</summary>
+    <author><name>Asha Rao</name></author>
+    <author><name>Vikram Mehta</name></author>
+    <arxiv:doi>10.1000/preprint-doi</arxiv:doi>
+    <arxiv:primary_category term="cs.AI" />
+    <category term="cs.AI" />
+    <category term="cs.CY" />
+    <link href="http://arxiv.org/abs/2401.01234v2" rel="alternate" type="text/html" />
+    <link href="http://arxiv.org/pdf/2401.01234v2" rel="related" title="pdf" type="application/pdf" />
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2503.07673v1</id>
+    <updated>2025-03-11T10:00:00Z</updated>
+    <published>2025-03-10T10:00:00Z</published>
+    <title>The potential role of AI agents in transforming nuclear medicine research</title>
+    <summary>A preprint about AI agents in nuclear medicine.</summary>
+    <author><name>Rajat Vashistha</name></author>
+    <arxiv:primary_category term="cs.MA" />
+    <category term="cs.MA" />
+    <category term="cs.AI" />
+    <link href="http://arxiv.org/abs/2503.07673v1" rel="alternate" type="text/html" />
+    <link href="http://arxiv.org/pdf/2503.07673v1" rel="related" title="pdf" type="application/pdf" />
+  </entry>
+</feed>

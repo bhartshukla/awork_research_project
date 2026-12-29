@@ -1,0 +1,355 @@
+from __future__ import annotations
+
+import asyncio
+import re
+from pathlib import PurePosixPath
+from typing import Any, Literal
+from urllib.parse import quote, urlsplit
+
+import httpx
+from pydantic import Field
+
+from app.core.config import Settings
+from app.providers.base import ProviderError, ProviderHttpClient
+from app.schemas.literature import CamelModel, ResearchInput, utc_now_iso
+from app.services.normalization import clean_text, normalize_doi, strip_markup
+from app.services.query_expansion import expand_query
+from app.services.relevance import normalize_for_match
+
+Repository = Literal["Zenodo", "Figshare", "Harvard Dataverse", "Hugging Face", "Kaggle", "DataCite"]
+PAGE_SIZE = 10
+HUB_ID = re.compile(r"^[\w.-]+(?:/[\w.-]+)?$", re.ASCII)
+KAGGLE_ID = re.compile(r"^[\w.-]+/[\w.-]+$", re.ASCII)
+DOCUMENTED_FIELDS = {
+    "variables": r"variables|features|data dictionary",
+    "population": r"study population|population sampled|population",
+    "geography": r"geographical coverage|geographic coverage|study area",
+    "collection_period": r"collection period|collection dates|observation period",
+    "quality": r"data quality|quality control",
+    "missingness": r"missingness|missing data",
+    "bias": r"known biases|sampling bias|potential bias",
+}
+
+
+class DatasetSearch(CamelModel):
+    topic: str = Field(min_length=2, max_length=300)
+    terms: list[str] = Field(default_factory=list, max_length=20)
+    page: int = Field(default=1, ge=1, le=5)
+
+
+class Dataset(CamelModel):
+    id: str
+    name: str
+    repository: Repository
+    source_url: str
+    description: str | None = None
+    license: str | None = None
+    creators: list[str] = Field(default_factory=list)
+    published_at: str | None = None
+    updated_at: str | None = None
+    formats: list[str] = Field(default_factory=list)
+    size_bytes: int | None = None
+    restrictions: str | None = None
+    doi: str | None = None
+    citation: str | None = None
+    subjects: list[str] = Field(default_factory=list)
+    matched_terms: list[str] = Field(default_factory=list)
+    topic_match: bool | None = None
+    publisher: str | None = None
+    missing_topic_terms: list[str] = Field(default_factory=list)
+    documented_fields: dict[str, str] = Field(default_factory=dict)
+
+
+class DatasetStatus(CamelModel):
+    repository: Repository
+    status: Literal["ok", "error", "timeout", "rate_limited", "not_configured"]
+    message: str
+    count: int = 0
+    has_more: bool = False
+
+
+class DatasetResults(CamelModel):
+    query: str
+    page: int
+    datasets: list[Dataset]
+    statuses: list[DatasetStatus]
+    retrieved_at: str
+
+
+def obj(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def rows(value: Any) -> list[dict[str, Any]]:
+    if not isinstance(value, list):
+        return []
+    return [item for item in value if isinstance(item, dict)]
+
+
+def strings(value: Any) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    return [item[:200] for item in value[:50] if isinstance(item, str) and item.strip()]
+
+
+def size(value: Any) -> int | None:
+    return value if type(value) is int and value >= 0 else None
+
+
+def record(repository: Repository, identifier: Any, name: Any, url: Any, **fields: Any) -> Dataset | None:
+    actual_name = clean_text(name) if isinstance(name, str) else None
+    actual_url = None
+    if isinstance(url, str):
+        try:
+            parsed = urlsplit(url)
+            if parsed.scheme in ("https", "http") and parsed.hostname and not parsed.username and not parsed.password:
+                actual_url = url
+        except ValueError:
+            return None
+    if not identifier or not actual_name or not actual_url:
+        return None
+    description = fields.get("description")
+    documented_fields = {}
+    if isinstance(description, str):
+        lines = re.split(r"\r?\n|<br\s*/?>|</(?:p|li|div|h[1-6])\s*>", description[:12000], flags=re.I)
+        for line in lines:
+            cleaned = strip_markup(line)
+            if not cleaned:
+                continue
+            for field, label in DOCUMENTED_FIELDS.items():
+                match = re.fullmatch(rf"(?:{label})\s*:\s*(.{{1,400}})", cleaned, flags=re.I)
+                if match:
+                    documented_fields.setdefault(field, match.group(1))
+    for key in ("description", "license", "restrictions", "citation", "published_at", "updated_at"):
+        raw = fields.get(key)
+        fields[key] = (strip_markup(raw) or "")[:4000] or None if isinstance(raw, str) else None
+    raw_doi = fields.get("doi")
+    fields["doi"] = normalize_doi(raw_doi) if isinstance(raw_doi, str) else None
+    return Dataset(id=f"{repository}:{identifier}", repository=repository, name=actual_name[:500],
+                   source_url=actual_url, documented_fields=documented_fields, **fields)
+
+
+def zenodo(item: dict[str, Any]) -> Dataset | None:
+    meta, links = obj(item.get("metadata")), obj(item.get("links"))
+    files = rows(item.get("files"))
+    sizes = [size(file.get("size")) for file in files]
+    size_bytes = sum(value for value in sizes if value is not None) if files and None not in sizes else None
+    formats = sorted({PurePosixPath(name).suffix.lstrip(".").lower()
+                      for file in files if isinstance(name := file.get("key"), str) and PurePosixPath(name).suffix})
+    identifier = item.get("id")
+    public_url = links.get("html") or links.get("self_html")
+    if not public_url and str(identifier).isdigit():
+        public_url = f"https://zenodo.org/records/{identifier}"
+    return record("Zenodo", identifier, meta.get("title"), public_url,
+                  description=meta.get("description"), license=obj(meta.get("license")).get("id"),
+                  creators=strings([entry.get("name") for entry in rows(meta.get("creators"))]),
+                  published_at=meta.get("publication_date"), updated_at=item.get("updated"),
+                  restrictions=meta.get("access_right"), doi=meta.get("doi"), size_bytes=size_bytes,
+                  formats=formats, subjects=strings(meta.get("keywords")))
+
+
+def figshare(item: dict[str, Any]) -> Dataset | None:
+    if item.get("defined_type_name") != "dataset" and item.get("defined_type") != 3:
+        return None
+    return record("Figshare", item.get("id"), item.get("title"), item.get("url_public_html"),
+                  description=item.get("description"), license=obj(item.get("license")).get("name"),
+                  creators=strings([entry.get("full_name") for entry in rows(item.get("authors"))]),
+                  published_at=item.get("published_date"), updated_at=item.get("modified_date"), doi=item.get("doi"),
+                  subjects=strings(item.get("tags")), citation=item.get("citation"))
+
+
+def dataverse(item: dict[str, Any]) -> Dataset | None:
+    return record("Harvard Dataverse", item.get("global_id"), item.get("name"), item.get("url"),
+                  description=item.get("description"), creators=strings(item.get("authors")),
+                  published_at=item.get("published_at"), updated_at=item.get("updated_at"),
+                  subjects=strings(item.get("subjects")), doi=item.get("global_id"), citation=item.get("citation"))
+
+
+def hugging_face(item: dict[str, Any]) -> Dataset | None:
+    identifier = item.get("id")
+    if not isinstance(identifier, str) or not HUB_ID.fullmatch(identifier):
+        return None
+    tags = strings(item.get("tags"))
+    licenses = [tag.removeprefix("license:") for tag in tags if tag.startswith("license:")]
+    author = item.get("author")
+    gated = item.get("gated")
+    restriction = "Gated" if gated in (True, "auto", "manual") else None
+    if gated is False:
+        restriction = "Repository reports no gate"
+    return record("Hugging Face", identifier, identifier, f"https://huggingface.co/datasets/{quote(identifier)}",
+                  description=item.get("description"), license=", ".join(licenses),
+                  creators=[author] if isinstance(author, str) else [], restrictions=restriction,
+                  updated_at=item.get("lastModified"), published_at=item.get("createdAt"), subjects=tags)
+
+
+def kaggle(item: dict[str, Any]) -> Dataset | None:
+    identifier = item.get("ref")
+    if not isinstance(identifier, str) or not KAGGLE_ID.fullmatch(identifier):
+        return None
+    creator = item.get("creatorName") or item.get("ownerName")
+    return record("Kaggle", identifier, item.get("title"), f"https://www.kaggle.com/datasets/{quote(identifier)}",
+                  description=item.get("subtitle"), license=item.get("licenseName"),
+                  size_bytes=size(item.get("totalBytes")), updated_at=item.get("lastUpdated"),
+                  creators=[creator] if isinstance(creator, str) else [])
+
+
+def datacite(item: dict[str, Any]) -> Dataset | None:
+    meta = obj(item.get("attributes"))
+    kind = obj(meta.get("types")).get("resourceTypeGeneral")
+    doi = normalize_doi(str(meta.get("doi") or ""))
+    if kind != "Dataset" or not doi:
+        return None
+    titles = strings([entry.get("title") for entry in rows(meta.get("titles"))])
+    descriptions = strings([entry.get("description") for entry in rows(meta.get("descriptions"))])
+    for entry in rows(meta.get("descriptions")):
+        if entry.get("descriptionType") == "Abstract" and isinstance(entry.get("description"), str):
+            descriptions.insert(0, entry["description"])
+            break
+    rights = rows(meta.get("rightsList"))
+    rights_ids = strings([entry.get("rightsIdentifier") for entry in rights])
+    licenses = [identifier for identifier in rights_ids
+                if not re.search(r"open.?access|closed.?access|restricted|embargo", identifier, re.I)]
+    access = strings([entry.get("rights") for entry in rights
+                      if re.search(r"access|restricted|embargo", str(entry.get("rights") or ""), re.I)])
+    for item_rights in rights:
+        label = item_rights.get("rights")
+        uri = str(item_rights.get("rightsUri") or "")
+        if isinstance(label, str) and (uri.startswith(("https://creativecommons.org/", "http://creativecommons.org/",
+                                                      "https://spdx.org/licenses/"))
+                                       or label.lower().startswith("creative commons")):
+            licenses.append(label)
+    publisher = meta.get("publisher")
+    if isinstance(publisher, dict):
+        publisher = publisher.get("name")
+    return record(
+        "DataCite", doi, titles[0] if titles else None,
+        meta.get("url") or f"https://doi.org/{quote(doi, safe='/')}", doi=doi,
+        description=descriptions[0] if descriptions else None,
+        license=licenses[0] if licenses else None, restrictions=access[0] if access else None,
+        publisher=clean_text(publisher)[:150] if isinstance(publisher, str) and clean_text(publisher) else None,
+        creators=strings([entry.get("name") for entry in rows(meta.get("creators"))]),
+        subjects=strings([entry.get("subject") for entry in rows(meta.get("subjects"))]),
+        formats=strings(meta.get("formats")),
+        published_at=str(meta.get("publicationYear")) if meta.get("publicationYear") else None,
+        updated_at=meta.get("updated"),
+    )
+
+
+class DatasetCatalog:
+    def __init__(self, settings: Settings, transport: httpx.AsyncBaseTransport | None = None) -> None:
+        self.settings = settings
+        self.semaphore = asyncio.Semaphore(settings.search_concurrency)
+        self.client = ProviderHttpClient("dataset_catalog", settings, transport=transport)
+        self.repositories = (
+            ("Zenodo", zenodo), ("Figshare", figshare), ("Harvard Dataverse", dataverse),
+            ("Hugging Face", hugging_face), ("DataCite", datacite), ("Kaggle", kaggle),
+        )
+
+    async def aclose(self) -> None:
+        await self.client.aclose()
+
+    async def fetch(self, repository: Repository, query: str, page: int) -> list[dict[str, Any]]:
+        if repository == "Zenodo":
+            body = await self.client.get_json("https://zenodo.org/api/records", params={
+                "q": f'{query} AND resource_type.type:dataset', "size": PAGE_SIZE, "page": page,
+            })
+            return rows(obj(obj(body).get("hits")).get("hits"))
+        if repository == "Figshare":
+            response = await self.client.request(
+                "POST", "https://api.figshare.com/v2/articles/search",
+                json={"search_for": query, "page_size": PAGE_SIZE, "page": page, "item_type": 3},
+            )
+            return rows(response.json())
+        if repository == "Harvard Dataverse":
+            body = await self.client.get_json("https://dataverse.harvard.edu/api/search", params={
+                "q": query, "type": "dataset", "per_page": PAGE_SIZE, "start": (page - 1) * PAGE_SIZE,
+                "show_relevance": "true",
+            })
+            return rows(obj(obj(body).get("data")).get("items"))
+        if repository == "Hugging Face":
+            body = await self.client.get_json("https://huggingface.co/api/datasets", params={
+                "search": query, "limit": page * PAGE_SIZE, "full": "true",
+            })
+            return rows(body)[(page - 1) * PAGE_SIZE:page * PAGE_SIZE]
+        if repository == "DataCite":
+            body = await self.client.get_json("https://api.datacite.org/dois", params={
+                "query": f"({query}) AND types.resourceTypeGeneral:Dataset",
+                "page[size]": PAGE_SIZE, "page[number]": page,
+            })
+            return rows(obj(body).get("data"))
+        body = await self.client.get_json("https://www.kaggle.com/api/v1/datasets/list", params={
+            "search": query, "page": page, "pageSize": PAGE_SIZE,
+        }, headers={"Authorization": f"Bearer {self.settings.kaggle_api_token}"})
+        return rows(body)
+
+    async def search(self, request: DatasetSearch) -> DatasetResults:
+        # Limit upstream query syntax and discard lengthy pasted passages.
+        query = " ".join(re.findall(r"[^\W_]+", request.topic)[:12])
+        terms = sorted({term.casefold() for term in [*query.split(), *request.terms]
+                        if 2 < len(term) <= 60 and term.casefold() not in {
+                            "and", "the", "for", "with", "this", "that", "from", "using",
+                        }})
+        if not query:
+            return DatasetResults(query="", page=request.page, datasets=[], statuses=[], retrieved_at=utc_now_iso())
+        plan = expand_query(ResearchInput(topic=query))
+        topic_terms = [concept.term for concept in plan.concepts if concept.source == "topic"]
+        subject_terms = [term for term in topic_terms if term not in {
+            "prediction", "predictions", "predicting", "evaluation", "benchmarking",
+            "assessment", "modeling", "modelling", "forecasting", "optimization",
+        }] or topic_terms
+        hub_query = next((term for term in subject_terms if " " in term), None) or " ".join(subject_terms[:2]) or query
+
+        async def run(repository, normalize):
+            if repository == "Kaggle" and not self.settings.kaggle_api_token:
+                return [], DatasetStatus(repository=repository, status="not_configured", message="Set KAGGLE_API_TOKEN on the backend.")
+            try:
+                async with asyncio.timeout(self.settings.search_deadline_seconds):
+                    async with self.semaphore:
+                        raw = await self.fetch(repository, hub_query if repository == "Hugging Face" else query, request.page)
+                datasets = [dataset for item in raw if (dataset := normalize(item)) is not None]
+                return datasets, DatasetStatus(repository=repository, status="ok", message="Repository responded.",
+                                               count=len(datasets), has_more=len(raw) >= PAGE_SIZE)
+            except ProviderError as error:
+                status = error.code if error.code in ("timeout", "rate_limited") else "error"
+                message = error.message
+            except TimeoutError:
+                status, message = "timeout", "Repository did not respond before the search deadline."
+            except (TypeError, ValueError):
+                status, message = "error", "Repository returned an unreadable response."
+            return [], DatasetStatus(repository=repository, status=status, message=message)
+
+        results = await asyncio.gather(*(run(repository, normalize) for repository, normalize in self.repositories))
+        best: dict[str, tuple[tuple[int, int, int], Dataset]] = {}
+        for datasets, _ in results:
+            for dataset in datasets:
+                title = normalize_for_match(dataset.name)
+                summary = normalize_for_match(dataset.description)
+                tags = normalize_for_match(" ".join(dataset.subjects))
+                actual_matches = []
+                title_count = 0
+                for term in subject_terms:
+                    variants = [normalize_for_match(variant) for variant in [term, *plan.synonyms.get(term, [])]]
+                    variants = [candidate for variant in variants for candidate in (
+                        variant, variant + "s" if not variant.endswith("s") else variant.rstrip("s"),
+                    ) if candidate]
+                    if any(f" {variant} " in f" {title} " for variant in variants):
+                        title_count += 1
+                        actual_matches.append(term)
+                    elif any(f" {variant} " in f" {summary} " for variant in variants):
+                        actual_matches.append(term)
+                dataset.topic_match = bool(subject_terms) and len(actual_matches) / len(subject_terms) >= 0.8
+                dataset.missing_topic_terms = sorted(set(subject_terms) - set(actual_matches))
+                all_text = f" {title} {summary} {tags} "
+                dataset.matched_terms = sorted(set(actual_matches) | {
+                    term for term in terms if normalize_for_match(term) and f" {normalize_for_match(term)} " in all_text
+                })
+                ranking = (int(dataset.topic_match), title_count, len(dataset.matched_terms))
+                identity = dataset.doi or dataset.id
+                existing = best.get(identity)
+                if existing is None or ranking > existing[0]:
+                    best[identity] = (ranking, dataset)
+        ranked = [dataset for _, dataset in sorted(best.values(), key=lambda item: (
+            -item[0][0], -item[0][1], -item[0][2], item[1].name.casefold(), item[1].id
+        ))]
+        return DatasetResults(query=query, page=request.page, datasets=ranked,
+                              statuses=[status for _, status in results], retrieved_at=utc_now_iso())

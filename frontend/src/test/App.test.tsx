@@ -1,0 +1,354 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import App from '../App';
+import {
+  apiErrorResponse,
+  FIXED_NOW,
+  jsonResponse,
+  makeProviderInfos,
+  makeSearchResponse,
+} from './fixtures/literature';
+import {
+  getActiveSessionId,
+  savePreferences,
+  setActiveSessionId,
+} from '../features/research/session/localStorage';
+import { createSessionFromInput } from '../features/research/session/sessionFactory';
+import {
+  getAllStoredSessions,
+  getStoredSession,
+  putStoredSession,
+} from '../features/research/session/sessionDb';
+
+const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+  const url = typeof input === 'string' ? input : input.toString();
+  if (url.includes('/api/v1/providers/status')) {
+    return jsonResponse({
+      requestId: 'req-status',
+      corpusVersion: '2.0',
+      providers: makeProviderInfos(),
+      generatedAt: FIXED_NOW,
+    });
+  }
+  if (url.includes('/api/v1/literature/search')) {
+    return jsonResponse(makeSearchResponse());
+  }
+  return apiErrorResponse(404, 'not_found', 'Not found');
+});
+
+beforeEach(() => {
+  fetchMock.mockClear();
+  vi.stubGlobal('fetch', fetchMock);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+function searchCallCount(): number {
+  return fetchMock.mock.calls.filter(([input]) =>
+    String(input).includes('/api/v1/literature/search')
+  ).length;
+}
+
+function renderApp(initialEntries: string[] = ['/']) {
+  return render(
+    <MemoryRouter initialEntries={initialEntries}>
+      <App />
+    </MemoryRouter>
+  );
+}
+
+function seedSession(topic: string, updatedAt: string, withChat = false) {
+  const session = createSessionFromInput({ topic }, updatedAt);
+  if (withChat) {
+    session.chat = [
+      {
+        id: 'message_1',
+        role: 'user',
+        content: 'Explain the most important research gap.',
+        createdAt: updatedAt,
+        sourceIds: [],
+      },
+    ];
+  }
+  return session;
+}
+
+describe('landing page and public navigation', () => {
+  it('renders the required headline, primary navigation and topic entry', () => {
+    renderApp(['/']);
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/Find the right research.*See what.s missing/i);
+    const primaryNav = screen.getByRole('navigation', { name: 'Primary' });
+    expect(within(primaryNav).getByRole('link', { name: 'Discover Research' })).toBeInTheDocument();
+    expect(within(primaryNav).getByRole('link', { name: 'How It Works' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Start Research Analysis' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Research topic')).toBeInTheDocument();
+  });
+
+  it('prefills the research topic from the landing hero input', async () => {
+    const user = userEvent.setup();
+    renderApp(['/']);
+
+    await user.type(
+      screen.getByLabelText('Research topic'),
+      'Explainable AI in medical diagnosis'
+    );
+    await user.click(screen.getByRole('link', { name: 'Search options' }));
+
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: 'Define your research topic',
+      })
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/Research topic/)).toHaveValue(
+      'Explainable AI in medical diagnosis'
+    );
+  });
+});
+
+it('starts the search directly from the homepage prompt', async () => {
+  const user = userEvent.setup();
+  renderApp(['/']);
+  await user.type(screen.getByLabelText('Research topic'), 'Urban trees and heat exposure');
+  await user.click(screen.getByRole('button', { name: 'Start Research Analysis' }));
+  expect(await screen.findByRole('heading', { level: 1, name: 'Urban trees and heat exposure' })).toBeInTheDocument();
+  await waitFor(() => expect(searchCallCount()).toBe(1));
+});
+
+describe('topic intake and workspace workflow', () => {
+  it('validates the required topic without creating a session', async () => {
+    const user = userEvent.setup();
+    renderApp(['/research/new']);
+
+    const submit = screen.getByRole('button', { name: 'Start Research Analysis' });
+    await waitFor(() => expect(submit).toBeEnabled());
+    await user.click(submit);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Enter a research topic to continue.'
+    );
+    expect(getActiveSessionId()).toBeNull();
+    expect(await getAllStoredSessions()).toEqual([]);
+  });
+
+  it('creates a session, opens the ordered workspace and restores it after refresh without rerunning', async () => {
+    const user = userEvent.setup();
+    const firstRender = renderApp(['/research/new']);
+
+    const submit = screen.getByRole('button', { name: 'Start Research Analysis' });
+    await waitFor(() => expect(submit).toBeEnabled());
+
+    const topic = 'Impact of artificial intelligence on Indian healthcare';
+    await user.type(screen.getByLabelText(/Research topic/), topic);
+    await user.click(screen.getByText('See more search options'));
+    await user.type(screen.getByLabelText(/Research domain/), 'Health informatics');
+    await user.click(submit);
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: topic })
+    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Papers to start with' })).toBeInTheDocument();
+    const navigation = screen.getByRole('navigation', { name: 'Research workspace' });
+    await user.click(within(navigation).getByRole('link', { name: 'Compare' }));
+    expect(screen.getByRole('region', { name: 'Comparison matrix' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Papers to start with' })).not.toBeInTheDocument();
+    await user.click(within(navigation).getByRole('link', { name: 'Research gaps' }));
+    expect(screen.getByRole('heading', { name: 'Research gaps', level: 2 })).toBeInTheDocument();
+    expect(searchCallCount()).toBe(1);
+
+    const activeId = getActiveSessionId();
+    expect(activeId).toMatch(/^session_/);
+    const savedBeforeRefresh = await getStoredSession(activeId as string);
+    expect(savedBeforeRefresh?.schemaVersion).toBe(2);
+    expect(savedBeforeRefresh?.status).toBe('completed');
+    expect(savedBeforeRefresh?.input.domain).toBe('Health informatics');
+    expect(savedBeforeRefresh?.corpus?.totalPapers).toBe(8);
+    expect(savedBeforeRefresh?.papers).toHaveLength(8);
+    expect(savedBeforeRefresh?.corpus?.fullTextRetrieved).toBe(false);
+    const searchCallsBeforeRefresh = searchCallCount();
+    expect(searchCallsBeforeRefresh).toBe(1);
+
+    firstRender.unmount();
+
+    renderApp(['/research/workspace']);
+    expect(
+      await screen.findByRole('heading', { level: 1, name: topic })
+    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Papers to start with' })).toBeInTheDocument();
+    // Refreshing restores the corpus from IndexedDB without rerunning retrieval.
+    expect(searchCallCount()).toBe(searchCallsBeforeRefresh);
+
+    const savedAfterRefresh = await getStoredSession(activeId as string);
+    expect(savedAfterRefresh?.updatedAt).toBe(savedBeforeRefresh?.updatedAt);
+    expect(savedAfterRefresh?.status).toBe('completed');
+    expect(savedAfterRefresh?.corpus?.corpusId).toBe(
+      savedBeforeRefresh?.corpus?.corpusId
+    );
+  });
+
+  it('requires confirmation for New Analysis, clears chat context and keeps history when enabled', async () => {
+    const user = userEvent.setup();
+    const previous = seedSession(
+      'Cybersecurity challenges in large language models',
+      '2026-01-10T09:00:00.000Z',
+      true
+    );
+    await putStoredSession(previous);
+    setActiveSessionId(previous.id);
+
+    renderApp(['/research/workspace']);
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: previous.input.topic })
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'New analysis' }));
+
+    const dialog = screen.getByRole('dialog');
+    expect(
+      within(dialog).getByRole('heading', { name: 'Start a new analysis?' })
+    ).toBeInTheDocument();
+    expect(dialog).toHaveTextContent('remain in saved research');
+
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Start new analysis' })
+    );
+
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: 'Define your research topic',
+      })
+    ).toBeInTheDocument();
+
+    const newActiveId = getActiveSessionId();
+    expect(newActiveId).toMatch(/^session_/);
+    expect(newActiveId).not.toBe(previous.id);
+
+    const newActive = await getStoredSession(newActiveId as string);
+    expect(newActive?.status).toBe('draft');
+    expect(newActive?.input.topic).toBe('');
+    expect(newActive?.papers).toEqual([]);
+    expect(newActive?.gaps).toEqual([]);
+    expect(newActive?.chat).toEqual([]);
+
+    expect(await getAllStoredSessions()).toHaveLength(2);
+    expect((await getStoredSession(previous.id))?.input.topic).toBe(previous.input.topic);
+
+    const primaryNav = screen.getByRole('navigation', { name: 'Primary' });
+    await user.click(
+      within(primaryNav).getByRole('link', { name: 'Discover Research' })
+    );
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: 'Saved research',
+      })
+    ).toBeInTheDocument();
+    expect(screen.getByText(previous.input.topic)).toBeInTheDocument();
+  });
+
+  it('removes the previous session when New Analysis is confirmed with history disabled', async () => {
+    const user = userEvent.setup();
+    savePreferences({ keepSessionHistory: false, assistantCollapsed: true });
+    const previous = seedSession(
+      'Climate change and agricultural productivity in India',
+      '2026-01-11T09:00:00.000Z',
+      true
+    );
+    await putStoredSession(previous);
+    setActiveSessionId(previous.id);
+
+    renderApp(['/research/workspace']);
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: previous.input.topic })
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'New analysis' }));
+
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent('will remove these results from this browser');
+
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Start new analysis' })
+    );
+
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: 'Define your research topic',
+      })
+    ).toBeInTheDocument();
+
+    expect(await getStoredSession(previous.id)).toBeNull();
+    const sessions = await getAllStoredSessions();
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0].status).toBe('draft');
+    expect(sessions[0].id).toBe(getActiveSessionId());
+  });
+});
+
+describe('saved sessions and explicit local data clearing', () => {
+  it('deletes all local sessions only after confirmation', async () => {
+    const user = userEvent.setup();
+    const active = seedSession('Active topic', '2026-01-12T09:00:00.000Z');
+    const saved = seedSession('Earlier topic', '2026-01-09T09:00:00.000Z');
+    await putStoredSession(saved);
+    await putStoredSession(active);
+    setActiveSessionId(active.id);
+
+    renderApp(['/discover']);
+
+    expect(await screen.findByText('Active topic')).toBeInTheDocument();
+    expect(screen.getByText('Earlier topic')).toBeInTheDocument();
+
+    await user.click(screen.getByText('See more storage options'));
+    await user.click(screen.getByRole('button', { name: 'Clear all local data' }));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent('Delete all local research data?');
+
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Delete all local data' })
+    );
+
+    await waitFor(async () => {
+      expect(await getAllStoredSessions()).toEqual([]);
+    });
+    expect(getActiveSessionId()).toBeNull();
+    expect(
+      await screen.findByText('No research sessions are saved in this browser yet.')
+    ).toBeInTheDocument();
+  });
+});
+
+it('includes the supplied brand and audiences on the landing page', () => {
+  renderApp(['/']);
+  const brand = document.querySelector('a[aria-label="AWORK.RE home"] img');
+  expect(brand).toHaveAttribute('src', '/logo.png');
+  expect(screen.getByRole('heading', { name: 'About Awork.Re' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Undergraduate students' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Graduate students' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'PhD students' })).toBeInTheDocument();
+});
+
+it('submits the contact form and reports receipt only after the API accepts it', async () => {
+  const user = userEvent.setup();
+  const send = vi.fn(async () => jsonResponse({ status: 'received', receipt: 'test-receipt' }, { status: 201 }));
+  vi.stubGlobal('fetch', send);
+  renderApp(['/contact']);
+  await user.type(screen.getByLabelText('Name'), 'Test Student');
+  await user.type(screen.getByLabelText('Email'), 'student@example.org');
+  await user.type(screen.getByLabelText('Message'), 'Could you explain how paper comparisons work?');
+  await user.click(screen.getByRole('button', { name: 'Send message' }));
+  expect(await screen.findByRole('status')).toHaveTextContent('Your message was received.');
+  expect(send).toHaveBeenCalledWith('/api/v1/contact', expect.objectContaining({
+    method: 'POST', body: expect.stringContaining('student@example.org'),
+  }));
+});

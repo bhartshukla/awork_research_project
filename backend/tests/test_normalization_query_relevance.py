@@ -1,0 +1,204 @@
+from __future__ import annotations
+
+import pytest
+
+from app.schemas.literature import ResearchInput
+from app.services.normalization import (
+    clean_text,
+    normalize_arxiv_id,
+    normalize_doi,
+    normalize_orcid,
+    parse_year,
+    strip_markup,
+)
+from app.services.query_expansion import expand_query, parse_keywords, salient_tokens
+from app.services.relevance import normalize_for_match, score_relevance
+
+
+# --- normalization ---------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("10.1038/NATURE12373", "10.1038/nature12373"),
+        ("https://doi.org/10.1038/nature12373", "10.1038/nature12373"),
+        ("doi: 10.1038/nature12373.", "10.1038/nature12373"),
+        ("http://dx.doi.org/10.1038/nature12373/", "10.1038/nature12373"),
+        ("not-a-doi", None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_normalize_doi(raw: str | None, expected: str | None) -> None:
+    assert normalize_doi(raw) == expected
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("http://arxiv.org/abs/2401.01234v2", "2401.01234"),
+        ("https://arxiv.org/pdf/2503.07673v1.pdf", "2503.07673"),
+        ("arXiv:1304.1068v3", "1304.1068"),
+        ("hep-th/9901001v2", "hep-th/9901001"),
+        ("10.1038/nature12373", None),
+    ],
+)
+def test_normalize_arxiv_id(raw: str | None, expected: str | None) -> None:
+    assert normalize_arxiv_id(raw) == expected
+
+
+def test_normalize_orcid_year_text_and_markup() -> None:
+    assert normalize_orcid("https://orcid.org/0000-0002-1825-0097") == "0000-0002-1825-0097"
+    assert normalize_orcid("not-an-orcid") is None
+    assert parse_year("Published 2024-02-10") == 2024
+    assert parse_year(1999) == 1999
+    assert parse_year(True) is None
+    assert parse_year(None) is None
+    assert clean_text("  a\n b\t c  ") == "a b c"
+    assert clean_text("   ") is None
+    assert strip_markup("<jats:p>Hello &amp; <b>world</b></jats:p>") == "Hello & world"
+    assert strip_markup(None) is None
+
+
+# --- deterministic query expansion -----------------------------------------
+
+
+def test_query_expansion_preserves_original_and_is_deterministic() -> None:
+    research_input = ResearchInput(
+        topic="Artificial intelligence in healthcare",
+        domain="India",
+        objective="Understand adoption barriers",
+        keywords="diagnosis, telemedicine",
+        context="rural clinics",
+    )
+    first = expand_query(research_input)
+    second = expand_query(research_input)
+
+    assert first.queries[0].text == "Artificial intelligence in healthcare"
+    assert first.original_topic == research_input.topic
+    assert [q.text for q in first.queries] == [q.text for q in second.queries]
+    assert [q.source for q in first.queries] == [q.source for q in second.queries]
+    assert len(first.queries) <= 6
+    assert len({q.text.lower() for q in first.queries}) == len(first.queries)
+    assert any(q.source == "topic_keywords_domain" for q in first.queries)
+    assert all(q.reason for q in first.queries)
+    assert "artificial intelligence" in {c.term for c in first.concepts}
+    assert "healthcare" in {c.term for c in first.concepts}
+    assert "diagnosis" in first.keywords
+    assert first.synonyms.get("diagnosis")
+
+
+def test_query_expansion_with_only_topic_does_not_invent_queries() -> None:
+    plan = expand_query(ResearchInput(topic="Quantum computing"))
+    assert [q.text for q in plan.queries] == ["Quantum computing"] or [
+        q.text for q in plan.queries
+    ][0] == "Quantum computing"
+    assert all("budget" not in q.text.lower() for q in plan.queries)
+    assert plan.queries[0].source == "topic"
+
+
+def test_keyword_and_token_helpers() -> None:
+    assert parse_keywords("a, b; c|d\ne") == ["a", "b", "c", "d", "e"]
+    assert parse_keywords("") == []
+    assert salient_tokens("Understanding the role of AI in healthcare") == [
+        "ai",
+        "healthcare",
+    ]
+
+
+# --- explainable relevance --------------------------------------------------
+
+
+def _score(**overrides):
+    plan = expand_query(
+        ResearchInput(
+            topic="Artificial intelligence in healthcare",
+            domain="India",
+            keywords="diagnosis",
+        )
+    )
+    fields = dict(
+        title="Artificial intelligence in healthcare in India",
+        abstract="We evaluate AI diagnosis in Indian hospitals.",
+        keywords=["Artificial intelligence", "Healthcare"],
+        concepts=["Artificial Intelligence"],
+        venue="Journal of Health Informatics",
+        retrieval_queries=["Artificial intelligence in healthcare India"],
+    )
+    fields.update(overrides)
+    return score_relevance(plan, **fields)
+
+
+def test_relevance_categories_and_explanations() -> None:
+    high = _score()
+    assert high.category == "highly_relevant"
+    assert high.label == "Highly Relevant"
+    assert high.score >= 55
+    assert "artificial intelligence" in high.matched_concepts
+    assert high.matched_keywords == ["diagnosis"]
+    assert high.retrieval_queries == ["Artificial intelligence in healthcare India"]
+    assert "Citations and publication recency were not used" in high.explanation
+    # Title covers 3+3+2 of 11 total concept weight: AI (3), healthcare (3),
+    # India (domain weight 2), diagnosis (keyword weight 3).
+    assert high.breakdown.title_coverage == pytest.approx(8 / 11, rel=1e-2)
+    assert "Matched concepts:" in high.explanation
+
+    unrelated = _score(
+        title="Medieval pottery in the Aegean",
+        abstract="Ceramic styles and trade routes.",
+        keywords=[],
+        concepts=[],
+        venue="Archaeology",
+    )
+    assert unrelated.category == "weakly_relevant"
+    assert unrelated.score < 16
+    assert "No abstract was available" not in unrelated.explanation
+
+    no_abstract = _score(abstract=None)
+    assert "No abstract was available for scoring." in no_abstract.explanation
+    assert no_abstract.breakdown.abstract_coverage == 0.0
+
+
+def test_metrics_and_recency_fields_are_not_accepted_by_relevance() -> None:
+    with pytest.raises(TypeError):
+        score_relevance(  # type: ignore[call-arg]
+            expand_query(ResearchInput(topic="AI in healthcare")),
+            title="AI in healthcare",
+            abstract=None,
+            keywords=[],
+            concepts=[],
+            venue=None,
+            retrieval_queries=[],
+            cited_by_count=999999,
+        )
+
+
+def test_normalize_for_match() -> None:
+    assert normalize_for_match("  Artificial-Intelligence:  Healthcare! ") == (
+        "artificial intelligence healthcare"
+    )
+    assert normalize_for_match(None) == ""
+
+
+def test_topic_gate_keeps_broader_records_out_of_the_primary_results() -> None:
+    plan = expand_query(ResearchInput(topic="How do urban trees reduce heat exposure?"))
+
+    def score(title, abstract, keywords=()):
+        return score_relevance(plan, title=title, abstract=abstract, keywords=list(keywords),
+                               concepts=[], venue="Urban Forestry and Heat Exposure", retrieval_queries=[])
+
+    assert score("Urban tree canopy and heat exposure", "An outdoor study of heat exposure under street trees.").topic_match
+    missing_outcome = score("Urban tree canopy mapping", "A study of tree planting and green space.")
+    assert not missing_outcome.topic_match
+    assert "heat exposure" in missing_outcome.missing_topic_terms
+    assert not score("Mapping travel behavior", "A study of transit schedules.", ("urban trees", "heat exposure")).topic_match
+
+
+def test_query_variant_keeps_the_other_topic_terms() -> None:
+    plan = expand_query(ResearchInput(topic="How does crop yield prediction work?"))
+    assert plan.queries[0].text == "How does crop yield prediction work?"
+    assert any(query.source == "focused_topic" for query in plan.queries)
+    alternate = next(query.text.lower() for query in plan.queries if query.source == "synonym_expansion")
+    assert "prediction" in alternate or "crop yield" in alternate
+    assert "crop yield prediction" not in alternate

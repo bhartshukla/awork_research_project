@@ -1,0 +1,184 @@
+import json
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from app.api.routes.open_text import parse_open_text
+from app.core.config import Settings
+from app.core.errors import AppError
+from app.main import create_app
+
+
+def settings(**kwargs):
+    return Settings("AWORK.RE", "test", "development", ("http://localhost:5173",),
+                    provider_max_retries=0, **kwargs)
+
+
+def test_dataset_contracts_preserve_healthy_results_and_pagination():
+    requests = []
+
+    def upstream(request):
+        requests.append(request)
+        host = request.url.host
+        if host == "zenodo.org":
+            return httpx.Response(429)
+        if host == "api.figshare.com":
+            assert json.loads(request.content)["page"] == 2
+            return httpx.Response(200, json=[
+                {"id": 70, "title": "Crop yield measurements", "defined_type_name": "dataset",
+                 "url_public_html": "https://figshare.com/articles/dataset/crop/70",
+                 "doi": "10.1000/example"},
+                {"id": 71, "title": "A paper", "defined_type_name": "journal contribution",
+                 "url_public_html": "https://figshare.com/articles/71"},
+            ])
+        if host == "dataverse.harvard.edu":
+            assert request.url.params["start"] == "10"
+            return httpx.Response(200, json={"data": {"items": [{
+                "name": "Crop yield measurements", "global_id": "doi:10.1000/example",
+                "url": "https://dataverse.harvard.edu/dataset.xhtml?persistentId=doi:10.1000/example",
+            }]}})
+        if host == "huggingface.co":
+            return httpx.Response(200, json=[{"id": f"example/crop-yield-{index}", "tags": ["license:cc-by-4.0"]}
+                                             for index in range(12)])
+        if host == "api.datacite.org":
+            assert request.url.params["page[number]"] == "2"
+            assert "types.resourceTypeGeneral:Dataset" in request.url.params["query"]
+            return httpx.Response(200, json={"data": []})
+        raise AssertionError(f"Unexpected upstream {host}")
+
+    app = create_app(settings(), transport=httpx.MockTransport(upstream))
+    with TestClient(app) as client:
+        response = client.post("/api/v1/datasets/search", json={"topic": "crop yield", "page": 2})
+    assert response.status_code == 200
+    result = response.json()
+    statuses = {item["repository"]: item["status"] for item in result["statuses"]}
+    assert statuses == {"Zenodo": "rate_limited", "Figshare": "ok", "Harvard Dataverse": "ok",
+                        "Hugging Face": "ok", "DataCite": "ok", "Kaggle": "not_configured"}
+    assert len(requests) == 5
+    assert len(result["datasets"]) == 3
+    assert "crop yield" in result["datasets"][0]["matchedTerms"]
+    assert result["datasets"][0]["topicMatch"] is True
+    assert any(item["license"] == "cc-by-4.0" for item in result["datasets"])
+
+
+def test_kaggle_uses_server_token_and_official_record_url():
+    def upstream(request):
+        if request.url.host == "www.kaggle.com":
+            assert request.headers["Authorization"] == "Bearer provider-token"
+            return httpx.Response(200, json=[{"ref": "author/crop-yield", "title": "Crop yield dataset",
+                                             "licenseName": "CC0", "totalBytes": 1024}])
+        return httpx.Response(503)
+
+    with TestClient(create_app(settings(kaggle_api_token="provider-token"), transport=httpx.MockTransport(upstream))) as client:
+        result = client.post("/api/v1/datasets/search", json={"topic": "crop yield"}).json()
+    assert result["datasets"][0]["sourceUrl"] == "https://www.kaggle.com/datasets/author/crop-yield"
+    assert result["datasets"][0]["sizeBytes"] == 1024
+    assert "provider-token" not in json.dumps(result)
+
+
+ARTICLE = b"""<article xmlns:xlink="http://www.w3.org/1999/xlink">
+<front><article-meta><article-id pub-id-type="pmc">123</article-id>
+<permissions><license><license-p><ext-link xlink:href="https://creativecommons.org/licenses/by/4.0/">
+license</ext-link></license-p></license></permissions></article-meta></front>
+<body><sec><title>Limitations</title><p>This study had a small sample of field observations.</p></sec></body>
+</article>"""
+
+
+def test_open_text_requires_matching_identity_and_supported_license():
+    parsed = parse_open_text("PMC123", ARTICLE)
+    assert parsed.sections[0].title == "Limitations"
+    assert parsed.license_url == "https://creativecommons.org/licenses/by/4.0/"
+    with pytest.raises(AppError, match="identity"):
+        parse_open_text("PMC124", ARTICLE)
+    with pytest.raises(AppError, match="license"):
+        parse_open_text("PMC123", ARTICLE.replace(b"/by/", b"/by-nc/"))
+    with pytest.raises(AppError, match="safely"):
+        parse_open_text("PMC123", b'<!ENTITY x "unsafe">' + ARTICLE)
+
+
+def test_model_output_cannot_insert_text_or_unlisted_ids():
+    answers = iter(["2 1 2", "9 invented citation"])
+
+    def upstream(request):
+        assert request.url.path == "/v1/chat/completions"
+        return httpx.Response(200, json={"choices": [{"message": {"content": next(answers)}}]})
+
+    app = create_app(settings(assistant_url="https://model.example/v1/chat/completions", assistant_model="model"),
+                     transport=httpx.MockTransport(upstream))
+    body = {"question": "Compare methods", "citations": [
+        {"id": "source-a", "excerpt": "Source A summary."}, {"id": "source-b", "excerpt": "Source B summary."},
+    ]}
+    with TestClient(app) as client:
+        assert client.post("/api/v1/assistant/evidence", json=body).json() == {
+            "citationIds": ["source-b", "source-a"], "status": "ranked"}
+        assert client.post("/api/v1/assistant/evidence", json=body).json() == {
+            "citationIds": [], "status": "no_match"}
+
+
+def test_request_limit_rejects_large_payloads_before_provider_calls():
+    def upstream(_request):
+        raise AssertionError("Upstream should not be called")
+
+    with TestClient(create_app(settings(), transport=httpx.MockTransport(upstream))) as client:
+        response = client.post("/api/v1/datasets/search", json={"topic": "x" * 33000})
+    assert response.status_code == 413
+    assert response.json()["error"]["code"] == "request_too_large"
+    assert response.json()["error"]["requestId"] == response.headers["x-request-id"]
+
+
+def test_datacite_does_not_treat_open_access_as_a_license():
+    from app.services.datasets import datacite
+
+    attributes = {"doi": "10.1000/example", "titles": [{"title": "Dataset"}],
+                  "types": {"resourceTypeGeneral": "Dataset"},
+                  "rightsList": [{"rights": "Open access", "rightsIdentifier": "openAccess"}]}
+    item = datacite({"attributes": attributes})
+    assert item is not None
+    assert item.license is None
+    assert item.restrictions == "Open access"
+    assert item.source_url == "https://doi.org/10.1000/example"
+    assert datacite({"attributes": {**attributes, "url": "https://[broken"}}) is None
+
+
+def test_ollama_uses_structured_output_and_rejects_invented_indexes():
+    body = {"question": "Which paper reports a limitation?", "citations": [
+        {"id": "paper-a", "excerpt": "The sample covered a single city."},
+        {"id": "paper-b", "excerpt": "The study used a survey."},
+    ]}
+    choices = iter(['{"indexes":[1]}', '{"indexes":[7]}', '{"indexes":["1"]}'])
+
+    def upstream(request):
+        if request.url.path == "/api/tags":
+            return httpx.Response(200, json={"models": [{"name": "qwen3:4b-instruct"}]})
+        assert request.url.path == "/api/chat"
+        payload = json.loads(request.content)
+        assert payload["format"]["properties"]["indexes"]["maxItems"] == 4
+        assert payload["stream"] is False
+        return httpx.Response(200, json={"message": {"content": next(choices), "thinking": "private"}})
+
+    with TestClient(create_app(settings(), transport=httpx.MockTransport(upstream))) as client:
+        assert client.get("/api/v1/assistant/status").json()["available"] is True
+        assert client.post("/api/v1/assistant/evidence", json=body).json() == {
+            "citationIds": ["paper-a"], "status": "ranked"}
+        assert client.post("/api/v1/assistant/evidence", json=body).json()["citationIds"] == []
+        assert client.post("/api/v1/assistant/evidence", json=body).json()["citationIds"] == []
+
+
+def test_contact_receipt_is_issued_only_after_storage(tmp_path):
+    body = {"name": "Test Researcher", "email": "test@example.org", "message": "A question about the literature search."}
+    with TestClient(create_app(settings())) as client:
+        assert client.post("/api/v1/contact", json=body).status_code == 503
+
+    inbox = tmp_path / "private-contact"
+    with TestClient(create_app(settings(contact_inbox=str(inbox)))) as client:
+        assert client.post("/api/v1/contact", json={**body, "email": "invalid"}).status_code == 422
+        assert client.post("/api/v1/contact", json={**body, "website": "example.org"}).status_code == 422
+        result = client.post("/api/v1/contact", json=body)
+    assert result.status_code == 201
+    receipt = result.json()["receipt"]
+    messages = list(inbox.glob("*.json"))
+    assert len(messages) == 1 and messages[0].stem == receipt
+    saved = json.loads(messages[0].read_text(encoding="utf-8"))
+    assert saved["message"] == body["message"]
+    assert "website" not in saved and "email" not in result.json()
