@@ -105,6 +105,29 @@ def test_late_limitations_survive_the_open_text_section_budget():
     assert "small sample" in parsed.sections[0].text
 
 
+def test_open_text_uses_licensed_pubmed_central_and_falls_back_to_europe_pmc():
+    wrapped = (b'<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/">'
+               b'<GetRecord><record><metadata>' + ARTICLE + b'</metadata></record></GetRecord></OAI-PMH>')
+    visited = []
+
+    def upstream(request):
+        visited.append(request.url.host)
+        if request.url.host == "pmc.ncbi.nlm.nih.gov":
+            assert request.url.params["identifier"] == "oai:pubmedcentral.nih.gov:123"
+            assert request.url.params["metadataPrefix"] == "pmc"
+            return httpx.Response(200, content=wrapped) if len(visited) == 1 else httpx.Response(503)
+        assert request.url.path.endswith("/PMC123/fullTextXML")
+        return httpx.Response(200, content=ARTICLE)
+
+    with TestClient(create_app(settings(), transport=httpx.MockTransport(upstream))) as client:
+        first = client.get("/api/v1/papers/open-text/PMC123")
+        second = client.get("/api/v1/papers/open-text/PMC123")
+    assert first.status_code == second.status_code == 200
+    assert first.json()["sourceUrl"] == "https://pmc.ncbi.nlm.nih.gov/articles/PMC123/"
+    assert second.json()["sourceUrl"] == "https://europepmc.org/articles/PMC123"
+    assert first.json()["sections"] == second.json()["sections"]
+
+
 def test_model_output_cannot_insert_text_or_unlisted_ids():
     answers = iter(["2 1 2", "9 invented citation"])
 

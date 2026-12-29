@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import re
 import xml.etree.ElementTree as ET
 
@@ -27,16 +28,22 @@ class OpenText(CamelModel):
     sections: list[OpenSection] = Field(default_factory=list)
 
 
-def parse_open_text(pmcid: str, body: bytes) -> OpenText:
+def parse_open_text(pmcid: str, body: bytes, *, from_pmc: bool = False) -> OpenText:
     if len(body) > _XML_SIZE_LIMIT or re.search(rb"<!\s*ENTITY", body, re.I):
         raise AppError(422, "open_text_unusable", "This source could not be safely processed.")
     try:
         article = ET.fromstring(body)
     except ET.ParseError:
-        raise AppError(502, "open_text_unreadable", "Europe PMC returned unreadable article text.") from None
+        raise AppError(502, "open_text_unreadable", "The archive returned unreadable article text.") from None
+    if from_pmc:
+        article = article.find("./{*}GetRecord/{*}record/{*}metadata/{*}article")
+        if article is None:
+            raise AppError(404, "open_text_not_found", "PubMed Central did not provide a reusable full-text record.")
+        for element in article.iter():
+            element.tag = element.tag.rsplit("}", 1)[-1]
     own_id = next((item.text for item in article.findall("./front/article-meta/article-id")
                    if item.get("pub-id-type") in ("pmc", "pmcid")), None)
-    if not own_id or own_id.upper().removeprefix("PMC") != pmcid.removeprefix("PMC"):
+    if not own_id or own_id.strip().upper().removeprefix("PMC") != pmcid.removeprefix("PMC"):
         raise AppError(422, "open_text_identity", "The linked article identity could not be verified.")
 
     license_url = None
@@ -81,17 +88,16 @@ def parse_open_text(pmcid: str, body: bytes) -> OpenText:
 
     if not sections:
         raise AppError(422, "open_text_empty", "No supported article sections were available.")
-    return OpenText(pmcid=pmcid, source_url=f"https://europepmc.org/articles/{pmcid}",
+    source_url = f"https://pmc.ncbi.nlm.nih.gov/articles/{pmcid}/" if from_pmc else f"https://europepmc.org/articles/{pmcid}"
+    return OpenText(pmcid=pmcid, source_url=source_url,
                     license_url=license_url, sections=sections)
 
 
-@router.get("/papers/open-text/{pmcid}", response_model=OpenText)
-async def load_open_text(request: Request, pmcid: str = Path(pattern=r"^PMC[1-9][0-9]{0,10}$")) -> OpenText:
-    url = f"https://www.ebi.ac.uk/europepmc/webservices/rest/{pmcid}/fullTextXML"
+async def read_bounded_xml(client: httpx.AsyncClient, url: str, params: dict[str, str] | None = None) -> bytes:
     try:
-        async with request.app.state.open_text_client.stream("GET", url) as upstream:
+        async with client.stream("GET", url, params=params) as upstream:
             if upstream.status_code == 404:
-                raise AppError(404, "open_text_not_found", "Europe PMC did not provide an open full-text record.")
+                raise AppError(404, "open_text_not_found", "The archive did not provide an open full-text record.")
             upstream.raise_for_status()
             body = bytearray()
             async for chunk in upstream.aiter_bytes(chunk_size=32768):
@@ -99,7 +105,33 @@ async def load_open_text(request: Request, pmcid: str = Path(pattern=r"^PMC[1-9]
                     raise AppError(413, "open_text_too_large", "This article exceeds the full-text processing limit.")
                 body.extend(chunk)
     except httpx.TimeoutException:
-        raise AppError(504, "open_text_timeout", "Europe PMC did not respond in time.") from None
+        raise AppError(504, "open_text_timeout", "The full-text archive did not respond in time.") from None
     except httpx.HTTPError:
-        raise AppError(502, "open_text_unavailable", "Europe PMC full text is currently unavailable.") from None
-    return parse_open_text(pmcid, bytes(body))
+        raise AppError(502, "open_text_unavailable", "The full-text archive is currently unavailable.") from None
+    return bytes(body)
+
+
+@router.get("/papers/open-text/{pmcid}", response_model=OpenText)
+async def load_open_text(request: Request, pmcid: str = Path(pattern=r"^PMC[1-9][0-9]{0,10}$")) -> OpenText:
+    state = request.app.state
+    try:
+        async with asyncio.timeout(5), state.pmc_open_text_lock:
+            loop = asyncio.get_running_loop()
+            await asyncio.sleep(max(0, state.pmc_next_request_at - loop.time()))
+            state.pmc_next_request_at = loop.time() + 0.35
+            body = await read_bounded_xml(state.open_text_client, "https://pmc.ncbi.nlm.nih.gov/api/oai/v1/mh/", {
+                "verb": "GetRecord", "metadataPrefix": "pmc", "identifier": f"oai:pubmedcentral.nih.gov:{pmcid[3:]}",
+            })
+        return parse_open_text(pmcid, body, from_pmc=True)
+    except AppError as error:
+        if error.code in {"open_text_identity", "open_text_license", "open_text_unusable", "open_text_too_large"}:
+            raise
+    except TimeoutError:
+        pass
+
+    url = f"https://www.ebi.ac.uk/europepmc/webservices/rest/{pmcid}/fullTextXML"
+    try:
+        async with asyncio.timeout(4):
+            return parse_open_text(pmcid, await read_bounded_xml(state.open_text_client, url))
+    except TimeoutError:
+        raise AppError(504, "open_text_timeout", "The full-text archives did not respond in time.") from None

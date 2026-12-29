@@ -9,7 +9,7 @@ The backend normalizes provider responses, retries temporary failures within a b
 | `GET /api/v1/providers/status` | Literature adapter configuration and process-local provider health |
 | `GET /api/v1/papers/doi/{doi}` | Resolve a particular DOI across available providers |
 | `GET /api/v1/papers/{paper_id}` | Resolve a supported provider identifier |
-| `GET /api/v1/papers/open-text/{pmcid}` | Fetch and validate bounded CC BY or CC0 article XML excerpts from Europe PMC |
+| `GET /api/v1/papers/open-text/{pmcid}` | Verify identity and reuse license, then return bounded article excerpts from PubMed Central or Europe PMC |
 | `POST /api/v1/datasets/search` | Search six adapters, returning normalized records, term matches and per-repository status |
 | `GET /api/v1/assistant/status` | Check whether the configured local Ollama model is ready |
 | `POST /api/v1/assistant/evidence` | Select evidence from submitted excerpts using Ollama or an explicitly configured compatible model |

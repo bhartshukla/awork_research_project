@@ -13,3 +13,9 @@ Coverage is the number of distinct papers supporting a candidate relative to ret
 The rules favor precise extraction over completeness. Common comparative terms and phrasing can evade extraction. Results can also depend on provider summaries. Treat methods, populations, confounders, outcome definitions, geography and source access as checks during human review.
 
 Dataset relevance uses exact topic or selected gap terms found in repository metadata. Quality, suitability, permitted use and coverage require checking the official documentation.
+
+## Live gap review
+
+**Analyze sources** keeps the established topic and asks the configured academic providers for the original search and a review-oriented variant. The workspace adds close matches to the saved corpus and screens up to six eligible articles for reusable full text through PubMed Central, with Europe PMC available as a fallback. Coverage depends on provider access, topic relevance and article licensing. [PubMed Central OAI-PMH API](https://pmc.ncbi.nlm.nih.gov/tools/oai/), [Europe PMC REST API](https://dev.europepmc.org/RestfulWebService).
+
+The same process is available through **Find research gaps** in the assistant. Both views show candidate gaps with exact excerpts and source links. The assistant can also search dataset catalogs. It uses fresh retrieval and saved session material to answer questions, with optional local Ollama evidence ranking.

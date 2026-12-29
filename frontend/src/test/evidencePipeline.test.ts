@@ -4,7 +4,7 @@ import { analyzeCorpus, selectTopicExcerpt } from '../features/research/evidence
 import { answerFromSession } from '../features/research/assistant';
 import { applyLiteratureResponse } from '../features/research/session/corpusSession';
 import { createSessionFromInput } from '../features/research/session/sessionFactory';
-import { migrateSession } from '../features/research/session/sessionMigrations';
+import { migrateSession, readOpenText } from '../features/research/session/sessionMigrations';
 import { activeTopicResults } from '../features/research/session/topicResults';
 import type { CorpusPaper } from '../features/research/session/types';
 import { DEFAULT_INPUT, FIXED_NOW, makeCorpus, makeSearchResponse } from './fixtures/literature';
@@ -105,14 +105,26 @@ describe('evidence pipeline', () => {
     const paper = abstractPaper(base.papers[0], 'We compared diagnosis procedures across the available records.');
     const excerpt = 'Evidence remains scarce regarding validation across small rural clinics.';
     const openText = {
-      pmcid: 'PMC123', sourceUrl: 'https://europepmc.org/articles/PMC123',
+      pmcid: 'PMC123', sourceUrl: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC123/',
       licenseUrl: 'https://creativecommons.org/licenses/by/4.0/', sections: [{ title: 'Discussion', text: excerpt }],
     };
+    expect(readOpenText(openText)).toEqual(openText);
+    expect(readOpenText({ ...openText, sourceUrl: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC124/' })).toBeUndefined();
     const result = analyzeCorpus({ ...base, papers: [paper] }, { [paper.id]: openText });
     expect(result.gaps).toHaveLength(1);
     expect(result.evidence).toContainEqual(expect.objectContaining({
       id: result.gaps[0].evidenceIds[0], excerpt, sourceUrl: openText.sourceUrl,
       licenseUrl: openText.licenseUrl, claimType: 'Author-reported uncertainty',
     }));
+  });
+
+  it('does not label a purpose statement as a gap just because it appears under Limitations', () => {
+    const base = makeCorpus();
+    const purpose = 'The purpose of our scoping review is to describe the available studies.';
+    const limitation = 'The review excluded studies published in languages other than English.';
+    const paper = abstractPaper(base.papers[0], `Limitations: ${purpose} ${limitation}`);
+    const result = analyzeCorpus({ ...base, papers: [paper] });
+    const gapEvidence = result.evidence.filter(({ id }) => result.gaps.some(({ evidenceIds }) => evidenceIds.includes(id)));
+    expect(gapEvidence.map(({ excerpt }) => excerpt)).toEqual([limitation]);
   });
 });

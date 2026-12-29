@@ -49,6 +49,11 @@ const topicGroups: [string, RegExp][] = [
   ['Dataset availability', /\b(?:data availability|limited data|larger data ?sets?)\b/i],
 ];
 
+const gapSectionSignals: Record<string, RegExp> = {
+  Limitations: /\b(?:limit(?:ed|ation|ations)?|restrict\w*|exclude\w*|underrepresent\w*|only|lack\w*|bias\w*|(?:could|may|might|did) not|small sample|single (?:site|cent(?:er|re)))\b/i,
+  'Future work': /\b(?:should|could|recommend\w*|needed|required|warrant\w*|remain\w*|would benefit)\b/i,
+};
+
 function abstractSentences(abstract: string) {
   const sections = /\b(Background|Introduction|Objective|Aims|Methods|Materials and Methods|Results|Findings|Conclusions?|Limitations?|Future Work|Future Research)\s*:\s*/gi;
   const markers = [...abstract.matchAll(sections)];
@@ -125,7 +130,8 @@ export function analyzeCorpus(corpus: ResearchCorpus, openTexts: Record<string, 
         accessLevel: 'abstract' as const, licenseUrl: undefined,
       }] : []),
       ...(openText?.sections.map(({ title, text }) => ({
-        text, title, url: openText.sourceUrl, provider: 'europe_pmc' as const,
+        text, title, url: openText.sourceUrl,
+        provider: openText.sourceUrl.startsWith('https://pmc.ncbi.nlm.nih.gov/') ? 'pubmed_central' : 'europe_pmc',
         accessLevel: 'partial' as const, licenseUrl: openText.licenseUrl,
       })) ?? []),
     ];
@@ -134,8 +140,11 @@ export function analyzeCorpus(corpus: ResearchCorpus, openTexts: Record<string, 
     );
     for (const [field, pattern] of Object.entries(patterns)) {
       const maximum = field === 'Limitations' || field === 'Future work' ? 4 : 2;
-      const matching = sentences.filter(({ excerpt, label, title }) =>
-        sectionMatches(field, label) || sectionMatches(field, title) || pattern.test(excerpt));
+      const matching = sentences.filter(({ excerpt, label, title }) => {
+        if (pattern.test(excerpt)) return true;
+        return (sectionMatches(field, label) || sectionMatches(field, title)) &&
+          (gapSectionSignals[field]?.test(excerpt) ?? true);
+      });
       const hits = [
         ...matching.filter(({ accessLevel }) => accessLevel === 'abstract').slice(0, maximum),
         ...matching.filter(({ accessLevel }) => accessLevel === 'partial').slice(0, maximum),

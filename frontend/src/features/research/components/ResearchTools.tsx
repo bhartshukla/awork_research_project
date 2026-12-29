@@ -165,14 +165,13 @@ export function ResearchAssistant({ session, update }: {
         {message.sourceIds.length > 0 && <details className="see-more">
           <summary>See sources <Icon name="arrow-down-s-line" /></summary>
           <ul className="mt-2 space-y-1 text-sm">
-            {message.sourceIds.map((id) => {
+            {Array.from(new Map(message.sourceIds.flatMap((id) => {
               const evidence = session.evidence.find((item) => item.id === id);
               const paper = papers.find((item) => item.id === (evidence?.paperId ?? id));
               const dataset = session.datasets.find((item) => item.id === id);
-              return paper || dataset ? <li key={id}><SourceLink url={evidence?.sourceUrl ?? (paper ? paperUrl(paper) : dataset?.sourceUrl)}>
-                {paper?.title ?? dataset?.name}
-              </SourceLink></li> : null;
-            })}
+              const url = evidence?.sourceUrl ?? (paper ? paperUrl(paper) : dataset?.sourceUrl);
+              return url ? [[url, paper?.title ?? dataset?.name ?? 'Source'] as const] : [];
+            })), ([url, title]) => <li key={url}><SourceLink url={url}>{title}</SourceLink></li>)}
           </ul>
         </details>}
       </li>)}

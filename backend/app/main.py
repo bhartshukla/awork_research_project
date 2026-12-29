@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import re
 import time
 import uuid
@@ -112,6 +113,8 @@ def create_app(
         transport=transport, timeout=active_settings.provider_timeout_seconds,
         headers={"User-Agent": active_settings.polite_user_agent},
     )
+    app.state.pmc_open_text_lock = asyncio.Lock()
+    app.state.pmc_next_request_at = 0.0
 
     app.state.assistant_client = httpx.AsyncClient(timeout=10, transport=transport, follow_redirects=False, trust_env=False)
     app.state.evidence_ranker = None

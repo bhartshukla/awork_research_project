@@ -799,7 +799,9 @@ export function readDatasetSearch(value: unknown): DatasetSearchState | undefine
 
 export function readOpenText(value: unknown): OpenText | undefined {
   if (!isRecord(value) || typeof value.pmcid !== 'string' || !/^PMC[1-9][0-9]{0,10}$/.test(value.pmcid)
-    || typeof value.sourceUrl !== 'string' || value.sourceUrl !== `https://europepmc.org/articles/${value.pmcid}`
+    || typeof value.sourceUrl !== 'string' || ![
+      `https://europepmc.org/articles/${value.pmcid}`, `https://pmc.ncbi.nlm.nih.gov/articles/${value.pmcid}/`,
+    ].includes(value.sourceUrl)
     || typeof value.licenseUrl !== 'string'
     || !/^https:\/\/creativecommons\.org\/(?:licenses\/by\/(?:2\.0|2\.5|3\.0|4\.0)|publicdomain\/zero\/1\.0)\/?$/.test(value.licenseUrl)
     || !Array.isArray(value.sections)) return undefined;
