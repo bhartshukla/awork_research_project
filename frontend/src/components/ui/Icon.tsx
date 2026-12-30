@@ -9,6 +9,7 @@ import barChart2Line from 'remixicon/icons/Business/bar-chart-2-line.svg?inline'
 import bookOpenLine from 'remixicon/icons/Document/book-open-line.svg?inline';
 import bookmarkFill from 'remixicon/icons/Business/bookmark-fill.svg?inline';
 import bookmarkLine from 'remixicon/icons/Business/bookmark-line.svg?inline';
+import robotLine from 'remixicon/icons/User & Faces/robot-line.svg?inline';
 import chat3Line from 'remixicon/icons/Communication/chat-3-line.svg?inline';
 import closeLine from 'remixicon/icons/System/close-line.svg?inline';
 import database2Line from 'remixicon/icons/Device/database-2-line.svg?inline';
@@ -57,6 +58,7 @@ const icons: Record<string, string> = {
   'book-open-line': bookOpenLine,
   'bookmark-fill': bookmarkFill,
   'bookmark-line': bookmarkLine,
+  'robot-line': robotLine,
   'chat-3-line': chat3Line,
   'close-line': closeLine,
   'database-2-line': database2Line,

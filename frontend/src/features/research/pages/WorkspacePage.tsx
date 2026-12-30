@@ -9,7 +9,7 @@ import { Icon } from '../../../components/ui/Icon';
 import { Logo } from '../../../components/ui/Logo';
 import { Comparison, GapExplorer, PaperIntelligence } from '../components/CoreAnalysis';
 import { DatasetDiscovery } from '../components/DatasetDiscovery';
-import { LiteratureReview, Methodology, ResearchAssistant, ResearchNotes, ResearchQuestions } from '../components/ResearchTools';
+import { ResearchAssistant } from '../components/ResearchAssistant';
 import { WorkspaceOverview } from '../components/WorkspaceOverview';
 import { SharedCorpusSection } from '../components/SharedCorpusSection';
 import type { AnalysisUpdate } from '../components/analysisHelpers';
@@ -22,14 +22,12 @@ const views = [
   { id: 'gaps', label: 'Research gaps', title: 'Research gaps', icon: 'focus-3-line' },
   { id: 'compare', label: 'Compare', title: 'Compare papers', icon: 'scales-3-line' },
   { id: 'datasets', label: 'Datasets', title: 'Find datasets', icon: 'database-2-line' },
-  { id: 'tools', label: 'Research tools', title: 'Research tools', icon: 'tools-line' },
   { id: 'assistant', label: 'Assistant', title: 'Research assistant', icon: 'chat-3-line' },
 ] as const;
 
 const legacyViews: Record<string, string> = {
   'research-corpus': 'papers', 'gap-explorer': 'gaps', 'cross-paper-comparison': 'compare',
-  'paper-intelligence': 'papers', 'dataset-discovery': 'datasets', 'literature-review': 'tools',
-  'research-questions': 'tools', methodology: 'tools', 'research-notes': 'tools',
+  'paper-intelligence': 'papers', 'dataset-discovery': 'datasets',
 };
 
 export function WorkspacePage() {
@@ -113,7 +111,7 @@ export function WorkspacePage() {
 
       <main ref={mainRef} tabIndex={-1} className="workspace-content" aria-labelledby="results-heading">
         <h2 className="workspace-heading" id="results-heading">{view.title}</h2>
-        {(view.id === 'overview' || view.id === 'papers' || retrieving || !session.corpus) && <ErrorBoundary region="Literature search"><SharedCorpusSection /></ErrorBoundary>}
+        {(view.id === 'overview' || view.id === 'papers' || retrieving || (!session.corpus && view.id !== 'datasets')) && <ErrorBoundary region="Literature search"><SharedCorpusSection /></ErrorBoundary>}
         <ErrorBoundary key={view.id} region={view.title}>
         {view.id === 'overview' && <WorkspaceOverview session={session} retrievedCount={sourceCount} />}
         {view.id === 'papers' && session.corpus && <div className="result-rule">
@@ -123,21 +121,10 @@ export function WorkspacePage() {
         </div>}
         {view.id === 'gaps' && <GapExplorer key={session.id} session={session} update={updateSources} />}
         {view.id === 'compare' && <Comparison session={session} update={update} />}
-        {view.id === 'tools' && <div className="result-list">
-          {([
-            ['Literature review', LiteratureReview, 'bar-chart-2-line'],
-            ['Research questions', ResearchQuestions, 'question-line'],
-            ['Methodology', Methodology, 'flow-chart'],
-            ['Notes and export', ResearchNotes, 'edit-2-line'],
-          ] as const).map(([label, Component, icon], index) => <details className="result-row see-more" key={label} open={index === 0 || undefined}>
-            <summary><Icon name={icon} /> {label} <Icon name="arrow-down-s-line" /></summary>
-            <div className="mt-3"><Component key={session.id} session={session} update={update} /></div>
-          </details>)}
-        </div>}
         {view.id === 'assistant' && <ResearchAssistant key={session.id} session={session} update={updateSources} />}
         </ErrorBoundary>
-        <div hidden={view.id !== 'datasets'}>{session.corpus &&
-          <ErrorBoundary key={`${session.id}:${session.corpus.corpusId}`} region="Dataset discovery">
+        <div hidden={view.id !== 'datasets'}>{(session.corpus || view.id === 'datasets') &&
+          <ErrorBoundary key={`${session.id}:${session.corpus?.corpusId ?? ''}`} region="Dataset discovery">
             <DatasetDiscovery session={session} update={update} />
           </ErrorBoundary>}</div>
       </main>

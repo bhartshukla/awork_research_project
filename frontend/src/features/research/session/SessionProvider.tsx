@@ -90,6 +90,7 @@ interface SessionContextValue {
   runRetrieval: () => Promise<ResearchSession | null>;
   cancelRetrieval: () => void;
   refreshProviderInfo: () => Promise<void>;
+  saveExploration: (session: ResearchSession) => Promise<void>;
   importSession: (file: File) => Promise<ResearchSession>;
   updateAnalysis: (
     sessionId: string,
@@ -493,6 +494,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const saveExploration = useCallback(async (session: ResearchSession) => {
+    await stopActiveRetrieval();
+    const previous = activeSessionRef.current;
+    const activeRefSaved = await saveAsActive(session);
+    if (previous?.id !== session.id) await cleanPreviousSession(previous);
+    await refreshHistory(session.id);
+    if (activeRefSaved) setError(null);
+  }, [cleanPreviousSession, refreshHistory, saveAsActive, stopActiveRetrieval]);
+
   const importSession = useCallback(async (file: File): Promise<ResearchSession> => {
     if (file.size > 20 * 1024 * 1024) throw new Error('The session file exceeds the 20 MB import limit.');
     let parsed: unknown;
@@ -737,6 +747,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       runRetrieval,
       cancelRetrieval,
       refreshProviderInfo,
+      saveExploration,
       importSession,
       updateAnalysis,
     }),
@@ -757,6 +768,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       runRetrieval,
       cancelRetrieval,
       refreshProviderInfo,
+      saveExploration,
       importSession,
       updateAnalysis,
     ]

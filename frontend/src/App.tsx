@@ -11,6 +11,7 @@ import { DiscoverPage } from './features/landing/pages/DiscoverPage';
 import { HowItWorksPage } from './features/landing/pages/HowItWorksPage';
 import { LandingPage } from './features/landing/pages/LandingPage';
 import { NotFoundPage } from './features/landing/pages/NotFoundPage';
+import { ExplorePage } from './features/research/pages/ExplorePage';
 import { ResearchNewPage } from './features/research/pages/ResearchNewPage';
 import { AssistantLauncher } from './features/research/components/AssistantLauncher';
 import { WorkspacePage } from './features/research/pages/WorkspacePage';
@@ -27,6 +28,8 @@ export function AppRoutes() {
         <Route path="how-it-works" element={<HowItWorksPage />} />
         <Route path="about" element={<AboutPage />} />
         <Route path="contact" element={<ContactPage />} />
+        <Route path="research/gaps" element={<ExplorePage key="gaps" view="gaps" />} />
+        <Route path="research/datasets" element={<ExplorePage key="datasets" view="datasets" />} />
         <Route path="research/new" element={<ResearchNewPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

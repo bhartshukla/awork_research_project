@@ -1,3 +1,6 @@
+import { currentDatasets } from './datasetResults';
+import { gapHeading } from './gapPresentation';
+import { isHeadingFragment } from './evidence';
 import type { ChatMessage, ResearchSession } from './session/types';
 import { createLocalId } from './session/sessionFactory';
 
@@ -27,7 +30,8 @@ export function answerFromSession(session: ResearchSession, prompt: string): Cha
   if (isChatGreeting(prompt)) return create(`I can look for research gaps, compare study methods, and find datasets for “${session.input.topic}”. What would you like to investigate?`);
 
   if (/\bdatasets?\b/i.test(intent) && !asksAboutGaps(intent)) {
-    const matches = session.datasets.filter((record) => record.topicMatch !== false ||
+    const matches = (session.datasetSearch?.topic && session.datasetSearch.topic !== session.input.topic
+      ? [] : currentDatasets(session)).filter((record) => record.topicMatch !== false ||
       prompt.toLowerCase().includes(record.name.toLowerCase()) || session.datasetShortlist?.includes(record.id))
       .map((record) => ({ record, score: overlap(userTerms, `${record.name} ${record.description ?? ''}`) }))
       .sort((a, b) => b.score - a.score || (b.record.matchedTerms?.length ?? 0) - (a.record.matchedTerms?.length ?? 0))
@@ -42,7 +46,8 @@ export function answerFromSession(session: ResearchSession, prompt: string): Cha
   if (!papers.length) return create(`This session has no papers yet for “${session.input.topic}”. Current status: ${session.status.replace(/_/g, ' ')}.`);
 
   const excluded = new Set(session.gaps.filter((gap) => gap.status === 'rejected').flatMap((gap) => gap.evidenceIds));
-  const evidence = session.evidence.filter((item) => item.validationStatus !== 'rejected' && !excluded.has(item.id));
+  const evidence = session.evidence.filter((item) => item.validationStatus !== 'rejected' && !excluded.has(item.id)
+    && !isHeadingFragment(item.excerpt));
   const candidates = session.gaps.filter((gap) => gap.status !== 'rejected');
   const requestedPaper = papers.find((paper) =>
     (paper.doi && prompt.toLowerCase().includes(paper.doi.toLowerCase())) ||
@@ -57,7 +62,7 @@ export function answerFromSession(session: ResearchSession, prompt: string): Cha
     if (!shortlist.length) return create('I found no source-linked gap in the available text. Try a specific population, setting, or method to narrow the question.');
     return create(shortlist.map(({ gap, items }, index) => {
       const count = new Set(items.map(({ paperId }) => paperId)).size;
-      const heading = gap.title.startsWith('Author-reported ') ? gap.category : gap.title;
+      const heading = gapHeading(gap, items[0].excerpt);
       const evidence = items[0].excerpt;
       return `${shortlist.length > 1 ? `${index + 1}. ` : ''}${heading}\n${count} supporting ${count === 1 ? 'paper' : 'papers'} in this search.\n“${evidence}”`;
     }).join('\n\n') + '\n\nCheck the linked studies for scope and more recent work before making a novelty claim.',

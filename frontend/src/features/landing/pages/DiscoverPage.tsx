@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { Icon } from '../../../components/ui/Icon';
 import { VirtualList } from '../../../components/ui/VirtualList';
+import { downloadText } from '../../research/components/analysisHelpers';
 import { useSession } from '../../research/session/SessionProvider';
 import { formatDateTime } from '../../../utils/format';
 
@@ -100,6 +101,10 @@ export function DiscoverPage() {
             <div className="flex gap-3">
               <button className="see-more-link" type="button" disabled={openingId === session.id} onClick={() => void handleOpen(session.id)}
                 aria-label={`Open ${session.input.topic}`}><Icon name="arrow-right-up-line" /> Open</button>
+              <button type="button" className="see-more-link" aria-label={`Export ${session.input.topic}`}
+                onClick={() => downloadText('awork-session.json', JSON.stringify(session, null, 2), 'application/json')}>
+                <Icon name="download-2-line" /> Export
+              </button>
               {session.id !== current?.id && <button className="see-more-link" type="button" onClick={() => setRemoveId(session.id)}
                 aria-label={`Remove ${session.input.topic}`}><Icon name="delete-bin-6-line" /></button>}
             </div>

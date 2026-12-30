@@ -8,6 +8,8 @@ const navLinks = [
   { label: 'Home', to: '/' },
   { label: 'About us', to: '/#about' },
   { label: 'Contact', to: '/#contact' },
+  { label: 'Find Research Gaps', to: '/research/gaps' },
+  { label: 'Find Datasets', to: '/research/datasets' },
 ];
 
 export function SiteHeader() {
@@ -21,14 +23,14 @@ export function SiteHeader() {
   return <header className="site-header sticky top-0 z-40 bg-surface">
     <div className="container-page site-header-row">
       <div className="flex min-w-0 items-center gap-1 sm:gap-3">
-        <MobileNavigation>
+        <MobileNavigation className="lg:hidden">
           {navLinks.map(({ label, to }) => <Link key={to} to={to} aria-current={isCurrent(to) ? 'page' : undefined}>
             {label}<Icon name="arrow-right-line" />
           </Link>)}
         </MobileNavigation>
         <Logo />
       </div>
-      <nav aria-label="Primary" className="hidden items-center gap-6 md:flex">
+      <nav aria-label="Primary" className="hidden items-center gap-4 lg:flex xl:gap-6">
         {navLinks.map(({ label, to }) => <Link key={to} to={to}
           className={`text-sm font-medium ${isCurrent(to) ? 'text-primary' : 'text-muted hover:text-ink'}`}
           aria-current={isCurrent(to) ? 'page' : undefined}>{label}</Link>)}

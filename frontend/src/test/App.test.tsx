@@ -46,6 +46,15 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL, options?: RequestInit) 
     }
     return jsonResponse(makeSearchResponse());
   }
+  if (url.includes('/api/v1/datasets/search')) {
+    const { topic } = JSON.parse(String(options?.body));
+    return jsonResponse({
+      query: topic, page: 1, retrievedAt: FIXED_NOW,
+      statuses: [{ repository: 'Zenodo', status: 'ok', count: 1, hasMore: false }],
+      datasets: [{ id: topic, name: `${topic} dataset`, repository: 'Zenodo',
+        sourceUrl: 'https://zenodo.org/records/123', topicMatch: true }],
+    });
+  }
   return apiErrorResponse(404, 'not_found', 'Not found');
 });
 
@@ -101,20 +110,38 @@ describe('landing page and public navigation', () => {
     expect(open).toHaveFocus();
   });
 
-  it('searches for gap evidence in the floating assistant and offers its source links', async () => {
+  it('searches for gaps and datasets from the landing assistant and opens the matching workspace', async () => {
     const user = userEvent.setup();
-    const session = seedSession('Clinical validation in rural clinics', FIXED_NOW);
-    await putStoredSession(session);
-    setActiveSessionId(session.id);
     renderApp();
-    await screen.findByRole('link', { name: 'Resume your last analysis' });
     await user.click(screen.getByRole('button', { name: 'Open research assistant' }));
     const panel = within(screen.getByRole('dialog', { name: 'Research assistant' }));
-    await user.click(panel.getByRole('button', { name: 'Find research gaps' }));
+    await user.type(panel.getByRole('textbox', { name: 'Research topic' }), 'Clinical validation in rural clinics');
+    await user.click(panel.getByRole('checkbox', { name: 'Papers' }));
+    await user.click(panel.getByRole('checkbox', { name: 'Research gaps' }));
+    await user.click(panel.getByRole('checkbox', { name: 'Datasets' }));
+    await user.click(panel.getByRole('button', { name: 'Search' }));
     expect(await panel.findByText(/Evidence remains scarce/)).toBeInTheDocument();
-    await user.click(panel.getByText('See sources'));
-    expect(panel.getByRole('link')).toHaveAttribute('href', expect.stringMatching(/^https?:/));
+    expect(panel.getByRole('link', { name: 'Read supporting study' })).toHaveAttribute('href', expect.stringMatching(/^https?:/));
+    expect(panel.getByRole('link', { name: 'Clinical validation in rural clinics dataset' })).toBeVisible();
+    await user.click(panel.getByRole('button', { name: 'See more research gaps' }));
+    expect(await screen.findByRole('table', { name: 'Research gaps and their supporting evidence' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Clinical validation in rural clinics');
     expect(searchCallCount()).toBe(1);
+  });
+
+  it('finds and replaces dataset results independently of literature search', async () => {
+    const user = userEvent.setup();
+    renderApp(['/research/datasets']);
+    await user.type(screen.getByRole('textbox', { name: 'Research topic' }), 'School sleep');
+    await user.click(screen.getByRole('button', { name: 'Find datasets' }));
+    expect(await screen.findByRole('link', { name: 'School sleep dataset' })).toBeVisible();
+    const topic = screen.getByRole('textbox', { name: 'Dataset topic' });
+    await user.clear(topic);
+    await user.type(topic, 'Film reviews');
+    await user.click(screen.getByRole('button', { name: 'Search datasets' }));
+    expect(await screen.findByRole('link', { name: 'Film reviews dataset' })).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'School sleep dataset' })).not.toBeInTheDocument();
+    expect(searchCallCount()).toBe(0);
   });
 
   it('renders the required headline, primary navigation and topic entry', () => {
@@ -122,7 +149,9 @@ describe('landing page and public navigation', () => {
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/Find the right research.*See what.s missing/i);
     const primaryNav = screen.getByRole('navigation', { name: 'Primary' });
-    expect(within(primaryNav).getAllByRole('link').map((link) => link.textContent)).toEqual(['Home', 'About us', 'Contact']);
+    expect(within(primaryNav).getAllByRole('link').map((link) => link.textContent)).toEqual([
+      'Home', 'About us', 'Contact', 'Find Research Gaps', 'Find Datasets',
+    ]);
     expect(within(screen.getByRole('banner')).getByRole('link', { name: 'Start Research' })).toHaveAttribute('href', '/research/new');
     expect(screen.getByRole('button', { name: 'Start Research Analysis' })).toBeInTheDocument();
     expect(screen.getByLabelText('Research topic')).toBeInTheDocument();

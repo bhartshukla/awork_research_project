@@ -12,7 +12,7 @@ export function AboutPage() {
       </section>
       <section className="result-rule">
         <h2 className="text-lg font-bold"><Icon name="lock-2-line" /> Your research stays with you</h2>
-        <p className="app-empty">Sessions and notes are saved in this browser. Export a session from Research tools to keep a backup or move it to another browser.</p>
+        <p className="app-empty">Sessions and notes are saved in this browser. Export a session from Saved research to keep a backup or move it to another browser.</p>
       </section>
       <Link to="/how-it-works" className="see-more-link mt-3">See how it works <Icon name="arrow-right-line" /></Link>
     </article>

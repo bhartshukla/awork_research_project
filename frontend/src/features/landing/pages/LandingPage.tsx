@@ -19,7 +19,7 @@ const steps = [
   ['file-search-line', 'Discover and screen literature', 'Review abstracts and relevance, then open papers to inspect available study methods and findings.'],
   ['focus-3-line', 'Investigate potential research gaps', 'Check limitations, future directions, and patterns in the retrieved papers. Follow the supporting excerpts to their sources.'],
   ['scales-3-line', 'Compare studies and discover datasets', 'Compare methods and outcomes side by side. Review dataset documentation, access terms, and licenses before shortlisting.'],
-  ['edit-2-line', 'Develop your research direction', 'Draft questions and methods, ask the research assistant, and export your comparison or save a session backup.'],
+  ['edit-2-line', 'Develop your research direction', 'Ask the research assistant about the evidence, export your comparison, or back up the session from Saved research.'],
 ];
 
 const audiences = [
