@@ -65,7 +65,7 @@
   }
 
   .field-input {
-    @apply block w-full rounded-md border border-control bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-muted focus:border-primary focus:ring-2 focus:ring-primary/30;
+    @apply block w-full rounded-md border-0 bg-primary-soft px-3 py-2.5 text-sm text-ink placeholder:text-muted;
   }
 
   .field-hint {
@@ -255,10 +255,10 @@ body { background: rgb(var(--color-surface)); }
 .chat-messages { display: grid; gap: 1.2rem; padding: 1.3rem 0; }
 .chat-progress { display: flex; align-items: center; gap: .6rem; color: rgb(var(--color-muted)); font-size: .86rem; padding: .6rem 1rem; }
 .chat-end { scroll-margin-bottom: 9rem; }
-.chat-composer { margin-top: auto; position: sticky; bottom: .75rem; background: rgb(var(--color-surface)); border: 1px solid rgb(var(--color-control)); box-shadow: 0 7px 28px rgb(var(--color-primary) / .09); border-radius: 15px; padding: .55rem .75rem; }
+.chat-composer { margin-top: auto; position: sticky; bottom: .75rem; background: rgb(var(--color-tint)); box-shadow: 0 7px 28px rgb(var(--color-primary) / .09); border-radius: 15px; padding: .55rem .75rem; }
 .chat-composer-main { display: flex; align-items: end; gap: .55rem; }
-.chat-composer textarea { flex: 1; resize: none; min-width: 0; padding: .55rem .2rem; outline: none; font-size: .93rem; }
-.chat-composer:focus-within { outline: 2px solid rgb(var(--color-focus)); outline-offset: 2px; }
+.chat-composer textarea { flex: 1; resize: none; min-width: 0; padding: .55rem .2rem; border: 0; background: transparent; outline: none; font-size: .93rem; }
+.chat-composer:has(textarea:focus-visible) { outline: 2px solid rgb(var(--color-focus)); outline-offset: 2px; }
 .chat-composer .chat-send { padding: 0; width: 38px; height: 38px; border-radius: 50%; }
 .assistant-launcher { position: fixed; z-index: 50; right: max(1rem, env(safe-area-inset-right)); bottom: max(1rem, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: .7rem; }
 .assistant-toggle { display: grid; place-items: center; width: 3.35rem; height: 3.35rem; background: rgb(var(--color-primary)); color: rgb(var(--color-surface)); border-radius: 50%; box-shadow: 0 5px 22px rgb(var(--color-ink) / .25); font-size: 1.42rem; }
