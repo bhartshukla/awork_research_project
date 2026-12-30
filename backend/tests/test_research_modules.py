@@ -77,6 +77,36 @@ def test_kaggle_uses_server_token_and_official_record_url():
     assert "provider-token" not in json.dumps(result)
 
 
+def test_dataset_compact_search_retains_close_matches_and_groups_versions():
+    queries = []
+
+    def upstream(request):
+        if request.url.host != "api.datacite.org":
+            return httpx.Response(503)
+        query = request.url.params["query"]
+        queries.append(query)
+        if "methods" in query:
+            return httpx.Response(200, json={"data": [{"attributes": {
+                "doi": "10.1000/incidental", "types": {"resourceTypeGeneral": "Dataset"},
+                "titles": [{"title": "Medical equipment survey"}],
+                "descriptions": [{"description": "See the unrelated solar panel recycling study."}],
+            }}]})
+        title = "Measured material recovery from <i>photovoltaic modules</i>"
+        return httpx.Response(200, json={"data": [
+            {"attributes": {"doi": doi, "types": {"resourceTypeGeneral": "Dataset"},
+                            "titles": [{"title": title}]}}
+            for doi in ("10.17632/sample", "10.17632/sample.1")
+        ]})
+
+    with TestClient(create_app(settings(), transport=httpx.MockTransport(upstream))) as client:
+        result = client.post("/api/v1/datasets/search", json={"topic": "Solar panel recycling methods"}).json()
+    assert len(queries) == 2
+    close = [dataset for dataset in result["datasets"] if dataset["topicMatch"]]
+    assert len(close) == 1
+    assert close[0]["name"] == "Measured material recovery from photovoltaic modules"
+    assert close[0]["sourceUrl"].startswith("https://doi.org/10.17632/sample")
+
+
 ARTICLE = b"""<article xmlns:xlink="http://www.w3.org/1999/xlink">
 <front><article-meta><article-id pub-id-type="pmc">123</article-id>
 <permissions><license><license-p><ext-link xlink:href="https://creativecommons.org/licenses/by/4.0/">

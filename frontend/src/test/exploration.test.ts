@@ -1,0 +1,65 @@
+import { describe, expect, it } from 'vitest';
+
+import { currentDatasets, mergeDatasetResults } from '../features/research/datasetResults';
+import { describeGap } from '../features/research/gapPresentation';
+import { createSessionFromInput } from '../features/research/session/sessionFactory';
+import { migrateSession } from '../features/research/session/sessionMigrations';
+import type { DatasetRecord, EvidenceRecord, ResearchGapRecord } from '../features/research/session/types';
+
+const now = '2026-01-01T00:00:00Z';
+
+function dataset(id: string): DatasetRecord {
+  return { id, name: id, repository: 'Zenodo', topicMatch: true, sourceUrl: null, description: null, license: null };
+}
+
+function evidence(id: string, paperId: string, sourceUrl = 'https://example.org/paper'): EvidenceRecord {
+  return { id, paperId, sourceUrl, provider: 'openalex', doi: null, locator: null, section: 'Abstract',
+    claimType: 'Author-reported limitation',
+    excerpt: 'Future work requires a longitudinal study.', accessLevel: 'abstract', validationStatus: 'source_linked' };
+}
+
+describe('gap presentation', () => {
+  const gap: ResearchGapRecord = { id: 'gap', evidenceIds: ['one', 'two', 'three', 'invalid'],
+    title: 'Repeated measurements', description: 'The authors flag longitudinal coverage.',
+    category: 'Methodological Gap', status: 'source_linked' };
+
+  it('counts distinct linked studies and excludes rejected excerpts and unsafe links', () => {
+    const first = evidence('one', 'paper-1');
+    const duplicate = evidence('two', 'paper-1');
+    const second = evidence('three', 'paper-2');
+    const invalid = evidence('invalid', 'paper-3', 'javascript:alert(1)');
+    const partial = describeGap(gap, [first, duplicate, { ...second, validationStatus: 'rejected' }, invalid]);
+    expect(partial).toMatchObject({ main: false, difficulty: 'Hard', studies: [duplicate] });
+    expect(describeGap(gap, [first, duplicate, second, invalid])).toMatchObject({ main: true, studies: [duplicate, second] });
+  });
+
+  it('keeps a conflicting claim partial even with two supporters', () => {
+    const counter = evidence('counter', 'paper-3');
+    const detail = describeGap({ ...gap, counterEvidenceIds: [counter.id] }, [
+      evidence('one', 'paper-1'), evidence('two', 'paper-2'), counter,
+    ]);
+    expect(detail).toMatchObject({ main: false, conflicting: true, opposing: [counter] });
+  });
+});
+
+describe('dataset topic isolation', () => {
+  it('keeps cited and shortlisted records available while changing visible results', () => {
+    const session = createSessionFromInput({ topic: 'Rainfall' }, now);
+    const first = { ...session, datasets: [dataset('retained'), dataset('discarded')], datasetShortlist: ['retained'] };
+    const second = { ...first, ...mergeDatasetResults(first, {
+      state: { topic: 'Solar energy', query: 'Solar energy', page: 1, statuses: [], retrievedAt: now },
+      datasets: [dataset('current')],
+    }) };
+    expect(second.datasets.map(({ id }) => id)).toEqual(['retained', 'current']);
+    expect(currentDatasets(second).map(({ id }) => id)).toEqual(['current']);
+    expect(migrateSession(second)?.datasetSearch?.resultIds).toEqual(['current']);
+  });
+
+  it('appends additional pages only for the same search', () => {
+    const session = createSessionFromInput({ topic: 'Rainfall' }, now);
+    const previous = { ...session, datasets: [dataset('first')],
+      datasetSearch: { topic: 'Rainfall', query: 'Rainfall', page: 1, statuses: [], retrievedAt: now, resultIds: ['first'] } };
+    const updates = mergeDatasetResults(previous, { state: { ...previous.datasetSearch, page: 2 }, datasets: [dataset('second')] });
+    expect(currentDatasets({ ...previous, ...updates }).map(({ id }) => id)).toEqual(['first', 'second']);
+  });
+});

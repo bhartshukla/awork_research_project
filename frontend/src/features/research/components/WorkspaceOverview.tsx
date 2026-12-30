@@ -1,3 +1,4 @@
+import { currentDatasets } from '../datasetResults';
 import { Link } from 'react-router-dom';
 
 import { Icon } from '../../../components/ui/Icon';
@@ -21,7 +22,8 @@ export function WorkspaceOverview({ session, retrievedCount }: { session: Resear
     .map(({ paperId }) => paperId)).size;
   const withFindings = new Set(session.evidence.filter(({ claimType, validationStatus }) =>
     validationStatus !== 'rejected' && claimType === 'Findings').map(({ paperId }) => paperId)).size;
-  const dataMatches = session.datasets.filter(({ topicMatch }) => topicMatch !== false).length;
+  const dataMatches = !session.datasetSearch?.topic || session.datasetSearch.topic === session.input.topic
+    ? currentDatasets(session).filter(({ topicMatch }) => topicMatch !== false).length : 0;
   const years = new Map<number, number>();
   for (const { year } of papers) {
     if (year) years.set(year, (years.get(year) ?? 0) + 1);

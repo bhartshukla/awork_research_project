@@ -143,6 +143,10 @@ _SYNONYM_GROUPS: list[list[str]] = [
     ["crop yield", "crop yields", "agricultural yield", "crop productivity"],
     ["urban trees", "urban tree canopy", "urban forest", "urban forestry", "street trees"],
     ["heat exposure", "thermal exposure", "heat stress"],
+    ["school start times", "school start time", "school starting times", "school schedule"],
+    ["student sleep", "adolescent sleep", "sleep duration", "sleep timing"],
+    ["solar panel", "solar panels", "photovoltaic panel", "photovoltaic panels", "photovoltaic module", "photovoltaic modules", "pv modules"],
+    ["recycling", "recycle", "recycled", "material recovery", "end of life"],
     ["retrieval augmented generation", "retrieval-augmented generation", "rag"],
     ["evaluation", "evaluating", "benchmarking", "assessment"],
 ]

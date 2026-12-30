@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../../../components/ui/Icon';
 import { VirtualList } from '../../../components/ui/VirtualList';
 import { RetryNotice } from '../../../components/feedback/RetryNotice';
+import { currentDatasets, mergeDatasetResults } from '../datasetResults';
 import { searchDatasets } from '../api/datasetApi';
 import type { DatasetRecord, ResearchSession } from '../session/types';
 import { shortExtract, SourceLink } from './CoreAnalysis';
@@ -57,6 +58,8 @@ function DatasetCard({ dataset, saved, onSave }: { dataset: DatasetRecord; saved
 export function DatasetDiscovery({ session, update }: { session: ResearchSession; update: AnalysisUpdate }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [topic, setTopic] = useState(session.datasetSearch?.topic ?? session.input.topic);
+  const sameTopic = topic.trim() === session.input.topic;
   const [gapId, setGapId] = useState(session.datasetSearch?.gapId ?? '');
   const [shortlistOnly, setShortlistOnly] = useState(false);
   const [includeBroader, setIncludeBroader] = useState(false);
@@ -67,37 +70,22 @@ export function DatasetDiscovery({ session, update }: { session: ResearchSession
   useEffect(() => () => active.current?.abort(), [session.id, corpus?.corpusId]);
 
   async function search(page: number) {
-    if (!corpus || busy) return;
+    const query = topic.trim();
+    if (query.length < 2 || active.current) return;
     lastPage.current = page;
     const controller = new AbortController();
     active.current = controller;
     setBusy(true);
     setError('');
     try {
-      const results = await searchDatasets(session, page, controller.signal, gapId || undefined);
+      const results = await searchDatasets(session, page, controller.signal, sameTopic ? gapId || undefined : undefined, query);
       if (controller.signal.aborted) return;
       const succeeded = results.state.statuses.some((status) => status.status === 'ok');
       if (!succeeded) {
         setError('The repositories did not complete this search. Any earlier dataset results are still available.');
       }
-      await update((current) => {
-        if (!succeeded && page > 1) return {};
-        const citedIds = new Set([...current.chat.flatMap(({ sourceIds }) => sourceIds), ...(current.datasetShortlist ?? [])]);
-        const prior = new Map(current.datasets.map((dataset) => [dataset.doi ?? dataset.id, dataset]));
-        const retained = page > 1 || results.state.statuses.some((status) => status.status !== 'ok')
-          ? current.datasets : current.datasets.filter(({ id }) => citedIds.has(id));
-        const merged = new Map(retained.map((dataset) => [dataset.doi ?? dataset.id, dataset]));
-        for (const dataset of results.datasets) {
-          const key = dataset.doi ?? dataset.id;
-          const existing = prior.get(key);
-          merged.set(key, existing && citedIds.has(existing.id) ? { ...existing, matchedTerms: dataset.matchedTerms, topicMatch: dataset.topicMatch } : dataset);
-        }
-        return {
-          datasets: [...merged.values()].sort((a, b) => Number(b.topicMatch === true) - Number(a.topicMatch === true) ||
-            (b.matchedTerms?.length ?? 0) - (a.matchedTerms?.length ?? 0)),
-          datasetSearch: { ...results.state, gapId: gapId || undefined },
-        };
-      });
+      if (succeeded) await update((current) => mergeDatasetResults(current, results,
+        sameTopic ? gapId || undefined : undefined));
     } catch (failure) {
       if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : 'Dataset search failed.');
     } finally {
@@ -109,25 +97,32 @@ export function DatasetDiscovery({ session, update }: { session: ResearchSession
   }
 
   const state = session.datasetSearch;
-  const datasets = session.datasets.filter((dataset) =>
-    shortlistOnly ? session.datasetShortlist?.includes(dataset.id) : includeBroader || dataset.topicMatch !== false);
-  const reviewedCount = session.datasets.filter((dataset) => dataset.topicMatch === false).length;
+  const searchResults = currentDatasets(session);
+  const datasets = shortlistOnly ? session.datasets.filter(({ id }) => session.datasetShortlist?.includes(id)) :
+    searchResults.filter((dataset) => includeBroader || dataset.topicMatch !== false);
+  const reviewedCount = searchResults.filter((dataset) => dataset.topicMatch === false).length;
   return <div className="space-y-3">
     <p className="text-sm leading-6 text-muted">Search for datasets related to your topic. Open the source to check licensing and what the data covers.</p>
-    {corpus && <div className="flex flex-wrap items-end gap-3">
-      {session.gaps.some(({ status }) => status !== 'rejected') && <label className="text-sm">Gap to investigate
+    <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => {
+      event.preventDefault(); setLimit(8); void search(1);
+    }}>
+      <label className="min-w-0 basis-full text-sm font-medium sm:basis-auto sm:grow">Dataset topic
+        <input className="field-input mt-1" required minLength={2} maxLength={300} value={topic}
+          onChange={(event) => setTopic(event.target.value)} disabled={busy} />
+      </label>
+      {sameTopic && session.gaps.some(({ status }) => status !== 'rejected') && <label className="text-sm">Gap to investigate
         <select className="field-input mt-1 max-w-72" value={gapId} disabled={busy} onChange={(event) => setGapId(event.target.value)}>
           <option value="">Use topic terms</option>
           {session.gaps.filter(({ status }) => status !== 'rejected').map((gap) => <option value={gap.id} key={gap.id}>{gap.title}</option>)}
         </select>
       </label>}
-      <button className="btn-primary gap-2" type="button" aria-busy={busy} onClick={() => { setLimit(8); void search(1); }} disabled={busy || session.status === 'retrieving'}>
+      <button className="btn-primary gap-2" type="submit" aria-busy={busy} disabled={busy || topic.trim().length < 2 || session.status === 'retrieving'}>
         <Icon name={busy ? 'loader-4-line' : 'search-line'} /> {busy ? 'Searching repositories…' : 'Search datasets'}
       </button>
       {busy && <button className="btn-secondary" type="button" onClick={() => active.current?.abort()}>Cancel</button>}
-    </div>}
+    </form>
     {error && <RetryNotice message={error} onRetry={() => void search(lastPage.current)} disabled={busy || session.status === 'retrieving'} />}
-    {!corpus && <p className="text-sm text-muted">Run literature retrieval to begin dataset discovery for this session.</p>}
+    {state?.topic && <p className="result-meta">Results for {state.topic}</p>}
     {state && <details className="see-more text-sm">
       <summary>See more about this search <Icon name="arrow-down-s-line" /></summary>
       <ul className="mt-2 space-y-1 text-muted">{state.statuses.map((status) => <li key={status.repository}>
@@ -151,7 +146,7 @@ export function DatasetDiscovery({ session, update }: { session: ResearchSession
       })} />}
     </VirtualList>
     {datasets.length > limit && <button className="btn-secondary" type="button" onClick={() => setLimit(limit + 8)}>See more datasets</button>}
-    {datasets.length <= limit && state && state.page < 5 && state.statuses.some(({ hasMore }) => hasMore) && (state.gapId ?? '') === gapId &&
+    {datasets.length <= limit && state && state.page < 5 && state.statuses.some(({ hasMore }) => hasMore) && (state.gapId ?? '') === (sameTopic ? gapId : '') && (state.topic ?? session.input.topic) === topic.trim() &&
       <button className="btn-secondary" type="button" disabled={busy || session.status === 'retrieving'}
         onClick={() => void search(state.page + 1)}>Load more datasets</button>}
   </div>;

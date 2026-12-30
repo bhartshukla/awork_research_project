@@ -786,6 +786,8 @@ export function readDatasetSearch(value: unknown): DatasetSearchState | undefine
     query: value.query,
     page: value.page,
     gapId: typeof value.gapId === 'string' ? value.gapId : undefined,
+    topic: typeof value.topic === 'string' ? value.topic : undefined,
+    resultIds: Array.isArray(value.resultIds) ? value.resultIds.filter((id): id is string => typeof id === 'string') : undefined,
     retrievedAt: value.retrievedAt,
     statuses: value.statuses.filter(isRecord).map((status) => ({
       repository: text(status.repository),

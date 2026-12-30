@@ -66,9 +66,9 @@ export function applyLiteratureResponse(
     comparisons: [],
     selectedPaperIds: undefined,
     savedGapIds: [],
-    datasets: [],
-    datasetSearch: undefined,
-    datasetShortlist: [],
+    datasets: session.datasets,
+    datasetSearch: session.datasetSearch,
+    datasetShortlist: session.datasetShortlist,
     chat: [],
   };
 }

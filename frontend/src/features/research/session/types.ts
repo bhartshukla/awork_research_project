@@ -450,6 +450,8 @@ export interface DatasetSearchState {
   query: string;
   page: number;
   gapId?: string;
+  topic?: string;
+  resultIds?: string[];
   retrievedAt: string;
   statuses: DatasetStatus[];
 }

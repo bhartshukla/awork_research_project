@@ -97,7 +97,7 @@ def size(value: Any) -> int | None:
 
 
 def record(repository: Repository, identifier: Any, name: Any, url: Any, **fields: Any) -> Dataset | None:
-    actual_name = clean_text(name) if isinstance(name, str) else None
+    actual_name = strip_markup(name) if isinstance(name, str) else None
     actual_url = None
     if isinstance(url, str):
         try:
@@ -296,17 +296,68 @@ class DatasetCatalog:
         subject_terms = [term for term in topic_terms if term not in {
             "prediction", "predictions", "predicting", "evaluation", "benchmarking",
             "assessment", "modeling", "modelling", "forecasting", "optimization",
+            "method", "methods", "approach", "approaches",
         }] or topic_terms
         hub_query = next((term for term in subject_terms if " " in term), None) or " ".join(subject_terms[:2]) or query
+        compact_query = " ".join(subject_terms)
+
+        def assess(dataset: Dataset) -> tuple[int, int, int]:
+            title = normalize_for_match(dataset.name)
+            summary = normalize_for_match(dataset.description)
+            tags = normalize_for_match(" ".join(dataset.subjects))
+            title_count = 0
+            named_subject = False
+            actual_matches = []
+            for term in subject_terms:
+                variants = [normalize_for_match(variant) for variant in [term, *plan.synonyms.get(term, [])]]
+                variants = [candidate for variant in variants for candidate in (
+                    variant, variant + "s" if not variant.endswith("s") else variant.rstrip("s"),
+                ) if candidate]
+                if any(f" {variant} " in f" {title} " for variant in variants):
+                    title_count += 1
+                    actual_matches.append(term)
+                elif any(f" {variant} " in f" {tags} " for variant in variants):
+                    named_subject = True
+                    actual_matches.append(term)
+                elif any(f" {variant} " in f" {summary} " for variant in variants):
+                    actual_matches.append(term)
+            # A topic mentioned only in the description may be background or a cited resource.
+            dataset.topic_match = bool(subject_terms) and (title_count > 0 or named_subject) and (
+                len(actual_matches) / len(subject_terms) >= 0.8
+            )
+            dataset.missing_topic_terms = sorted(set(subject_terms) - set(actual_matches))
+            all_text = f" {title} {summary} {tags} "
+            dataset.matched_terms = sorted(set(actual_matches) | {
+                term for term in terms if normalize_for_match(term) and f" {normalize_for_match(term)} " in all_text
+            })
+            return int(dataset.topic_match), title_count, len(dataset.matched_terms)
 
         async def run(repository, normalize):
             if repository == "Kaggle" and not self.settings.kaggle_api_token:
                 return [], DatasetStatus(repository=repository, status="not_configured", message="Set KAGGLE_API_TOKEN on the backend.")
             try:
+                primary = hub_query if repository == "Hugging Face" else query
                 async with asyncio.timeout(self.settings.search_deadline_seconds):
                     async with self.semaphore:
-                        raw = await self.fetch(repository, hub_query if repository == "Hugging Face" else query, request.page)
+                        raw = await self.fetch(repository, primary, request.page)
                 datasets = [dataset for item in raw if (dataset := normalize(item)) is not None]
+                for dataset in datasets:
+                    assess(dataset)
+                if request.page == 1 and compact_query and compact_query.casefold() != primary.casefold() and not any(
+                    dataset.topic_match for dataset in datasets
+                ):
+                    try:
+                        async with asyncio.timeout(min(8, self.settings.search_deadline_seconds)):
+                            async with self.semaphore:
+                                supplemental = await self.fetch(repository, compact_query, 1)
+                        for item in supplemental:
+                            if (dataset := normalize(item)) is not None:
+                                assess(dataset)
+                                if dataset.topic_match:
+                                    datasets.append(dataset)
+                    except (ProviderError, TimeoutError, TypeError, ValueError):
+                        # Preserve the repository's primary response when the supplemental query fails.
+                        pass
                 return datasets, DatasetStatus(repository=repository, status="ok", message="Repository responded.",
                                                count=len(datasets), has_more=len(raw) >= PAGE_SIZE)
             except ProviderError as error:
@@ -322,29 +373,11 @@ class DatasetCatalog:
         best: dict[str, tuple[tuple[int, int, int], Dataset]] = {}
         for datasets, _ in results:
             for dataset in datasets:
-                title = normalize_for_match(dataset.name)
-                summary = normalize_for_match(dataset.description)
-                tags = normalize_for_match(" ".join(dataset.subjects))
-                actual_matches = []
-                title_count = 0
-                for term in subject_terms:
-                    variants = [normalize_for_match(variant) for variant in [term, *plan.synonyms.get(term, [])]]
-                    variants = [candidate for variant in variants for candidate in (
-                        variant, variant + "s" if not variant.endswith("s") else variant.rstrip("s"),
-                    ) if candidate]
-                    if any(f" {variant} " in f" {title} " for variant in variants):
-                        title_count += 1
-                        actual_matches.append(term)
-                    elif any(f" {variant} " in f" {summary} " for variant in variants):
-                        actual_matches.append(term)
-                dataset.topic_match = bool(subject_terms) and len(actual_matches) / len(subject_terms) >= 0.8
-                dataset.missing_topic_terms = sorted(set(subject_terms) - set(actual_matches))
-                all_text = f" {title} {summary} {tags} "
-                dataset.matched_terms = sorted(set(actual_matches) | {
-                    term for term in terms if normalize_for_match(term) and f" {normalize_for_match(term)} " in all_text
-                })
-                ranking = (int(dataset.topic_match), title_count, len(dataset.matched_terms))
+                ranking = assess(dataset)
                 identity = dataset.doi or dataset.id
+                mendeley = re.fullmatch(r"(10\.17632/[a-z0-9]+)(?:\.\d+)?", dataset.doi or "")
+                if mendeley:
+                    identity = f"{mendeley[1]}:{normalize_for_match(dataset.name)}"
                 existing = best.get(identity)
                 if existing is None or ranking > existing[0]:
                     best[identity] = (ranking, dataset)
