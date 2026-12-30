@@ -106,15 +106,25 @@ export function TopicExplorer({ view, onNavigate }: { view?: ExplorationView; on
       setFollowUp(false);
     }
     setError('');
-    try {
-      const next = await exploreTopic(topic, selected, controller.signal, previous?.session);
+    function receive(next: Result) {
       if (controller.signal.aborted) return;
       if (previous) {
         const warnings = { ...previous.warnings };
-        if (retry) delete warnings[retry];
-        next.warnings = { ...warnings, ...next.warnings };
-      } else setQueried(selected);
-      setResult(next);
+        if (retry && next.completed.includes(retry)) delete warnings[retry];
+        setResult({
+          ...next,
+          warnings: { ...warnings, ...next.warnings },
+          completed: [...new Set([...previous.completed, ...next.completed])],
+        });
+      } else {
+        setQueried(selected);
+        setResult(next);
+      }
+    }
+    try {
+      const next = await exploreTopic(topic, selected, controller.signal, previous?.session, view ? undefined : receive);
+      if (controller.signal.aborted) return;
+      receive(next);
       if (view && !next.warnings[view]) await show(next.session, view);
     } catch (failure) {
       if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : 'Could not complete this search.');
@@ -161,15 +171,17 @@ export function TopicExplorer({ view, onNavigate }: { view?: ExplorationView; on
         {!view && <Link to="/research/new" className="see-more-link" onClick={onNavigate}>Start research</Link>}
       </div>
     </form>
-    {cancelled && !busy && <p className="result-meta" role="status">Search cancelled.</p>}
-    {busy && <p className="result-meta" role="status">{opening ? 'Opening the workspace…' : 'Searching public sources and checking topic relevance.'}</p>}
+    <p className={busy || cancelled ? 'result-meta' : 'sr-only'} role="status" aria-atomic="true">
+      {opening ? 'Opening the workspace…' : busy ? 'Searching public sources and checking topic relevance.'
+        : cancelled ? 'Search cancelled.' : available ? 'Search results are available.' : ''}
+    </p>
     {error && <RetryNotice message={error} disabled={busy || Boolean(opening)} onRetry={() => {
       if (result && failedOpen) void show(result.session, failedOpen);
       else void search();
     }} />}
-    {available && <div aria-live="polite" className="space-y-2">
+    {available && <div className="space-y-2">
       {!view && <p className="font-medium">{available.input.topic}</p>}
-      {queried.map((selected) => result.warnings[selected]
+      {queried.filter((selected) => result.completed.includes(selected)).map((selected) => result.warnings[selected]
         ? <section key={selected} className="pt-2">
           {!view && <h3 className="text-sm font-bold">{selected === 'papers' ? 'Research papers'
             : explorationOptions.find(({ id }) => id === selected)?.label}</h3>}
@@ -177,11 +189,11 @@ export function TopicExplorer({ view, onNavigate }: { view?: ExplorationView; on
         </section>
         : <div key={selected}>
           {!view && <ResultSummary session={available} view={selected} />}
-          <button type="button" className="see-more-link" disabled={Boolean(opening)}
+          <button type="button" className="see-more-link" disabled={busy || Boolean(opening)}
             onClick={() => void show(result.session, selected)}>See more {selected === 'gaps' ? 'research gaps' : selected}
             <Icon name="arrow-right-line" /></button>
         </div>)}
-      {!view && queried.some((selected) => !result.warnings[selected]) &&
+      {!view && !busy && result.completed.some((selected) => !result.warnings[selected]) &&
         <details key={available.id} className="see-more" onToggle={(event) => setFollowUp(event.currentTarget.open)}>
           <summary>Ask a follow-up <Icon name="arrow-down-s-line" /></summary>
           {followUp && <ResearchAssistant key={available.id} session={available} update={async (change) => {

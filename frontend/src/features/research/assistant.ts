@@ -17,13 +17,19 @@ function overlap(query: string[], contents: string) {
   return query.filter((word) => terms.has(word)).length;
 }
 
+export function assistantIntent(session: ResearchSession, prompt: string) {
+  const lastQuestion = [...session.chat].reverse().find((message) => message.role === 'user')?.content ?? '';
+  const isFollowUp = /\b(this|that|those|these|it|its|they|their|above|more|support it|licen[sc]e|file format)\b/i.test(prompt);
+  const explicitIntent = asksAboutGaps(prompt) || /\b(?:datasets?|findings?|results?|methods?|methodology|compare|study design)\b/i.test(prompt);
+  const intent = isFollowUp && !explicitIntent ? `${prompt} ${lastQuestion}` : prompt;
+  const gapQuestion = asksAboutGaps(intent);
+  return { intent, isFollowUp, explicitIntent, gapQuestion, datasetQuestion: /\bdatasets?\b/i.test(intent) && !gapQuestion };
+}
+
 export function answerFromSession(session: ResearchSession, prompt: string): ChatMessage {
   const papers = session.corpus?.papers ?? [];
   const previous = [...session.chat].reverse().find((message) => message.role === 'assistant');
-  const lastQuestion = [...session.chat].reverse().find((message) => message.role === 'user')?.content ?? '';
-  const isFollowUp = /\b(this|that|those|these|it|they|above|more|support it)\b/i.test(prompt);
-  const explicitIntent = asksAboutGaps(prompt) || /\b(?:datasets?|findings?|results?|methods?|methodology|compare|study design)\b/i.test(prompt);
-  const intent = isFollowUp && !explicitIntent ? `${prompt} ${lastQuestion}` : prompt;
+  const { intent, isFollowUp, explicitIntent, datasetQuestion } = assistantIntent(session, prompt);
   const userTerms = words(prompt);
   const create = (content: string, sourceIds: string[] = []): ChatMessage => ({
     id: createLocalId('message'), role: 'assistant', content, createdAt: new Date().toISOString(), sourceIds,
@@ -31,18 +37,23 @@ export function answerFromSession(session: ResearchSession, prompt: string): Cha
 
   if (isChatGreeting(prompt)) return create(`I can look for research gaps, compare study methods, and find datasets for “${session.input.topic}”. What would you like to investigate?`);
 
-  if (/\bdatasets?\b/i.test(intent) && !asksAboutGaps(intent)) {
-    const matches = (session.datasetSearch?.topic && session.datasetSearch.topic !== session.input.topic
-      ? [] : currentDatasets(session)).filter((record) => record.topicMatch !== false ||
-      prompt.toLowerCase().includes(record.name.toLowerCase()) || session.datasetShortlist?.includes(record.id))
+  if (datasetQuestion) {
+    const priorIds = new Set(isFollowUp && !explicitIntent ? previous?.sourceIds : []);
+    const cited = session.datasets.filter(({ id }) => priorIds.has(id));
+    const current = session.datasetSearch?.topic && session.datasetSearch.topic !== session.input.topic
+      ? [] : currentDatasets(session);
+    const matches = (cited.length ? cited : current.filter((record) => record.topicMatch !== false ||
+      prompt.toLowerCase().includes(record.name.toLowerCase()) || session.datasetShortlist?.includes(record.id)))
       .map((record) => ({ record, score: overlap(userTerms, `${record.name} ${record.description ?? ''}`) }))
       .sort((a, b) => b.score - a.score || (b.record.matchedTerms?.length ?? 0) - (a.record.matchedTerms?.length ?? 0))
       .slice(0, 3).map(({ record }) => record);
     return matches.length
       ? create(matches.map((dataset) =>
-        `${dataset.name} (${dataset.repository}). ${dataset.matchedTerms?.length ? `Matches ${dataset.matchedTerms.join(', ')}.` : 'Topic term match unavailable.'} License: ${dataset.license ?? 'unknown'}.`
+        `${dataset.name} (${dataset.repository}). License: ${dataset.license ?? 'unreported'}.${dataset.restrictions ? ` Access: ${dataset.restrictions}.` : ''}${dataset.formats?.length ? ` Formats: ${dataset.formats.join(', ')}.` : ''}${dataset.missingTopicTerms?.length ? ` Metadata does not cover: ${dataset.missingTopicTerms.join(', ')}.` : ''}`
       ).join('\n\n') + '\n\nCheck the linked documentation before assessing suitability.', matches.map(({ id }) => id))
-      : create('This session has no dataset records yet. Run Dataset Discovery to retrieve repository metadata.');
+      : create(session.datasetSearch?.topic === session.input.topic
+        ? 'The repositories did not return a close dataset for this topic. Open Dataset Discovery to review broader results and the missing topic terms.'
+        : 'Search Dataset Discovery for this topic to retrieve repository records.');
   }
 
   if (!papers.length) return create(`This session has no papers yet for “${session.input.topic}”. Current status: ${session.status.replace(/_/g, ' ')}.`);

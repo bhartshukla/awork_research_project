@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
+import axe from 'axe-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import App from '../App';
@@ -58,6 +59,11 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL, options?: RequestInit) 
       return apiErrorResponse(503, 'catalog_unavailable', 'Dataset catalogs are temporarily unavailable.');
     }
     const { topic } = JSON.parse(String(options?.body));
+    if (topic === 'Slow dataset catalog') {
+      return new Promise<Response>((_, reject) => {
+        options?.signal?.addEventListener('abort', () => reject(options.signal?.reason), { once: true });
+      });
+    }
     return jsonResponse({
       query: topic, page: 1, retrievedAt: FIXED_NOW,
       statuses: [{ repository: 'Zenodo', status: 'ok', count: 1, hasMore: false }],
@@ -109,6 +115,33 @@ function seedSession(topic: string, updatedAt: string, withChat = false) {
 }
 
 describe('landing page and public navigation', () => {
+  it('passes automated accessibility checks on the landing page and chatbot steps', async () => {
+    const user = userEvent.setup();
+    const { container } = renderApp();
+    const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    const options: axe.RunOptions = {
+      runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'],
+      // JSDOM has no rendered color surface. Contrast is checked in the browser.
+      rules: { 'color-contrast': { enabled: false } },
+    };
+    const check = async (root: HTMLElement) => {
+      const report = await axe.run(root, options);
+      expect(report.violations.map(({ id, nodes }) => [id, nodes.map(({ target }) => target)])).toEqual([]);
+    };
+    try {
+      await check(container);
+      await user.click(screen.getByRole('button', { name: 'Open research assistant' }));
+      const dialog = screen.getByRole('dialog', { name: 'Research assistant' });
+      await check(dialog);
+      const wizard = within(dialog);
+      await user.type(wizard.getByRole('textbox', { name: 'Research topic' }), 'Urban heat');
+      await user.click(wizard.getByRole('button', { name: 'Continue' }));
+      await check(dialog);
+    } finally {
+      canvas.mockRestore();
+    }
+  }, 15000);
+
   it('opens the floating assistant and restores focus when dismissed by Escape', async () => {
     const user = userEvent.setup();
     renderApp();
@@ -193,6 +226,23 @@ describe('landing page and public navigation', () => {
     expect(await panel.findByText('Search cancelled.')).toBeVisible();
     expect(panel.getByRole('checkbox', { name: 'Research papers' })).toBeChecked();
     expect(panel.getByRole('button', { name: 'Search' })).toBeEnabled();
+  });
+
+  it('shows completed papers before a slow dataset search and keeps them after cancellation', async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await user.click(screen.getByRole('button', { name: 'Open research assistant' }));
+    const panel = within(screen.getByRole('dialog', { name: 'Research assistant' }));
+    await user.type(panel.getByRole('textbox', { name: 'Research topic' }), 'Slow dataset catalog');
+    await user.click(panel.getByRole('button', { name: 'Continue' }));
+    await user.click(panel.getByRole('checkbox', { name: 'Research papers' }));
+    await user.click(panel.getByRole('checkbox', { name: 'Datasets' }));
+    await user.click(panel.getByRole('button', { name: 'Search' }));
+    const papers = await panel.findByRole('button', { name: 'See more papers' });
+    expect(papers).toBeDisabled();
+    await user.click(panel.getByRole('button', { name: 'Cancel' }));
+    expect(papers).toBeEnabled();
+    expect(panel.queryByRole('button', { name: 'See more datasets' })).toBeNull();
   });
 
   it('renders the required headline, primary navigation and topic entry', () => {

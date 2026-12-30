@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { answerFromSession, assistantIntent } from '../features/research/assistant';
 
 import { currentDatasets, mergeDatasetResults } from '../features/research/datasetResults';
 import { describeGap } from '../features/research/gapPresentation';
@@ -7,6 +8,19 @@ import { migrateSession } from '../features/research/session/sessionMigrations';
 import type { DatasetRecord, EvidenceRecord, ResearchGapRecord } from '../features/research/session/types';
 
 const now = '2026-01-01T00:00:00Z';
+
+it('uses the previously cited dataset to answer a licensing follow-up', () => {
+  const session = createSessionFromInput({ topic: 'Forest cover' }, now);
+  session.datasets = [{ ...dataset('Forest cover measurements'), license: 'CC BY 4.0' }, dataset('Other forest record')];
+  session.chat = [
+    { id: 'question', role: 'user', content: 'Find datasets', sourceIds: [], createdAt: now },
+    { id: 'answer', role: 'assistant', content: 'Found one record.', sourceIds: [session.datasets[0].id], createdAt: now },
+  ];
+  expect(assistantIntent(session, 'What is its license?').datasetQuestion).toBe(true);
+  expect(answerFromSession(session, 'What is its license?')).toMatchObject({
+    sourceIds: [session.datasets[0].id], content: expect.stringContaining('CC BY 4.0'),
+  });
+});
 
 function dataset(id: string): DatasetRecord {
   return { id, name: id, repository: 'Zenodo', topicMatch: true, sourceUrl: null, description: null, license: null };
@@ -49,6 +63,18 @@ describe('gap presentation', () => {
 });
 
 describe('dataset topic isolation', () => {
+  it('hides duplicate versions in search without dropping cited records', () => {
+    const session = createSessionFromInput({ topic: 'Crop yield' }, now);
+    const family = '10.5281/zenodo.100';
+    session.datasets = [
+      { ...dataset('current'), doi: '10.5281/zenodo.102', versionFamily: family },
+      { ...dataset('cited'), doi: '10.5281/zenodo.101', versionFamily: family },
+    ];
+    session.chat = [{ id: 'message', role: 'assistant', content: 'Cited earlier version', sourceIds: ['cited'], createdAt: now }];
+    expect(currentDatasets(session).map(({ id }) => id)).toEqual(['current']);
+    expect(migrateSession(session)?.datasets.map(({ id, versionFamily }) => [id, versionFamily]))
+      .toEqual([['current', family], ['cited', family]]);
+  });
   it('keeps cited and shortlisted records available while changing visible results', () => {
     const session = createSessionFromInput({ topic: 'Rainfall' }, now);
     const first = { ...session, datasets: [dataset('retained'), dataset('discarded')], datasetShortlist: ['retained'] };

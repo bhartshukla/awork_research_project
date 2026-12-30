@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Icon } from '../../../components/ui/Icon';
 import { RetryNotice } from '../../../components/feedback/RetryNotice';
 import { getAssistantStatus, rankEvidence } from '../api/assistantApi';
-import { answerFromSession, asksAboutGaps, isChatGreeting } from '../assistant';
+import { answerFromSession, assistantIntent, isChatGreeting } from '../assistant';
 import { mergeDatasetResults } from '../datasetResults';
 import { searchDatasets } from '../api/datasetApi';
 import { retrieveReviewSources } from '../sourceReview';
@@ -61,8 +61,7 @@ export function ResearchAssistant({ session, update }: {
     try {
       const local = answerFromSession(session, trimmed);
       const fresh = /\b(?:find|search|look up|look for|refresh|check online)\b/i.test(trimmed);
-      const gapQuestion = asksAboutGaps(trimmed);
-      const datasetQuestion = /\bdatasets?\b/i.test(trimmed) && !gapQuestion;
+      const { gapQuestion, datasetQuestion } = assistantIntent(session, trimmed);
       const needsLiveSearch = !isChatGreeting(trimmed) && (fresh || !local.sourceIds.length);
       const [review, datasetResult] = await Promise.all([
         !datasetQuestion && needsLiveSearch ? retrieveReviewSources(session, controller.signal, gapQuestion ? 'gaps' : 'topic') : undefined,
@@ -76,19 +75,29 @@ export function ResearchAssistant({ session, update }: {
       }
       const prepared = activeTopicResults({ ...session, ...sourcesFor(session) });
       let selectedIds: string[] = [];
-      const useModel = !isChatGreeting(trimmed) && runtime?.available && (runtime.provider === 'ollama' || remoteOptIn);
+      const useModel = !datasetQuestion && !isChatGreeting(trimmed) && runtime?.available && (runtime.provider === 'ollama' || remoteOptIn);
       if (useModel) {
         try {
           const grounded = answerFromSession(prepared, trimmed);
           const rejected = new Set(prepared.gaps.filter(({ status }) => status === 'rejected').flatMap(({ evidenceIds }) => evidenceIds));
           const terms = trimmed.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [];
-          const selected = prepared.evidence.filter(({ id, claimType }) => !rejected.has(id) &&
+          const rankedItems = prepared.evidence.filter(({ id, claimType, excerpt, sourceUrl, validationStatus }) =>
+            excerpt && sourceUrl && validationStatus !== 'rejected' && !rejected.has(id) &&
             (!gapQuestion || claimType.startsWith('Author-reported')))
             .map((item) => ({
               item, score: Number(grounded.sourceIds.includes(item.id)) * 10 +
                 terms.filter((term) => item.excerpt?.toLowerCase().includes(term)).length,
             }))
-            .sort((a, b) => b.score - a.score).map(({ item }) => item);
+            .sort((a, b) => b.score - a.score);
+          const byPaper = new Map<string, number>();
+          const selected = [];
+          for (const { item } of rankedItems) {
+            const count = byPaper.get(item.paperId) ?? 0;
+            if (count >= 2) continue;
+            byPaper.set(item.paperId, count + 1);
+            selected.push(item);
+            if (selected.length >= 8) break;
+          }
           const result = await rankEvidence(trimmed, selected, controller.signal);
           selectedIds = result.ids;
           if (['unavailable', 'busy', 'model_missing'].includes(result.status)) {

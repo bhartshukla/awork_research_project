@@ -646,11 +646,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const now = new Date().toISOString();
       const updated = applyLiteratureResponse(working, response, now);
       await persistSettled(updated);
-      try {
-        await refreshHistory(updated.id);
-      } catch {
-        // History refresh is non-critical.
-      }
       if (mountedRef.current && runIdRef.current === runId) {
         setRetrieval((prevRuntime) => ({
           ...prevRuntime,
@@ -659,6 +654,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           requestId: response.requestId,
           error: null,
         }));
+      }
+      try {
+        await refreshHistory(updated.id);
+      } catch {
+        // History refresh is non-critical.
       }
       finish();
       return updated;
