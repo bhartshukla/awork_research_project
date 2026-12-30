@@ -4,8 +4,8 @@ import { Logo } from '../ui/Logo';
 import { Icon } from '../ui/Icon';
 
 const linkGroups = [
-  { title: 'Explore', links: [['Home', '/'], ['How to use', '/#how-it-works'], ['Discover Research', '/discover']] },
-  { title: 'Awork.Re', links: [['About us', '/#about'], ['Research audiences', '/#for-you'], ['Contact', '/#contact']] },
+  { title: 'Information', links: [['Home', '/'], ['About us', '/#about'], ['How to use', '/#how-it-works'], ['Research audiences', '/#for-you']] },
+  { title: 'Helpful links', links: [['Discover Research', '/discover'], ['Find research gaps', '/research/gaps'], ['Find datasets', '/research/datasets'], ['FAQ', '/#faq'], ['Contact', '/#contact']] },
 ];
 
 const externalProfiles = [
@@ -23,30 +23,51 @@ const externalProfiles = [
 });
 
 export function SiteFooter() {
+  function backToTop() {
+    document.getElementById('main-content')?.focus({ preventScroll: true });
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top: 0, behavior: reduceMotion ? 'instant' : 'smooth' });
+  }
+
   return <footer className="site-footer">
-    <div className="container-page footer-grid">
-      <div className="footer-brand-panel" data-landing-reveal>
-        <Logo />
-        <div>
-          <p className="footer-brand-line">Find the right research.<br />See what’s missing.</p>
-          <p className="footer-brand-description">Explore public academic records and follow links to their original sources.</p>
+    <div className="container-page">
+      <div className="footer-grid">
+        <div className="footer-brand-details" data-landing-reveal>
+          <div>
+            <Logo />
+            <p>Find the right research. See what’s missing.</p>
+          </div>
+          <div>
+            <h2>About us</h2>
+            <p>Explore public academic records and follow links to their original sources.</p>
+          </div>
+          <div>
+            <h2>Contact us</h2>
+            <Link to="/#contact" className="footer-contact"><Icon name="mail-line" /> Send us a message</Link>
+          </div>
         </div>
+        <nav className="footer-links" aria-label="Footer" data-landing-reveal>
+          {linkGroups.map(({ title, links }) => <div key={title}>
+            <h2>{title}</h2>
+            <ul>{links.map(([label, path]) => <li key={path}><Link to={path}>{label}</Link></li>)}</ul>
+          </div>)}
+        </nav>
+        <div className="footer-actions" data-landing-reveal>
+          <div>
+            <h2>Start your research</h2>
+            <Link to="/research/new" className="btn-primary gap-2">Start research <Icon name="arrow-right-line" /></Link>
+          </div>
+          <button type="button" className="footer-back-to-top" onClick={backToTop} aria-label="Back to top" title="Back to top">
+            <Icon name="arrow-up-s-line" />
+          </button>
+        </div>
+      </div>
+      <div className="footer-signoff">
         <nav className="footer-social" aria-label="Social media">
           {externalProfiles.map(({ label, url, icon }) => <a key={label} href={url} target="_blank" rel="noreferrer"
             aria-label={label} title={label}><Icon name={icon} /></a>)}
         </nav>
-      </div>
-      <div className="footer-info-panel" data-landing-reveal>
-        <nav className="footer-links" aria-label="Footer">
-          {linkGroups.map(({ title, links }) => <div key={title}>
-            <p>{title}</p>
-            <ul>{links.map(([label, path]) => <li key={path}><Link to={path}>{label}</Link></li>)}</ul>
-          </div>)}
-        </nav>
-        <div className="footer-signoff">
-          <small>© {new Date().getFullYear()} Awork.Re</small>
-          <Link to="/research/new" className="btn-primary gap-2">Start research <Icon name="arrow-right-line" /></Link>
-        </div>
+        <small>© {new Date().getFullYear()} Awork.Re</small>
       </div>
     </div>
   </footer>;
