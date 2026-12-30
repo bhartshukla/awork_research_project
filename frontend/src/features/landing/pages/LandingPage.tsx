@@ -86,14 +86,11 @@ export function LandingPage() {
         {topicError && <p id="hero-topic-error" role="alert" className="mt-3 text-sm text-danger">{topicError}</p>}
         {error && <RetryNotice message={error} onRetry={() => searchForm.current?.requestSubmit()} disabled={busy} />}
         <div className="hero-examples" data-landing-reveal>
-          <div className="hero-example-list">
-            {examples.map((example) => <button type="button" key={example} onClick={() => {
-              setTopic(example);
-              setTopicError('');
-              topicInput.current?.focus();
-            }}><span>{example}</span><Icon name="search-line" /></button>)}
-          </div>
-          <p>Try a topic</p>
+          {examples.map((example) => <button type="button" key={example} onClick={() => {
+            setTopic(example);
+            setTopicError('');
+            topicInput.current?.focus();
+          }}>{example}</button>)}
         </div>
         <div className="hero-links" data-landing-reveal>
           {activeSession?.input.topic && <Link to="/research/workspace">Resume your last analysis</Link>}
