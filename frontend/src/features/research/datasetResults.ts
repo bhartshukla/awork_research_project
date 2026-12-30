@@ -3,9 +3,14 @@ import type { ResearchSession } from './session/types';
 
 export function currentDatasets(session: ResearchSession) {
   const resultIds = session.datasetSearch?.resultIds;
-  if (!resultIds) return session.datasets;
-  const ids = new Set(resultIds);
-  return session.datasets.filter(({ id }) => ids.has(id));
+  const ids = resultIds ? new Set(resultIds) : null;
+  const unique = new Map<string, ResearchSession['datasets'][number]>();
+  for (const dataset of session.datasets) {
+    if (ids && !ids.has(dataset.id)) continue;
+    const key = dataset.versionFamily ?? dataset.doi ?? dataset.id;
+    if (!unique.has(key)) unique.set(key, dataset);
+  }
+  return [...unique.values()];
 }
 
 export function mergeDatasetResults(session: ResearchSession, results: Awaited<ReturnType<typeof searchDatasets>>, gapId?: string) {

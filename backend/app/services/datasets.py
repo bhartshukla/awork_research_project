@@ -20,6 +20,20 @@ Repository = Literal["Zenodo", "Figshare", "Harvard Dataverse", "Hugging Face", 
 PAGE_SIZE = 10
 HUB_ID = re.compile(r"^[\w.-]+(?:/[\w.-]+)?$", re.ASCII)
 KAGGLE_ID = re.compile(r"^[\w.-]+/[\w.-]+$", re.ASCII)
+DATASET_PHRASES = (
+    ("school start times", ("school start time", "school starting time", "school schedule")),
+    ("student sleep", ("adolescent sleep", "sleep duration", "sleep timing")),
+    ("wheelchair users", ("wheelchair user", "wheelchair accessibility", "wheelchair access")),
+    ("public transit", ("public transportation", "public transport", "mass transit")),
+    ("flood mapping", ("flood extent", "flood inundation mapping", "inundation extent")),
+    ("satellite imagery", ("satellite images", "satellite observations", "remote sensing imagery")),
+    ("open educational resources", ("open textbooks", "open educational materials", "oer")),
+    ("textbook costs", ("textbook prices", "textbook savings", "textbook affordability")),
+    ("road traffic", ("road transport", "vehicle traffic", "traffic emissions")),
+    ("air quality", ("air pollution", "air pollutant concentrations", "ambient air pollution")),
+    ("income inequality", ("income disparities", "socioeconomic inequality", "income distribution")),
+    ("public library", ("public libraries", "municipal library", "municipal libraries")),
+)
 DOCUMENTED_FIELDS = {
     "variables": r"variables|features|data dictionary",
     "population": r"study population|population sampled|population",
@@ -51,6 +65,7 @@ class Dataset(CamelModel):
     size_bytes: int | None = None
     restrictions: str | None = None
     doi: str | None = None
+    version_family: str | None = None
     citation: str | None = None
     subjects: list[str] = Field(default_factory=list)
     matched_terms: list[str] = Field(default_factory=list)
@@ -131,6 +146,8 @@ def record(repository: Repository, identifier: Any, name: Any, url: Any, **field
         fields[key] = (strip_markup(raw) or "")[:4000] or None if isinstance(raw, str) else None
     raw_doi = fields.get("doi")
     fields["doi"] = normalize_doi(raw_doi) if isinstance(raw_doi, str) else None
+    family = fields.get("version_family")
+    fields["version_family"] = normalize_doi(family) if isinstance(family, str) else None
     return Dataset(id=f"{repository}:{identifier}", repository=repository, name=actual_name[:500],
                    source_url=actual_url, documented_fields=documented_fields, **fields)
 
@@ -150,7 +167,8 @@ def zenodo(item: dict[str, Any]) -> Dataset | None:
                   description=meta.get("description"), license=obj(meta.get("license")).get("id"),
                   creators=strings([entry.get("name") for entry in rows(meta.get("creators"))]),
                   published_at=meta.get("publication_date"), updated_at=item.get("updated"),
-                  restrictions=meta.get("access_right"), doi=meta.get("doi"), size_bytes=size_bytes,
+                  restrictions=meta.get("access_right"), doi=meta.get("doi"),
+                  version_family=item.get("conceptdoi"), size_bytes=size_bytes,
                   formats=formats, subjects=strings(meta.get("keywords")))
 
 
@@ -227,9 +245,15 @@ def datacite(item: dict[str, Any]) -> Dataset | None:
     publisher = meta.get("publisher")
     if isinstance(publisher, dict):
         publisher = publisher.get("name")
+    version_parents = {
+        normalize_doi(entry["relatedIdentifier"]) for entry in rows(meta.get("relatedIdentifiers"))
+        if entry.get("relationType") == "IsVersionOf" and entry.get("relatedIdentifierType") == "DOI"
+        and isinstance(entry.get("relatedIdentifier"), str)
+    } - {None}
     return record(
         "DataCite", doi, titles[0] if titles else None,
         meta.get("url") or f"https://doi.org/{quote(doi, safe='/')}", doi=doi,
+        version_family=next(iter(version_parents)) if len(version_parents) == 1 else None,
         description=descriptions[0] if descriptions else None,
         license=licenses[0] if licenses else None, restrictions=access[0] if access else None,
         publisher=clean_text(publisher)[:150] if isinstance(publisher, str) and clean_text(publisher) else None,
@@ -299,6 +323,18 @@ class DatasetCatalog:
             return DatasetResults(query="", page=request.page, datasets=[], statuses=[], retrieved_at=utc_now_iso())
         plan = expand_query(ResearchInput(topic=query))
         topic_terms = [concept.term for concept in plan.concepts if concept.source == "topic"]
+        synonyms = dict(plan.synonyms)
+        normalized_query = f" {normalize_for_match(query)} "
+        uses_dataset_phrases = False
+        for phrase, aliases in DATASET_PHRASES:
+            if f" {phrase} " not in normalized_query:
+                continue
+            uses_dataset_phrases = True
+            words = set(phrase.split())
+            family = set(aliases) | {phrase}
+            topic_terms = [term for term in topic_terms if term not in family and not set(term.split()) <= words]
+            topic_terms.append(phrase)
+            synonyms[phrase] = list(dict.fromkeys([*aliases, *synonyms.get(phrase, [])]))
         subject_terms = [term for term in topic_terms if term not in {
             "prediction", "predictions", "predicting", "evaluation", "benchmarking",
             "assessment", "modeling", "modelling", "forecasting", "optimization",
@@ -307,7 +343,11 @@ class DatasetCatalog:
         }] or topic_terms
         hub_query = next((term for term in subject_terms if " " in term), None) or " ".join(subject_terms[:2]) or query
         compact_query = " ".join(subject_terms)
-        synonym_query = " ".join(next(iter(plan.synonyms.get(term, [])), term) for term in subject_terms)
+        synonym_query = " ".join(next(iter(synonyms.get(term, [])), term) for term in subject_terms)
+        exact_facet_query = " AND ".join(
+            "(" + " OR ".join(f'"{variant}"' for variant in [term, *synonyms.get(term, [])][:4]) + ")"
+            for term in subject_terms
+        )
 
         def assess(dataset: Dataset) -> tuple[int, int, int]:
             title = normalize_for_match(dataset.name)
@@ -317,7 +357,7 @@ class DatasetCatalog:
             named_subject = False
             actual_matches = []
             for term in subject_terms:
-                variants = [normalize_for_match(variant) for variant in [term, *plan.synonyms.get(term, [])]]
+                variants = [normalize_for_match(variant) for variant in [term, *synonyms.get(term, [])]]
                 variants = [candidate for variant in variants for candidate in (
                     variant, variant + "s" if not variant.endswith("s") else variant.rstrip("s"),
                 ) if candidate]
@@ -351,10 +391,12 @@ class DatasetCatalog:
                         raw = await self.fetch(repository, primary, request.page)
                 datasets = [dataset for item in raw if (dataset := normalize(item)) is not None]
                 ranked = [(assess(dataset), dataset) for dataset in datasets]
-                alternative = next((candidate for candidate in (
-                    (next(iter(plan.synonyms.get(hub_query, [])), ""), compact_query, synonym_query)
-                    if repository == "Hugging Face" else (compact_query, synonym_query)
-                ) if candidate and candidate.casefold() != primary.casefold()), "")
+                alternatives = (synonym_query, compact_query) if uses_dataset_phrases else (compact_query, synonym_query)
+                if repository == "Hugging Face":
+                    alternatives = (next(iter(synonyms.get(hub_query, [])), ""), compact_query, synonym_query)
+                elif uses_dataset_phrases and repository in ("DataCite", "Zenodo"):
+                    alternatives = (exact_facet_query, *alternatives)
+                alternative = next((value for value in alternatives if value and value.casefold() != primary.casefold()), "")
                 if request.page == 1 and alternative and not any(rank[0] for rank, _ in ranked):
                     try:
                         async with asyncio.timeout(min(8, self.settings.search_deadline_seconds)):
@@ -383,12 +425,14 @@ class DatasetCatalog:
         best: dict[str, tuple[tuple[int, int, int], Dataset]] = {}
         for datasets, _ in results:
             for ranking, dataset in datasets:
-                identity = dataset.doi or dataset.id
+                identity = dataset.version_family or dataset.doi or dataset.id
                 mendeley = re.fullmatch(r"(10\.17632/[a-z0-9]+)(?:\.\d+)?", dataset.doi or "")
-                if mendeley:
+                if mendeley and not dataset.version_family:
                     identity = f"{mendeley[1]}:{normalize_for_match(dataset.name)}"
                 existing = best.get(identity)
-                if existing is None or ranking > existing[0]:
+                if existing is None or ranking > existing[0] or (
+                    ranking == existing[0] and (dataset.updated_at or "") > (existing[1].updated_at or "")
+                ):
                     best[identity] = (ranking, dataset)
         ranked = [dataset for _, dataset in sorted(best.values(), key=lambda item: (
             -item[0][0], -item[0][1], -item[0][2], item[1].name.casefold(), item[1].id

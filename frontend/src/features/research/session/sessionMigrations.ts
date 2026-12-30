@@ -764,6 +764,7 @@ export function readDatasets(value: unknown): DatasetRecord[] {
         sizeBytes: numberOrNull(item.sizeBytes),
         restrictions: nullableText(item.restrictions),
         doi: nullableText(item.doi),
+        versionFamily: nullableText(item.versionFamily),
         citation: nullableText(item.citation),
         subjects: stringArray(item.subjects),
         matchedTerms: stringArray(item.matchedTerms),

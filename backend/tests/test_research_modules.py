@@ -138,7 +138,69 @@ def test_close_dataset_match_requires_every_subject_facet():
     with TestClient(create_app(settings(), transport=httpx.MockTransport(upstream))) as client:
         records = client.post("/api/v1/datasets/search", json={"topic": "Public transit accessibility for wheelchair users"}).json()["datasets"]
     assert [record["topicMatch"] for record in records] == [True, False]
-    assert records[1]["missingTopicTerms"] == ["wheelchair"]
+    assert records[1]["missingTopicTerms"] == ["wheelchair users"]
+
+
+def test_dataset_accepts_equivalent_subject_phrases_without_dropping_facets():
+    def upstream(request):
+        if request.url.host != "api.figshare.com":
+            return httpx.Response(503)
+        return httpx.Response(200, json=[
+            {"id": 20, "title": "Adolescent sleep and school start time survey", "defined_type_name": "dataset",
+             "url_public_html": "https://figshare.com/articles/dataset/sleep/20"},
+            {"id": 21, "title": "School schedule and classroom attendance", "defined_type_name": "dataset",
+             "url_public_html": "https://figshare.com/articles/dataset/attendance/21"},
+        ])
+
+    with TestClient(create_app(settings(), transport=httpx.MockTransport(upstream))) as client:
+        records = client.post("/api/v1/datasets/search", json={"topic": "School start times and student sleep"}).json()["datasets"]
+    assert [record["topicMatch"] for record in records] == [True, False]
+    assert records[1]["missingTopicTerms"] == ["student sleep"]
+
+
+def test_datasets_with_a_declared_version_family_use_one_catalog_slot():
+    def upstream(request):
+        if request.url.host == "zenodo.org":
+            return httpx.Response(200, json={"hits": {"hits": [{
+                "id": 101, "conceptdoi": "10.5281/zenodo.100",
+                "metadata": {"title": "Crop yield measurements", "doi": "10.5281/zenodo.101"},
+                "updated": "2026-01-01T00:00:00Z",
+            }]}})
+        if request.url.host == "api.datacite.org":
+            return httpx.Response(200, json={"data": [{"attributes": {
+                "doi": "10.5281/zenodo.102", "titles": [{"title": "Crop yield measurements"}],
+                "types": {"resourceTypeGeneral": "Dataset"}, "updated": "2026-02-01T00:00:00Z",
+                "relatedIdentifiers": [{"relatedIdentifier": "10.5281/zenodo.100",
+                                        "relatedIdentifierType": "DOI", "relationType": "IsVersionOf"}],
+            }}]})
+        return httpx.Response(503)
+
+    with TestClient(create_app(settings(), transport=httpx.MockTransport(upstream))) as client:
+        records = client.post("/api/v1/datasets/search", json={"topic": "crop yield"}).json()["datasets"]
+    assert [record["doi"] for record in records] == ["10.5281/zenodo.102"]
+    assert records[0]["versionFamily"] == "10.5281/zenodo.100"
+
+
+def test_dataset_fallback_queries_combined_facets_and_their_aliases():
+    queries = []
+
+    def upstream(request):
+        if request.url.host != "api.datacite.org":
+            return httpx.Response(503)
+        query = request.url.params["query"]
+        queries.append(query)
+        if '"school start time"' not in query or '"adolescent sleep"' not in query:
+            return httpx.Response(200, json={"data": []})
+        return httpx.Response(200, json={"data": [{"attributes": {
+            "doi": "10.1000/sleep", "titles": [{"title": "Adolescent sleep and school start time"}],
+            "types": {"resourceTypeGeneral": "Dataset"},
+        }}]})
+
+    with TestClient(create_app(settings(), transport=httpx.MockTransport(upstream))) as client:
+        result = client.post("/api/v1/datasets/search", json={"topic": "School start times and student sleep"}).json()
+    assert len(queries) == 2
+    assert '"school schedule") AND ("student sleep"' in queries[1]
+    assert result["datasets"][0]["topicMatch"] is True
 
 
 ARTICLE = b"""<article xmlns:xlink="http://www.w3.org/1999/xlink">

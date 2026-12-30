@@ -429,6 +429,7 @@ export interface DatasetRecord {
   sizeBytes?: number | null;
   restrictions?: string | null;
   doi?: string | null;
+  versionFamily?: string | null;
   citation?: string | null;
   subjects?: string[];
   matchedTerms?: string[];
