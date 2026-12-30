@@ -36,4 +36,16 @@ Set `AWORK_CONTACT_INBOX` to an absolute private writable directory outside the 
 
 For local assistance use an Ollama service on a private interface. Default backend settings are `AWORK_OLLAMA_URL=http://127.0.0.1:11434` and `AWORK_OLLAMA_MODEL=qwen3:4b-instruct`. With Ollama available, pull the model using `ollama pull qwen3:4b-instruct`. Keep the runtime, cache and model within operator-approved storage. The assistant checks that the model is present and validates model selections against the supplied source IDs. The workspace continues with source-linked local evidence during Ollama downtime.
 
-Run the reproducible live checks from `backend` with `python -m scripts.research_benchmark`. See the [research benchmark report](RESEARCH_BENCHMARK.md) for coverage and the ranked source links.
+If you unpack the Windows standalone release under `.local-data/ollama/runtime`, run this from the repository root to restart it:
+
+```powershell
+$ollamaProjectDirectory = (Resolve-Path '.local-data/ollama').Path
+$env:OLLAMA_HOST = '127.0.0.1:11434'
+$env:OLLAMA_MODELS = Join-Path $ollamaProjectDirectory 'models'
+$env:OLLAMA_NO_CLOUD = '1'
+& (Join-Path $ollamaProjectDirectory 'runtime/ollama.exe') serve
+```
+
+The portable runtime and model stay in the project's ignored local data directory. Ollama initializes its own configuration in the Windows user profile.
+
+Run `python -m scripts.research_benchmark --focused --output .local-data/release-research-benchmark.md` from `backend` to check the 24 predeclared topics using the configured gap-search settings. Create `backend/.local-data` first if it does not exist. The [sample research benchmark](RESEARCH_BENCHMARK.md) shows how the report records provider coverage and ranked source links.

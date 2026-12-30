@@ -33,8 +33,8 @@ Open [http://localhost:5173](http://localhost:5173). Vite proxies API calls to p
 2. Inspect the shared corpus and each provider's coverage. The four primary modules use that session.
 3. Review or reject source-linked gap candidates and evidence, compare up to six papers, or inspect a paper's source record. Check eligible PMCID records for licensed Europe PMC sections.
 4. Use **Search datasets** to query repositories and shortlist records. Topic and optional gap terms explain metadata matches.
-5. Use the literature review, question drafts, methodology drafts, notes and research assistant. The assistant cites excerpts from your session. If a configured local Ollama model is available, it helps select the most relevant excerpts.
-6. Export a CSV comparison or a JSON session backup. Import JSON under Discover Research. Refresh restores saved analysis without starting retrieval. New Analysis opens fresh topic intake after confirmation.
+5. Open the landing-page assistant, enter a topic, then select Research papers, Research gaps, or Datasets. Use **See More** to open the matching workspace tab. For follow-up questions, the assistant cites retrieved evidence. A configured local Ollama model can help select the relevant excerpts.
+6. Export comparisons as CSV or download and import session backups from Saved research. Refresh restores saved analysis. New Analysis opens a fresh topic after confirmation.
 
 Evidence extraction uses conservative rules and labels missing information as unknown. Review the original sources before drawing conclusions. Corpus gaps describe the material retrieved for a particular session.
 
