@@ -114,22 +114,23 @@ input[type='checkbox'], input[type='radio'] { accent-color: rgb(var(--color-prim
   padding-block: clamp(2.5rem, 6vw, 5rem) var(--space-6);
   font-size: var(--font-size-small);
 }
-.footer-grid h2 { margin-bottom: var(--space-2); font-size: 1rem; font-weight: 700; color: rgb(var(--color-ink)); }
+.footer-grid h2 { margin-bottom: var(--space-2); font-size: 1rem; font-weight: 700; }
 .footer-brand-details { display: grid; align-content: start; gap: var(--space-5); }
-.footer-brand-details p { max-width: 32ch; color: rgb(var(--color-muted)); }
+.footer-brand-details p { max-width: 32ch; }
 .footer-brand-details .brand + p { margin-top: var(--space-1); }
 .footer-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--footer-gap); }
-.footer-links a, .footer-contact { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 34px; color: rgb(var(--color-muted)); }
-.footer-links a:hover, .footer-contact:hover { color: rgb(var(--color-primary)); text-decoration: underline; text-underline-offset: .22em; }
+.footer-links a, .footer-contact { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 34px; }
+.footer-links a:hover, .footer-contact:hover { text-decoration: underline; text-underline-offset: .22em; }
 .footer-actions { display: flex; flex-direction: column; align-items: start; justify-content: space-between; gap: var(--space-4); }
-.footer-actions .btn-primary { border-radius: var(--radius-sm); }
-.footer-back-to-top, .footer-social a { display: grid; place-items: center; width: var(--target-size); height: var(--target-size); color: rgb(var(--color-surface)); background: rgb(var(--color-primary-dark)); }
+.footer-actions .btn-primary { border-radius: var(--radius-sm); color: rgb(var(--color-primary-dark)); background: rgb(var(--color-surface)); }
+.footer-actions .btn-primary:hover { background: rgb(var(--color-primary-soft)); }
+.footer-back-to-top, .footer-social a { display: grid; place-items: center; width: var(--target-size); height: var(--target-size); color: inherit; background: rgb(var(--color-surface) / .13); }
 .footer-back-to-top { align-self: end; border-radius: var(--radius-sm); }
-.footer-back-to-top:hover, .footer-social a:hover { background: rgb(var(--color-primary)); }
-.footer-signoff { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--space-3); padding-block: var(--space-4); border-top: 1px solid rgb(var(--color-line)); }
+.footer-back-to-top:hover, .footer-social a:hover { background: rgb(var(--color-surface) / .24); }
+.footer-signoff { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--space-3); padding-block: var(--space-4); border-top: 1px solid rgb(var(--color-surface) / .28); }
 .footer-social { grid-column: 2; display: flex; justify-content: center; flex-wrap: wrap; gap: var(--space-2); }
 .footer-social a { border-radius: 50%; }
-.footer-signoff small { justify-self: end; text-align: end; font-size: .78rem; color: rgb(var(--color-muted)); }
+.footer-signoff small { justify-self: end; text-align: end; font-size: .78rem; }
 
 @media (max-width: 767px) {
   .footer-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); }
@@ -170,7 +171,10 @@ input[type='checkbox'], input[type='radio'] { accent-color: rgb(var(--color-prim
 .workflow-list h3 { font-size: .98rem; font-weight: 700; color: rgb(var(--color-ink)); }
 .workflow-list p { color: rgb(var(--color-muted)); margin-top: .2rem; font-size: .875rem; line-height: var(--leading-body); }
 .evidence-visual::before { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgb(var(--color-accent) / .12) 0 1px, transparent 1px 42px), repeating-linear-gradient(90deg, rgb(var(--color-accent) / .12) 0 1px, transparent 1px 42px); mask-image: radial-gradient(ellipse at top right, black, transparent 77%); pointer-events: none; }
-.site-footer { background: rgb(var(--color-surface)); color: rgb(var(--color-ink)); }
+.site-footer { --color-focus: var(--color-surface); background: rgb(var(--color-primary-dark)); color: rgb(var(--color-surface)); }
+.site-footer .brand, .site-footer .brand-accent { color: inherit; }
+.site-footer .brand-image { mix-blend-mode: screen; }
+.site-footer .brand-image img { filter: grayscale(1) invert(1) contrast(2.3); }
 
 .workspace-shell { background: rgb(var(--color-surface)); min-height: 100vh; }
 .workspace-top { position: sticky; top: 0; z-index: 20; background: rgb(var(--color-surface)); }
