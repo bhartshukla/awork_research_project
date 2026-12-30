@@ -6,6 +6,7 @@ import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { ContactForm } from './ContactForm';
 import { RetryNotice } from '../../../components/feedback/RetryNotice';
 import { useSession } from '../../research/session/SessionProvider';
+import '../landing.css';
 
 const examples = [
   'Crop yield prediction',
@@ -14,18 +15,20 @@ const examples = [
 ];
 
 const steps = [
-  { icon: 'search-line', title: 'Start with a question', text: 'Enter a topic. Add keywords, a research objective, or a field of study in Search options if you want to narrow the search.' },
-  { icon: 'file-search-line', title: 'Screen the papers', text: 'The workspace searches academic indexes, merges duplicates, and shows why each paper matches. Open a paper to review its abstract, methods, and available source material.' },
-  { icon: 'focus-3-line', title: 'Check potential research gaps', text: 'Analyze sources to search for reviews and eligible full text. Inspect the excerpt behind each candidate and check what the study actually covers.' },
-  { icon: 'scales-3-line', title: 'Compare findings and look for data', text: 'Compare study methods and outcomes side by side. Search dataset repositories by topic or gap, then check licenses and coverage before shortlisting.' },
-  { icon: 'chat-3-line', title: 'Plan and save your next steps', text: 'Ask the cited assistant, draft review notes, research questions and methodology, then export a comparison or back up your browser session.' },
+  ['Start with a research question', 'Enter a topic. Use Search options to add keywords, a research objective, or a field of study.'],
+  ['Discover and screen literature', 'Review abstracts and relevance, then open papers to inspect available study methods and findings.'],
+  ['Investigate potential research gaps', 'Check limitations, future directions, and patterns in the retrieved papers. Follow the supporting excerpts to their sources.'],
+  ['Compare studies and discover datasets', 'Compare methods and outcomes side by side. Review dataset documentation, access terms, and licenses before shortlisting.'],
+  ['Develop your research direction', 'Draft questions and methods, ask the research assistant, and export your comparison or save a session backup.'],
 ];
 
 const audiences = [
-  { label: 'Undergraduate students', icon: 'book-open-line', detail: 'Start a literature review, find accessible readings, and learn to tell a strong source from a weak match.' },
-  { label: 'Graduate students', icon: 'file-search-line', detail: 'Compare study methods, narrow a research question, and find datasets that fit your project.' },
-  { label: 'PhD students', icon: 'focus-3-line', detail: 'Audit what the field has studied, trace potential gaps to source excerpts, and plan follow-up searches.' },
+  ['Undergraduate students', 'Find relevant readings, understand how studies were conducted, and build a foundation for your first literature review.'],
+  ['Graduate students', 'Compare methods and findings, narrow your research question, and evaluate datasets for your project.'],
+  ['PhD students', 'Trace potential gaps to supporting studies and decide where a follow-up search or new study could help.'],
 ];
+
+const evidenceStages = ['Research question', 'Relevant papers', 'Supporting evidence', 'Potential research gap'];
 
 export function LandingPage() {
   const navigate = useNavigate();
@@ -34,7 +37,9 @@ export function LandingPage() {
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState('');
   const [error, setError] = useState('');
+  const [topicError, setTopicError] = useState('');
   const searchForm = useRef<HTMLFormElement>(null);
+  const topicInput = useRef<HTMLInputElement>(null);
 
   async function search(value: string) {
     setBusy(true);
@@ -54,46 +59,48 @@ export function LandingPage() {
   function start(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const value = topic.trim();
-    if (!value || !ready || busy) return;
+    if (!ready || busy) return;
+    if (!value) { setTopicError('Enter a research topic to continue.'); topicInput.current?.focus(); return; }
     if (activeSession?.input.topic.trim()) setPending(value);
     else void search(value);
   }
 
-  return <>
+  return <div className="editorial-landing">
     <section className="landing-hero" aria-labelledby="landing-heading">
       <div className="container-page relative">
-        <div className="hero-label"><Icon name="book-open-line" /> Academic research workspace</div>
+        <p className="hero-label">Academic research intelligence</p>
         <h1 id="landing-heading">Find the right research.<br /><span>See what’s missing.</span></h1>
-        <p className="hero-description">Explore relevant papers, compare findings, and trace research gaps back to the studies that reported them.</p>
+        <p className="hero-description">Explore relevant academic papers, compare findings, and trace potential research gaps to the studies that support them.</p>
         <form ref={searchForm} className="hero-search" onSubmit={start}>
           <label htmlFor="hero-topic" className="sr-only">Research topic</label>
           <Icon name="search-line" className="hero-search-icon" />
-          <input id="hero-topic" value={topic} onChange={(event) => setTopic(event.target.value)} required maxLength={400}
+          <input ref={topicInput} id="hero-topic" value={topic} onChange={(event) => { setTopic(event.target.value); setTopicError(''); }} required maxLength={400}
+            aria-invalid={Boolean(topicError)} aria-describedby={topicError ? 'hero-topic-error' : undefined}
             placeholder="What would you like to research?" />
           <button className="btn-primary" type="submit" disabled={!ready || busy} aria-busy={busy}>
             {busy ? 'Starting…' : 'Start Research Analysis'} <Icon name={busy ? 'loader-4-line' : 'arrow-right-line'} />
           </button>
         </form>
+        {topicError && <p id="hero-topic-error" role="alert" className="mt-3 text-sm text-danger">{topicError}</p>}
         {error && <RetryNotice message={error} onRetry={() => searchForm.current?.requestSubmit()} disabled={busy} />}
         <div className="hero-examples">
           <span>Try a topic</span>
           {examples.map((example) => <button type="button" key={example} onClick={() => {
             setTopic(example);
-            document.getElementById('hero-topic')?.focus();
-          }}>{example}<Icon name="arrow-up-line" /></button>)}
+            setTopicError('');
+            topicInput.current?.focus();
+          }}>{example}</button>)}
         </div>
-        {activeSession?.input.topic && <Link className="hero-resume" to="/research/workspace">
-          <Icon name="history-line" /> Resume your last analysis
-        </Link>}
-        <Link className="hero-resume ml-4" to={topic.trim() ? `/research/new?topic=${encodeURIComponent(topic.trim())}` : '/research/new'}>
-          <Icon name="equalizer-2-line" /> Search options
-        </Link>
+        <div className="hero-links">
+          {activeSession?.input.topic && <Link to="/research/workspace">Resume your last analysis</Link>}
+          <Link to={topic.trim() ? `/research/new?topic=${encodeURIComponent(topic.trim())}` : '/research/new'}>Search options <Icon name="arrow-right-line" /></Link>
+        </div>
       </div>
     </section>
 
     <section className="source-band" aria-label="Research sources">
       <div className="container-page source-inner">
-        <span>Search across academic sources</span>
+        <div><h2>Scholarly sources</h2><p>Public academic records with links to original publications and available access information.</p></div>
         <ul>
           <li>OpenAlex</li><li>Crossref</li><li>PubMed</li><li>arXiv</li><li>Europe PMC</li>
         </ul>
@@ -102,55 +109,54 @@ export function LandingPage() {
 
     <section id="about" className="landing-about landing-anchor" aria-labelledby="about-heading">
       <div className="container-page landing-about-grid">
-        <div><h2 id="about-heading">About Awork.Re</h2>
-          <p>Awork.Re brings literature search, evidence review and dataset discovery into one workspace. Start with a topic and follow the results back to the original studies.</p>
+        <div><p className="editorial-label">About Awork.Re</p><h2 id="about-heading">Research is more than finding papers.</h2>
+          <p>To decide what to study next, you need to know how earlier work was done, where findings differ, and which questions remain open. Awork.Re brings that work into one place.</p>
         </div>
-        <div className="public-data-note">
-          <Icon name="database-2-line" />
-          <div><h3>Built on public research sources</h3>
-            <p>We use publicly available research data, including scholarly records, dataset metadata and reusable open-access excerpts. The source link shows where a result came from and what access or license terms apply.</p>
-          </div>
-        </div>
+        <dl className="research-map">
+          <div><dt>Read</dt><dd>Research Paper Intelligence brings abstracts, methods, and available findings into view.</dd></div>
+          <div><dt>Compare</dt><dd>Cross-Paper Comparison shows where study designs and findings differ.</dd></div>
+          <div><dt>Investigate</dt><dd>Research Gap Explorer links candidates to evidence. Dataset Discovery helps you find data for a follow-up study.</dd></div>
+        </dl>
       </div>
     </section>
     <section id="how-it-works" className="container-page landing-workflow landing-anchor" aria-labelledby="workflow-heading">
       <div>
         <h2 id="workflow-heading">How to use Awork.Re</h2>
-        <p className="workflow-intro">Go from your first search to a research plan you can explain and verify.</p>
-        <ol className="workflow-list">
-          {steps.map((step) => <li key={step.title}>
-            <span className="workflow-icon"><Icon name={step.icon} /></span>
-            <div><h3>{step.title}</h3><p>{step.text}</p></div>
-          </li>)}
-        </ol>
-        <Link className="inline-flex items-center gap-2 text-sm font-bold text-primary hover:underline" to="/how-it-works">
-          Learn more about the evidence <Icon name="arrow-right-line" />
-        </Link>
+        <p>Go from your first search to a research plan with sources you can verify.</p>
+        <Link className="editorial-link" to="/how-it-works">Read the workflow guide <Icon name="arrow-right-line" /></Link>
       </div>
-      <div className="evidence-visual" role="img" aria-label="Research workflow diagram. A research question leads to relevant papers, supporting excerpts, and a research gap to investigate.">
-        <div className="evidence-track" aria-hidden="true">
-          <div><Icon name="search-line" /><span>Research question</span></div>
-          <div><Icon name="file-list-3-line" /><span>Relevant papers</span></div>
-          <div><Icon name="double-quotes-l" /><span>Supporting excerpts</span></div>
-          <div><Icon name="focus-3-line" /><span>Research gap</span></div>
+      <ol className="editorial-steps" role="list">
+        {steps.map(([title, detail], index) => <li key={title}><span aria-hidden="true">0{index + 1}</span><div><h3>{title}</h3><p>{detail}</p></div></li>)}
+      </ol>
+    </section>
+    <section className="landing-evidence" aria-labelledby="evidence-heading">
+      <div className="container-page landing-evidence-grid">
+        <div>
+          <p className="editorial-label">Understand the evidence</p>
+          <h2 id="evidence-heading">Every research direction needs evidence behind it.</h2>
+          <p>See which limitations authors reported, which patterns appear across retrieved papers, and where the assistant helps interpret the evidence. Check the linked excerpts before deciding what to investigate.</p>
         </div>
+        <figure className="evidence-figure">
+          <figcaption>How a gap candidate is formed</figcaption>
+          <ol role="list">{evidenceStages.map((stage) => <li key={stage}>{stage}</li>)}</ol>
+          <p>A candidate describes the papers reviewed. A wider search can uncover additional evidence.</p>
+        </figure>
       </div>
     </section>
     <section id="for-you" className="landing-audience landing-anchor" aria-labelledby="audience-heading">
       <div className="container-page">
-        <h2 id="audience-heading">For you</h2>
+        <p className="editorial-label">For you</p>
+        <h2 id="audience-heading">From a first review to a dissertation.</h2>
         <ul className="audience-list audience-grid">
-          {audiences.map(({ label, icon, detail }) => <li key={label}>
-            <span className="workflow-icon"><Icon name={icon} /></span>
-            <div><h3>{label}</h3><p>{detail}</p></div>
-          </li>)}
+          {audiences.map(([label, detail]) => <li key={label}><h3>{label}</h3><p>{detail}</p></li>)}
         </ul>
       </div>
     </section>
     <section id="contact" className="container-page landing-contact landing-anchor" aria-labelledby="contact-heading">
       <div>
-        <h2 id="contact-heading">Contact us</h2>
-        <p>Ask a question, suggest an improvement, or flag a source that needs review.</p>
+        <p className="editorial-label">Contact</p>
+        <h2 id="contact-heading">Help improve the research experience.</h2>
+        <p>Ask a question, suggest an improvement, or report an academic source that needs review.</p>
       </div>
       <ContactForm idPrefix="home-contact" />
     </section>
@@ -158,5 +164,5 @@ export function LandingPage() {
       description={preferences.keepSessionHistory ? 'Your current results will remain in saved research.' : 'Session history is off. This will remove your previous session.'}
       confirmLabel="Start new analysis" cancelLabel="Keep current analysis" busy={busy}
       onCancel={() => setPending('')} onConfirm={() => { if (pending) void search(pending); }} />
-  </>;
+  </div>;
 }

@@ -9,7 +9,8 @@ import { ResearchAssistant } from './ResearchTools';
 export function AssistantLauncher() {
   const { activeSession, updateAnalysis } = useSession();
   const { pathname, search } = useLocation();
-  const fullPage = pathname === '/research/workspace' && new URLSearchParams(search).get('view') === 'assistant';
+  const inWorkspace = pathname === '/research/workspace';
+  const fullPage = inWorkspace && new URLSearchParams(search).get('view') === 'assistant';
   const [open, setOpen] = useState(false);
   const [used, setUsed] = useState(false);
   const [hint, setHint] = useState(false);
@@ -17,7 +18,7 @@ export function AssistantLauncher() {
   const closeButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    if (open || used || fullPage) return;
+    if (open || used || fullPage || !inWorkspace) return;
     let hide: number | undefined;
     const interval = window.setInterval(() => {
       if (document.hidden) return;
@@ -25,7 +26,7 @@ export function AssistantLauncher() {
       hide = window.setTimeout(() => setHint(false), 2200);
     }, 4000);
     return () => { window.clearInterval(interval); window.clearTimeout(hide); };
-  }, [open, used, fullPage]);
+  }, [open, used, fullPage, inWorkspace]);
 
   useEffect(() => {
     if (open && !fullPage) closeButton.current?.focus({ preventScroll: true });
@@ -59,7 +60,7 @@ export function AssistantLauncher() {
           </div>}
       </div>
     </section>}
-    {!open && hint && !used && <span className="assistant-hint" aria-hidden="true">Find research gaps with the assistant</span>}
+    {inWorkspace && !open && hint && !used && <span className="assistant-hint" aria-hidden="true">Find research gaps with the assistant</span>}
     <button ref={launcher} type="button" className="assistant-toggle" aria-expanded={open}
       aria-controls={open ? 'floating-research-assistant' : undefined}
       aria-label={open ? 'Hide research assistant' : 'Open research assistant'} onClick={() => {

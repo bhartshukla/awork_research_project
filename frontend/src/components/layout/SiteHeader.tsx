@@ -34,7 +34,7 @@ export function SiteHeader() {
           aria-current={isCurrent(to) ? 'page' : undefined}>{label}</Link>)}
       </nav>
       <Link to="/research/new" className="btn-primary site-research-button gap-2">
-        Research <Icon name="arrow-right-up-line" />
+        Start Research <Icon name="arrow-right-line" />
       </Link>
     </div>
   </header>;

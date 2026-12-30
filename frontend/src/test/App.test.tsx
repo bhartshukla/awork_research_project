@@ -123,7 +123,7 @@ describe('landing page and public navigation', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/Find the right research.*See what.s missing/i);
     const primaryNav = screen.getByRole('navigation', { name: 'Primary' });
     expect(within(primaryNav).getAllByRole('link').map((link) => link.textContent)).toEqual(['Home', 'About us', 'Contact']);
-    expect(screen.getByRole('link', { name: 'Research' })).toHaveAttribute('href', '/research/new');
+    expect(within(screen.getByRole('banner')).getByRole('link', { name: 'Start Research' })).toHaveAttribute('href', '/research/new');
     expect(screen.getByRole('button', { name: 'Start Research Analysis' })).toBeInTheDocument();
     expect(screen.getByLabelText('Research topic')).toBeInTheDocument();
   });
@@ -370,7 +370,7 @@ it('includes the supplied brand and audiences on the landing page', () => {
   renderApp(['/']);
   const brand = document.querySelector('a[aria-label="AWORK.RE home"] img');
   expect(brand).toHaveAttribute('src', '/logo.png');
-  expect(screen.getByRole('heading', { name: 'About Awork.Re' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Research is more than finding papers.' })).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'Undergraduate students' })).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'Graduate students' })).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'PhD students' })).toBeInTheDocument();

@@ -20,14 +20,18 @@ const externalProfiles = [
 export function SiteFooter() {
   return <footer className="site-footer">
     <div className="container-page footer-grid">
-      <div><Logo compact /><p className="mt-3 text-sm text-muted">We use publicly available research data and link to its original sources.</p></div>
-      <nav className="footer-links" aria-label="Footer">
-        {siteLinks.map(([label, path]) => <Link key={path} to={path}>{label}</Link>)}
-      </nav>
+      <div><Logo compact /><p className="mt-3 max-w-72 text-sm leading-6 text-muted">We use publicly available research records and link to original sources, with access and licensing details where available.</p></div>
       <div>
+        <p className="text-sm font-bold text-ink">Explore Awork.Re</p>
+        <nav className="footer-links mt-1" aria-label="Footer">
+          {siteLinks.map(([label, path]) => <Link key={path} to={path}>{label}</Link>)}
+        </nav>
+      </div>
+      <div>
+        <p className="text-sm font-bold text-ink">Project links</p>
         <nav className="footer-links" aria-label="Social media">{externalProfiles.map(([label, url]) =>
           <a key={label} href={url} target="_blank" rel="noreferrer">{label}<Icon name="arrow-right-up-line" /></a>)}</nav>
-        <p className="mt-3 inline-flex items-center gap-2 text-sm text-muted"><Icon name="lock-2-line" /> Sessions saved in this browser</p>
+        <p className="mt-2 inline-flex items-center gap-2 text-sm text-muted"><Icon name="lock-2-line" /> Sessions are saved in this browser.</p>
       </div>
     </div>
   </footer>;
