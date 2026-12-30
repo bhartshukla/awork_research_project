@@ -47,7 +47,7 @@ export function AssistantLauncher() {
   if (fullPage) return null;
   const session = inWorkspace && activeSession?.input.topic.trim() ? activeTopicResults(activeSession) : null;
   return <div className="assistant-launcher">
-    {open && <section id="floating-research-assistant" role="dialog" aria-labelledby="floating-research-title"
+    {used && <section key={pathname} id="floating-research-assistant" role="dialog" aria-labelledby="floating-research-title" hidden={!open}
       className="assistant-panel" onKeyDown={(event) => {
         if (event.key === 'Escape') { event.stopPropagation(); close(); }
       }}>
@@ -65,7 +65,7 @@ export function AssistantLauncher() {
     </section>}
     {pathname === '/' && !open && hint !== null && !used && <span className="assistant-hint" aria-hidden="true">{hints[hint]}</span>}
     <button ref={launcher} type="button" className="assistant-toggle" aria-expanded={open}
-      aria-controls={open ? 'floating-research-assistant' : undefined}
+      aria-controls={used ? 'floating-research-assistant' : undefined}
       aria-label={open ? 'Hide research assistant' : 'Open research assistant'} onClick={() => {
         if (open) close();
         else { setHint(null); setUsed(true); setOpen(true); }

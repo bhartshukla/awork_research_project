@@ -23,6 +23,7 @@ import {
   putStoredSession,
 } from '../features/research/session/sessionDb';
 
+let failNextDatasetRequest = false;
 const fetchMock = vi.fn(async (input: RequestInfo | URL, options?: RequestInit) => {
   const url = typeof input === 'string' ? input : input.toString();
   if (url.includes('/api/v1/providers/status')) {
@@ -35,6 +36,11 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL, options?: RequestInit) 
   }
   if (url.includes('/api/v1/literature/search')) {
     const body = options?.body ? JSON.parse(String(options.body)) : {};
+    if (body.topic === 'Slow literature search') {
+      return new Promise<Response>((_, reject) => {
+        options?.signal?.addEventListener('abort', () => reject(options.signal?.reason), { once: true });
+      });
+    }
     if (body.evidenceFocus === 'gaps') {
       const result = makeSearchResponse();
       const original = result.corpus.papers[0];
@@ -47,6 +53,10 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL, options?: RequestInit) 
     return jsonResponse(makeSearchResponse());
   }
   if (url.includes('/api/v1/datasets/search')) {
+    if (failNextDatasetRequest) {
+      failNextDatasetRequest = false;
+      return apiErrorResponse(503, 'catalog_unavailable', 'Dataset catalogs are temporarily unavailable.');
+    }
     const { topic } = JSON.parse(String(options?.body));
     return jsonResponse({
       query: topic, page: 1, retrievedAt: FIXED_NOW,
@@ -59,6 +69,7 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL, options?: RequestInit) 
 });
 
 beforeEach(() => {
+  failNextDatasetRequest = false;
   fetchMock.mockClear();
   vi.stubGlobal('fetch', fetchMock);
 });
@@ -106,7 +117,7 @@ describe('landing page and public navigation', () => {
     const panel = screen.getByRole('dialog', { name: 'Research assistant' });
     expect(within(panel).getByRole('link', { name: 'Start research' })).toBeVisible();
     await user.keyboard('{Escape}');
-    expect(panel).not.toBeInTheDocument();
+    expect(panel).not.toBeVisible();
     expect(open).toHaveFocus();
   });
 
@@ -116,9 +127,15 @@ describe('landing page and public navigation', () => {
     await user.click(screen.getByRole('button', { name: 'Open research assistant' }));
     const panel = within(screen.getByRole('dialog', { name: 'Research assistant' }));
     await user.type(panel.getByRole('textbox', { name: 'Research topic' }), 'Clinical validation in rural clinics');
-    await user.click(panel.getByRole('checkbox', { name: 'Papers' }));
+    expect(panel.queryByRole('checkbox')).not.toBeInTheDocument();
+    await user.click(panel.getByRole('button', { name: 'Continue' }));
+    expect(panel.getByRole('group', { name: 'What would you like to explore about your topic?' })).toBeVisible();
+    expect(panel.getByRole('button', { name: 'Search' })).toBeDisabled();
     await user.click(panel.getByRole('checkbox', { name: 'Research gaps' }));
     await user.click(panel.getByRole('checkbox', { name: 'Datasets' }));
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Open research assistant' }));
+    expect(panel.getByRole('checkbox', { name: 'Research gaps' })).toBeChecked();
     await user.click(panel.getByRole('button', { name: 'Search' }));
     expect(await panel.findByText(/Evidence remains scarce/)).toBeInTheDocument();
     expect(panel.getByRole('link', { name: 'Read supporting study' })).toHaveAttribute('href', expect.stringMatching(/^https?:/));
@@ -142,6 +159,40 @@ describe('landing page and public navigation', () => {
     expect(await screen.findByRole('link', { name: 'Film reviews dataset' })).toBeVisible();
     expect(screen.queryByRole('link', { name: 'School sleep dataset' })).not.toBeInTheDocument();
     expect(searchCallCount()).toBe(0);
+  });
+
+  it('retries only the failed exploration and preserves successful results', async () => {
+    failNextDatasetRequest = true;
+    const user = userEvent.setup();
+    renderApp();
+    await user.click(screen.getByRole('button', { name: 'Open research assistant' }));
+    const panel = within(screen.getByRole('dialog', { name: 'Research assistant' }));
+    await user.type(panel.getByRole('textbox', { name: 'Research topic' }), 'Crop yield prediction');
+    await user.click(panel.getByRole('button', { name: 'Continue' }));
+    await user.click(panel.getByRole('checkbox', { name: 'Research papers' }));
+    await user.click(panel.getByRole('checkbox', { name: 'Datasets' }));
+    await user.click(panel.getByRole('button', { name: 'Search' }));
+    expect(await panel.findByRole('button', { name: 'See more papers' })).toBeVisible();
+    await user.click(panel.getByRole('button', { name: 'Retry' }));
+    expect(await panel.findByRole('button', { name: 'See more datasets' })).toBeVisible();
+    expect(panel.queryByRole('alert')).not.toBeInTheDocument();
+    expect(panel.getByRole('button', { name: 'See more papers' })).toBeVisible();
+    expect(searchCallCount()).toBe(1);
+  });
+
+  it('cancels a pending search and makes the same options available again', async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await user.click(screen.getByRole('button', { name: 'Open research assistant' }));
+    const panel = within(screen.getByRole('dialog', { name: 'Research assistant' }));
+    await user.type(panel.getByRole('textbox', { name: 'Research topic' }), 'Slow literature search');
+    await user.click(panel.getByRole('button', { name: 'Continue' }));
+    await user.click(panel.getByRole('checkbox', { name: 'Research papers' }));
+    await user.click(panel.getByRole('button', { name: 'Search' }));
+    await user.click(panel.getByRole('button', { name: 'Cancel' }));
+    expect(await panel.findByText('Search cancelled.')).toBeVisible();
+    expect(panel.getByRole('checkbox', { name: 'Research papers' })).toBeChecked();
+    expect(panel.getByRole('button', { name: 'Search' })).toBeEnabled();
   });
 
   it('renders the required headline, primary navigation and topic entry', () => {

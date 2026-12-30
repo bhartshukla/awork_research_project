@@ -3,6 +3,7 @@ import { searchLiterature } from './api/literatureApi';
 import { mergeDatasetResults } from './datasetResults';
 import { applyLiteratureResponse } from './session/corpusSession';
 import { createSessionFromInput } from './session/sessionFactory';
+import type { ResearchSession } from './session/types';
 import { retrieveReviewSources } from './sourceReview';
 
 export const explorationOptions = [
@@ -13,10 +14,10 @@ export const explorationOptions = [
 
 export type ExplorationView = (typeof explorationOptions)[number]['id'];
 
-export async function exploreTopic(rawTopic: string, views: ExplorationView[], signal: AbortSignal) {
+export async function exploreTopic(rawTopic: string, views: ExplorationView[], signal: AbortSignal, previous?: ResearchSession) {
   const topic = rawTopic.trim();
   if (topic.length < 2 || topic.length > 300 || !views.length) throw new Error('Enter a topic and choose what to find.');
-  const draft = createSessionFromInput({ topic });
+  const draft = previous?.input.topic === topic ? previous : createSessionFromInput({ topic });
   const warnings: Partial<Record<ExplorationView, string>> = {};
   const literature = async () => {
     const gaps = views.includes('gaps');
@@ -24,11 +25,17 @@ export async function exploreTopic(rawTopic: string, views: ExplorationView[], s
     try {
       const response = await searchLiterature({ input: draft.input, sessionId: draft.id, signal,
         evidenceFocus: gaps ? 'gaps' : undefined });
-      const session = applyLiteratureResponse(draft, response, new Date().toISOString());
+      const session = { ...applyLiteratureResponse(draft, response, new Date().toISOString()), chat: draft.chat };
       if (!session.search.providersSearched.length) throw new Error('Academic providers did not complete the search.');
       if (!gaps) return session;
-      const review = await retrieveReviewSources(session, signal, 'gaps', response);
-      return { ...session, ...review.apply(session) };
+      try {
+        const review = await retrieveReviewSources(session, signal, 'gaps', response);
+        return { ...session, ...review.apply(session) };
+      } catch {
+        signal.throwIfAborted();
+        warnings.gaps = 'The full source review could not finish. You can retry while keeping the retrieved papers.';
+        return session;
+      }
     } catch (error) {
       signal.throwIfAborted();
       const message = error instanceof Error ? error.message : 'Could not search academic providers.';

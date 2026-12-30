@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { RetryNotice } from '../../../components/feedback/RetryNotice';
@@ -51,42 +51,69 @@ export function TopicExplorer({ view, onNavigate }: { view?: ExplorationView; on
   const { saveExploration } = useSession();
   const navigate = useNavigate();
   const [topic, setTopic] = useState('');
-  const [choices, setChoices] = useState<ExplorationView[]>(view ? [view] : ['papers']);
+  const [step, setStep] = useState<'topic' | 'options'>('topic');
+  const [choices, setChoices] = useState<ExplorationView[]>(view ? [view] : []);
   const [queried, setQueried] = useState<ExplorationView[]>([]);
   const [result, setResult] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false);
   const [opening, setOpening] = useState<ExplorationView | null>(null);
   const [error, setError] = useState('');
   const [followUp, setFollowUp] = useState(false);
+  const [cancelled, setCancelled] = useState(false);
+  const [failedOpen, setFailedOpen] = useState<ExplorationView | null>(null);
+  const stepId = useId();
+  const topicInput = useRef<HTMLInputElement>(null);
+  const optionHeading = useRef<HTMLSpanElement>(null);
+  const focusStep = useRef(false);
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
+  useEffect(() => {
+    if (!focusStep.current) return;
+    focusStep.current = false;
+    (step === 'topic' ? topicInput.current : optionHeading.current)?.focus();
+  }, [step]);
+
+  function goToStep(next: typeof step) {
+    focusStep.current = true;
+    setStep(next);
+  }
 
   async function show(session: ResearchSession, selected: ExplorationView) {
     setOpening(selected);
+    setFailedOpen(null);
     setError('');
     try {
       await saveExploration(session);
       navigate(`/research/workspace?view=${selected}`);
       onNavigate?.();
     } catch (failure) {
+      setFailedOpen(selected);
       setError(failure instanceof Error ? failure.message : 'Could not open these results.');
     } finally {
       setOpening(null);
     }
   }
 
-  async function search() {
-    if (request.current || opening || topic.trim().length < 2 || !choices.length) return;
+  async function search(retry?: ExplorationView) {
+    const selected = retry ? [retry] : choices;
+    const previous = retry && result?.session.input.topic === topic.trim() ? result : null;
+    if (request.current || opening || topic.trim().length < 2 || !selected.length) return;
     const controller = new AbortController();
     request.current = controller;
     setBusy(true);
-    setResult(null);
-    setFollowUp(false);
+    setCancelled(false);
+    if (!previous) {
+      setFollowUp(false);
+    }
     setError('');
-    setQueried(choices);
     try {
-      const next = await exploreTopic(topic, choices, controller.signal);
+      const next = await exploreTopic(topic, selected, controller.signal, previous?.session);
       if (controller.signal.aborted) return;
+      if (previous) {
+        const warnings = { ...previous.warnings };
+        if (retry) delete warnings[retry];
+        next.warnings = { ...warnings, ...next.warnings };
+      } else setQueried(selected);
       setResult(next);
       if (view && !next.warnings[view]) await show(next.session, view);
     } catch (failure) {
@@ -98,39 +125,56 @@ export function TopicExplorer({ view, onNavigate }: { view?: ExplorationView; on
   }
 
   const available = result && activeTopicResults(result.session);
+  const options = !view && step === 'options';
+  const validTopic = topic.trim().length >= 2;
   return <div className="space-y-3 pb-3">
-    {!view && <p className="text-sm text-muted">Enter a topic and choose what you’d like to find.</p>}
-    <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); void search(); }}>
-      <label className="block text-sm font-medium">Research topic
-        <input className="field-input mt-1" value={topic} onChange={(event) => setTopic(event.target.value)}
+    <form className="space-y-3" onSubmit={(event) => {
+      event.preventDefault();
+      if (!view && !options) {
+        if (validTopic) goToStep('options');
+      } else void search();
+    }}>
+      {!options && !view && <p className="result-meta">Step 1 of 2</p>}
+      {!options && <label className="block text-sm font-medium">Research topic
+        <input ref={topicInput} className="field-input mt-1" value={topic} onChange={(event) => setTopic(event.target.value)}
           placeholder="e.g. Urban trees and heat islands" required minLength={2} maxLength={300} disabled={busy || Boolean(opening)} />
-      </label>
-      {!view && <fieldset disabled={busy || Boolean(opening)}>
-        <legend className="sr-only">What would you like to find?</legend>
-        <div className="flex flex-wrap gap-3 text-sm">{explorationOptions.map(({ id, label }) =>
+      </label>}
+      {options && <fieldset disabled={busy || Boolean(opening)} aria-describedby={stepId}>
+        <legend className="font-medium"><span ref={optionHeading} tabIndex={-1}>What would you like to explore about your topic?</span></legend>
+        <p id={stepId} className="result-meta mb-2 break-words">Step 2 of 2 · {topic.trim()}</p>
+        <div className="grid gap-2 text-sm">{explorationOptions.map(({ id, label }) =>
           <label key={id} className="inline-flex items-center gap-1.5">
             <input type="checkbox" checked={choices.includes(id)} onChange={() => setChoices((current) =>
-              current.includes(id) ? current.filter((item) => item !== id) : [...current, id])} />{label}
+              current.includes(id) ? current.filter((item) => item !== id) : [...current, id])} />{id === 'papers' ? 'Research papers' : label}
           </label>)}</div>
       </fieldset>}
       <div className="flex flex-wrap items-center gap-2">
-        <button className="btn-primary gap-2" type="submit" aria-busy={busy} disabled={busy || Boolean(opening) || topic.trim().length < 2 || !choices.length}>
+        <button className="btn-primary gap-2" type="submit" aria-busy={busy} disabled={busy || Boolean(opening) || !validTopic || Boolean((view || options) && !choices.length)}>
           <Icon name={busy ? 'loader-4-line' : 'search-line'} />
-          {busy ? 'Searching sources…' : view === 'gaps' ? 'Find research gaps' : view === 'datasets' ? 'Find datasets' : 'Search'}
+          {busy ? 'Searching sources…' : view === 'gaps' ? 'Find research gaps' : view === 'datasets' ? 'Find datasets' : options ? 'Search' : 'Continue'}
         </button>
-        {busy && !opening && <button className="btn-secondary" type="button" onClick={() => request.current?.abort()}>Cancel</button>}
+        {options && !busy && !opening && <button className="btn-secondary" type="button" onClick={() => goToStep('topic')}>Edit topic</button>}
+        {busy && !opening && <button className="btn-secondary" type="button" onClick={() => {
+          request.current?.abort();
+          setCancelled(true);
+        }}>Cancel</button>}
         {!view && <Link to="/research/new" className="see-more-link" onClick={onNavigate}>Start research</Link>}
       </div>
     </form>
+    {cancelled && !busy && <p className="result-meta" role="status">Search cancelled.</p>}
     {busy && <p className="result-meta" role="status">{opening ? 'Opening the workspace…' : 'Searching public sources and checking topic relevance.'}</p>}
     {error && <RetryNotice message={error} disabled={busy || Boolean(opening)} onRetry={() => {
-      if (result && view && !result.warnings[view]) void show(result.session, view);
+      if (result && failedOpen) void show(result.session, failedOpen);
       else void search();
     }} />}
     {available && <div aria-live="polite" className="space-y-2">
       {!view && <p className="font-medium">{available.input.topic}</p>}
       {queried.map((selected) => result.warnings[selected]
-        ? <RetryNotice key={selected} message={result.warnings[selected]!} disabled={busy || Boolean(opening)} onRetry={() => void search()} />
+        ? <section key={selected} className="pt-2">
+          {!view && <h3 className="text-sm font-bold">{selected === 'papers' ? 'Research papers'
+            : explorationOptions.find(({ id }) => id === selected)?.label}</h3>}
+          <RetryNotice message={result.warnings[selected]!} disabled={busy || Boolean(opening) || result.session.input.topic !== topic.trim()} onRetry={() => void search(selected)} />
+        </section>
         : <div key={selected}>
           {!view && <ResultSummary session={available} view={selected} />}
           <button type="button" className="see-more-link" disabled={Boolean(opening)}
@@ -138,7 +182,7 @@ export function TopicExplorer({ view, onNavigate }: { view?: ExplorationView; on
             <Icon name="arrow-right-line" /></button>
         </div>)}
       {!view && queried.some((selected) => !result.warnings[selected]) &&
-        <details className="see-more" onToggle={(event) => setFollowUp(event.currentTarget.open)}>
+        <details key={available.id} className="see-more" onToggle={(event) => setFollowUp(event.currentTarget.open)}>
           <summary>Ask a follow-up <Icon name="arrow-down-s-line" /></summary>
           {followUp && <ResearchAssistant key={available.id} session={available} update={async (change) => {
             setResult((current) => current?.session.id === available.id
