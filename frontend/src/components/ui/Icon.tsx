@@ -37,6 +37,13 @@ import scales3Line from 'remixicon/icons/Others/scales-3-line.svg?inline';
 import searchLine from 'remixicon/icons/System/search-line.svg?inline';
 import settings3Line from 'remixicon/icons/System/settings-3-line.svg?inline';
 import toolsLine from 'remixicon/icons/Design/tools-line.svg?inline';
+import facebookLine from 'remixicon/icons/Logos/facebook-line.svg?inline';
+import discordLine from 'remixicon/icons/Logos/discord-line.svg?inline';
+import githubLine from 'remixicon/icons/Logos/github-line.svg?inline';
+import instagramLine from 'remixicon/icons/Logos/instagram-line.svg?inline';
+import linkedinLine from 'remixicon/icons/Logos/linkedin-line.svg?inline';
+import twitterXLine from 'remixicon/icons/Logos/twitter-x-line.svg?inline';
+import youtubeLine from 'remixicon/icons/Logos/youtube-line.svg?inline';
 
 const icons: Record<string, string> = {
   'add-line': addLine,
@@ -78,6 +85,13 @@ const icons: Record<string, string> = {
   'search-line': searchLine,
   'settings-3-line': settings3Line,
   'tools-line': toolsLine,
+  'facebook-line': facebookLine,
+  'discord-line': discordLine,
+  'github-line': githubLine,
+  'instagram-line': instagramLine,
+  'linkedin-line': linkedinLine,
+  'twitter-x-line': twitterXLine,
+  'youtube-line': youtubeLine,
 };
 
 export function Icon({ name, className = '' }: { name: string; className?: string }) {

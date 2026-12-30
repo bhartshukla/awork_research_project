@@ -90,7 +90,7 @@ export function DiscoverPage() {
         <Link className="btn-primary gap-2" to="/research/new"><Icon name="add-line" /> New analysis</Link>
       </div>
       {!ready ? <p className="app-empty" role="status">Loading saved research…</p> : !sessions.length ?
-        <p className="app-empty mt-5">No research sessions are saved in this browser yet.</p> : <VirtualList items={sessions} itemKey={(session) => session.id} estimate={88} label="Saved research sessions" className="mt-5 border-t border-line">
+        <p className="app-empty mt-5">No research sessions are saved in this browser yet.</p> : <VirtualList items={sessions} itemKey={(session) => session.id} estimate={88} label="Saved research sessions" className="mt-5 ">
           {(session) => <div className="result-row flex flex-wrap items-center justify-between gap-3">
             <div>
               <button className="block text-left font-bold text-primary hover:underline" type="button"

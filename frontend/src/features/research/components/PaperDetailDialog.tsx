@@ -51,13 +51,13 @@ function ExtLink({
   );
 }
 
-function Chip({ children, tone = 'border-line bg-canvas text-muted' }: {
+function Chip({ children, tone = 'bg-canvas text-muted' }: {
   children: React.ReactNode;
   tone?: string;
 }) {
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${tone}`}
+      className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${tone}`}
     >
       {children}
     </span>
@@ -90,7 +90,7 @@ export function PaperDetailDialog({ paper, onClose }: PaperDetailDialogProps) {
 
   return (
     <ModalDialog labelId={titleId} className="max-w-3xl" onClose={onClose}>
-        <div className="flex items-start justify-between gap-4 border-b border-line p-5">
+        <div className="flex items-start justify-between gap-4 p-5">
           <div className="min-w-0">
             <p className="eyebrow">Paper details</p>
             <h2
@@ -104,7 +104,7 @@ export function PaperDetailDialog({ paper, onClose }: PaperDetailDialogProps) {
                 {relevance.label} · {formatScore(relevance.score)}
               </Chip>
               {paper.isPreprint && (
-                <Chip tone="border-warning/25 bg-warning-soft text-warning">
+                <Chip tone="bg-warning-soft text-warning">
                   Preprint
                 </Chip>
               )}
@@ -246,7 +246,7 @@ export function PaperDetailDialog({ paper, onClose }: PaperDetailDialogProps) {
                 {paper.abstract}
               </p>
             ) : (
-              <p className="mt-2 rounded-md border border-dashed border-line bg-canvas p-3 text-sm leading-6 text-muted">
+              <p className="mt-2 rounded-md bg-canvas p-3 text-sm leading-6 text-muted">
                 No abstract was returned by the retrieved providers. The paper
                 record exists, but an abstract is not available.
               </p>
@@ -324,18 +324,18 @@ export function PaperDetailDialog({ paper, onClose }: PaperDetailDialogProps) {
                   : 'Metadata only'}
               </Fact>
             </dl>
-            <p className="mt-3 rounded-md border border-line bg-canvas p-3 text-xs leading-5 text-muted">
+            <p className="mt-3 rounded-md bg-canvas p-3 text-xs leading-5 text-muted">
               {access.fullTextNote}
             </p>
             {access.openAccessClaims.length > 0 && (
               <div className="mt-3 overflow-x-auto">
-                <table className="w-full min-w-[520px] border-collapse text-left text-xs">
+                <table className="provider-record-table w-full min-w-[520px] border-collapse text-left text-xs">
                   <caption className="pb-1 text-left text-xs font-medium text-muted">
                     Provider open-access claims (kept separately; conflicts are
                     not collapsed)
                   </caption>
                   <thead>
-                    <tr className="border-b border-line text-muted">
+                    <tr className="text-muted">
                       <th scope="col" className="py-1.5 pr-3 font-bold">
                         Provider
                       </th>
@@ -351,7 +351,7 @@ export function PaperDetailDialog({ paper, onClose }: PaperDetailDialogProps) {
                     {access.openAccessClaims.map((claim) => (
                       <tr
                         key={`${claim.provider}-${claim.status}-${claim.evidence}`}
-                        className="border-b border-line/70 align-top"
+                        className="align-top"
                       >
                         <td className="py-1.5 pr-3 font-medium text-ink">
                           {providerLabel(claim.provider)}
@@ -467,7 +467,7 @@ export function PaperDetailDialog({ paper, onClose }: PaperDetailDialogProps) {
               {paper.providerRecords.map((record, index) => (
                 <li
                   key={`${record.provider}-${record.providerId ?? index}`}
-                  className="rounded-md border border-line bg-canvas p-3 text-xs leading-5"
+                  className="rounded-md bg-canvas p-3 text-xs leading-5"
                 >
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-bold text-ink">
@@ -482,7 +482,7 @@ export function PaperDetailDialog({ paper, onClose }: PaperDetailDialogProps) {
                       <ExtLink href={record.recordUrl}>Provider record</ExtLink>
                     )}
                     {record.isPreprint && (
-                      <Chip tone="border-warning/25 bg-warning-soft text-warning">
+                      <Chip tone="bg-warning-soft text-warning">
                         Preprint
                       </Chip>
                     )}
@@ -586,7 +586,7 @@ export function PaperDetailDialog({ paper, onClose }: PaperDetailDialogProps) {
                 {conflicts.map((conflict) => (
                   <div
                     key={conflict.field}
-                    className="rounded-md border border-warning/20 bg-warning-soft p-3 text-xs leading-5"
+                    className="rounded-md bg-warning-soft p-3 text-xs leading-5"
                   >
                     <p className="font-bold text-warning">
                       {conflict.field}
@@ -618,7 +618,7 @@ export function PaperDetailDialog({ paper, onClose }: PaperDetailDialogProps) {
           </section>
         </div>
 
-        <div className="flex justify-end border-t border-line p-4">
+        <div className="flex justify-end p-4">
           <button type="button" className="btn-secondary" onClick={onClose}>
             Close paper details
           </button>

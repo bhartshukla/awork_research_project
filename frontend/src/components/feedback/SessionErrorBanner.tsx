@@ -5,7 +5,7 @@ export function SessionErrorBanner({ wide = false }: { wide?: boolean }) {
   if (!error) return null;
 
   return (
-    <div className="border-b border-danger/20 bg-danger-soft">
+    <div className="bg-danger-soft">
       <div
         role="alert"
         className={`${
@@ -18,7 +18,7 @@ export function SessionErrorBanner({ wide = false }: { wide?: boolean }) {
         <button
           type="button"
           onClick={clearError}
-          className="rounded-md border border-danger/30 px-2.5 py-1 text-xs font-medium text-danger hover:bg-surface"
+          className="rounded-md px-2.5 py-1 text-xs font-medium text-danger hover:bg-surface"
         >
           Dismiss
         </button>

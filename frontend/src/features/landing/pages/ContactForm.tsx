@@ -28,10 +28,10 @@ export function ContactForm({ idPrefix = 'contact' }: { idPrefix?: string }) {
   return <form className="contact-form" onSubmit={send}>
     <div className="grid gap-4 sm:grid-cols-2">
       <label className="field-label" htmlFor={`${idPrefix}-name`}>Name
-        <input className="field-input mt-1" id={`${idPrefix}-name`} name="name" autoComplete="name" required minLength={2} maxLength={100} />
+        <input className="field-input mt-1" id={`${idPrefix}-name`} name="name" autoComplete="name" placeholder="Your name" required minLength={2} maxLength={100} />
       </label>
       <label className="field-label" htmlFor={`${idPrefix}-email`}>Email
-        <input className="field-input mt-1" id={`${idPrefix}-email`} name="email" type="email" autoComplete="email" required maxLength={254} />
+        <input className="field-input mt-1" id={`${idPrefix}-email`} name="email" type="email" autoComplete="email" placeholder="Your email address" required maxLength={254} />
       </label>
     </div>
     <label className="field-label" htmlFor={`${idPrefix}-message`}>Message

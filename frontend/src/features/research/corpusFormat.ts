@@ -17,44 +17,44 @@ export const PROVIDER_LABELS: Record<ProviderId, string> = {
 };
 
 export const RELEVANCE_TONES: Record<RelevanceCategory, string> = {
-  highly_relevant: 'border-success/25 bg-success-soft text-success',
-  relevant: 'border-primary/25 bg-primary-soft text-primary-dark',
-  partially_relevant: 'border-warning/25 bg-warning-soft text-warning',
-  weakly_relevant: 'border-line bg-canvas text-muted',
+  highly_relevant: 'bg-success-soft text-success',
+  relevant: 'bg-primary-soft text-primary-dark',
+  partially_relevant: 'bg-warning-soft text-warning',
+  weakly_relevant: 'bg-canvas text-muted',
 };
 
 export const PROVIDER_STATUS_COPY: Record<
   ProviderRunStatus,
   { label: string; tone: string }
 > = {
-  ok: { label: 'OK', tone: 'border-success/25 bg-success-soft text-success' },
+  ok: { label: 'OK', tone: 'bg-success-soft text-success' },
   partial: {
     label: 'Partial',
-    tone: 'border-warning/25 bg-warning-soft text-warning',
+    tone: 'bg-warning-soft text-warning',
   },
   error: {
     label: 'Error',
-    tone: 'border-danger/25 bg-danger-soft text-danger',
+    tone: 'bg-danger-soft text-danger',
   },
   timeout: {
     label: 'Timed out',
-    tone: 'border-warning/25 bg-warning-soft text-warning',
+    tone: 'bg-warning-soft text-warning',
   },
   rate_limited: {
     label: 'Rate limited',
-    tone: 'border-warning/25 bg-warning-soft text-warning',
+    tone: 'bg-warning-soft text-warning',
   },
   cancelled: {
     label: 'Cancelled',
-    tone: 'border-line bg-canvas text-muted',
+    tone: 'bg-canvas text-muted',
   },
   skipped: {
     label: 'Skipped',
-    tone: 'border-line bg-canvas text-muted',
+    tone: 'bg-canvas text-muted',
   },
   not_configured: {
     label: 'Not configured',
-    tone: 'border-line bg-canvas text-muted',
+    tone: 'bg-canvas text-muted',
   },
 };
 
@@ -104,29 +104,29 @@ export function accessFacts(paper: CorpusPaper): AccessFact[] {
       ? 'Abstract available'
       : 'Metadata only',
     tone: paper.access.abstractAvailable
-      ? 'border-primary/20 bg-primary-soft text-primary-dark'
-      : 'border-line bg-canvas text-muted',
+      ? 'bg-primary-soft text-primary-dark'
+      : 'bg-canvas text-muted',
   });
   if (paper.access.verifiedOpenAccess === true) {
     facts.push({
       label: 'Verified open access',
-      tone: 'border-success/25 bg-success-soft text-success',
+      tone: 'bg-success-soft text-success',
     });
   } else if (paper.access.verifiedOpenAccess === false) {
     facts.push({
       label: 'Closed access (provider claim)',
-      tone: 'border-line bg-canvas text-muted',
+      tone: 'bg-canvas text-muted',
     });
   } else {
     facts.push({
       label: 'Open access not verified',
-      tone: 'border-line bg-canvas text-muted',
+      tone: 'bg-canvas text-muted',
     });
   }
   if (paper.access.pdfUrl && paper.access.verifiedOpenAccess !== true) {
     facts.push({
       label: 'PDF link present (OA unverified)',
-      tone: 'border-warning/20 bg-warning-soft text-warning',
+      tone: 'bg-warning-soft text-warning',
     });
   }
   return facts;

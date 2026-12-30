@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 
 import { Icon } from '../../../components/ui/Icon';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
-import { ContactForm } from './ContactForm';
+import { ContactSection } from './ContactSection';
 import { RetryNotice } from '../../../components/feedback/RetryNotice';
 import { useSession } from '../../research/session/SessionProvider';
 import '../landing.css';
@@ -15,20 +15,21 @@ const examples = [
 ];
 
 const steps = [
-  ['Start with a research question', 'Enter a topic. Use Search options to add keywords, a research objective, or a field of study.'],
-  ['Discover and screen literature', 'Review abstracts and relevance, then open papers to inspect available study methods and findings.'],
-  ['Investigate potential research gaps', 'Check limitations, future directions, and patterns in the retrieved papers. Follow the supporting excerpts to their sources.'],
-  ['Compare studies and discover datasets', 'Compare methods and outcomes side by side. Review dataset documentation, access terms, and licenses before shortlisting.'],
-  ['Develop your research direction', 'Draft questions and methods, ask the research assistant, and export your comparison or save a session backup.'],
+  ['search-line', 'Start with a research question', 'Enter a topic. Use Search options to add keywords, a research objective, or a field of study.'],
+  ['file-search-line', 'Discover and screen literature', 'Review abstracts and relevance, then open papers to inspect available study methods and findings.'],
+  ['focus-3-line', 'Investigate potential research gaps', 'Check limitations, future directions, and patterns in the retrieved papers. Follow the supporting excerpts to their sources.'],
+  ['scales-3-line', 'Compare studies and discover datasets', 'Compare methods and outcomes side by side. Review dataset documentation, access terms, and licenses before shortlisting.'],
+  ['edit-2-line', 'Develop your research direction', 'Draft questions and methods, ask the research assistant, and export your comparison or save a session backup.'],
 ];
 
 const audiences = [
-  ['Undergraduate students', 'Find relevant readings, understand how studies were conducted, and build a foundation for your first literature review.'],
-  ['Graduate students', 'Compare methods and findings, narrow your research question, and evaluate datasets for your project.'],
-  ['PhD students', 'Trace potential gaps to supporting studies and decide where a follow-up search or new study could help.'],
+  ['book-open-line', 'Undergraduate students', 'Find relevant readings, understand how studies were conducted, and build a foundation for your first literature review.', examples[0]],
+  ['scales-3-line', 'Graduate students', 'Compare methods and findings, narrow your research question, and evaluate datasets for your project.', examples[1]],
+  ['focus-3-line', 'PhD students', 'Trace potential gaps to supporting studies and decide where a follow-up search or new study could help.', examples[2]],
 ];
 
 const evidenceStages = ['Research question', 'Relevant papers', 'Supporting evidence', 'Potential research gap'];
+const sources = ['OpenAlex', 'Crossref', 'PubMed', 'arXiv', 'Europe PMC'];
 
 export function LandingPage() {
   const navigate = useNavigate();
@@ -98,12 +99,16 @@ export function LandingPage() {
       </div>
     </section>
 
-    <section className="source-band" aria-label="Research sources">
+    <section className="source-band" aria-labelledby="scholarly-sources">
       <div className="container-page source-inner">
-        <div><h2>Scholarly sources</h2><p>Public academic records with links to original publications and available access information.</p></div>
-        <ul>
-          <li>OpenAlex</li><li>Crossref</li><li>PubMed</li><li>arXiv</li><li>Europe PMC</li>
-        </ul>
+        <h2 id="scholarly-sources">Scholarly sources</h2>
+        <p>Public academic records with links to original publications and available access information.</p>
+        <div className="source-marquee">
+          <div className="source-track">
+            <ul role="list">{sources.map((source) => <li key={source}>{source}</li>)}</ul>
+            <ul aria-hidden="true">{sources.map((source) => <li key={source}>{source}</li>)}</ul>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -119,15 +124,27 @@ export function LandingPage() {
         </dl>
       </div>
     </section>
-    <section id="how-it-works" className="container-page landing-workflow landing-anchor" aria-labelledby="workflow-heading">
-      <div>
-        <h2 id="workflow-heading">How to use Awork.Re</h2>
-        <p>Go from your first search to a research plan with sources you can verify.</p>
+    <section id="how-it-works" className="landing-workflow landing-anchor" aria-labelledby="workflow-heading">
+      <div className="container-page">
+      <div className="workflow-introduction">
+        <div>
+          <h2 id="workflow-heading">How to use Awork.Re</h2>
+          <p>Go from your first search to a research plan with sources you can verify.</p>
+        </div>
         <Link className="editorial-link" to="/how-it-works">Read the workflow guide <Icon name="arrow-right-line" /></Link>
       </div>
-      <ol className="editorial-steps" role="list">
-        {steps.map(([title, detail], index) => <li key={title}><span aria-hidden="true">0{index + 1}</span><div><h3>{title}</h3><p>{detail}</p></div></li>)}
+      <ol className="workflow-path" role="list">
+        {steps.map(([icon, title, detail], index) => <li key={title}>
+          <div className="workflow-card">
+            <span className="workflow-step-number" aria-hidden="true">Step 0{index + 1}</span>
+            <div className="workflow-step-content">
+              <h3><span className="workflow-step-icon"><Icon name={icon} /></span>{title}</h3>
+              <p>{detail}</p>
+            </div>
+          </div>
+        </li>)}
       </ol>
+      </div>
     </section>
     <section className="landing-evidence" aria-labelledby="evidence-heading">
       <div className="container-page landing-evidence-grid">
@@ -145,21 +162,24 @@ export function LandingPage() {
     </section>
     <section id="for-you" className="landing-audience landing-anchor" aria-labelledby="audience-heading">
       <div className="container-page">
-        <p className="editorial-label">For you</p>
-        <h2 id="audience-heading">From a first review to a dissertation.</h2>
-        <ul className="audience-list audience-grid">
-          {audiences.map(([label, detail]) => <li key={label}><h3>{label}</h3><p>{detail}</p></li>)}
+        <div className="audience-intro">
+          <h2 id="audience-heading">From a first review to a dissertation.</h2>
+          <p>Choose an example topic to try the research workspace.</p>
+        </div>
+        <ul className="audience-list" role="list">
+          {audiences.map(([icon, label, detail, topic]) => <li key={label} className="audience-card">
+            <Icon name={icon} className="audience-card-icon" />
+            <h3>{label}</h3>
+            <p>{detail}</p>
+            <Link className="audience-action" to={`/research/new?topic=${encodeURIComponent(topic)}`}
+              aria-label={`Try the ${topic} example for ${label.toLowerCase()}`} title={`Try ${topic}`}>
+              <Icon name="arrow-right-up-line" />
+            </Link>
+          </li>)}
         </ul>
       </div>
     </section>
-    <section id="contact" className="container-page landing-contact landing-anchor" aria-labelledby="contact-heading">
-      <div>
-        <p className="editorial-label">Contact</p>
-        <h2 id="contact-heading">Help improve the research experience.</h2>
-        <p>Ask a question, suggest an improvement, or report an academic source that needs review.</p>
-      </div>
-      <ContactForm idPrefix="home-contact" />
-    </section>
+    <ContactSection />
     <ConfirmDialog open={Boolean(pending)} title="Start a new analysis?"
       description={preferences.keepSessionHistory ? 'Your current results will remain in saved research.' : 'Session history is off. This will remove your previous session.'}
       confirmLabel="Start new analysis" cancelLabel="Keep current analysis" busy={busy}

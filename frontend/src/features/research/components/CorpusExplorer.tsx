@@ -192,7 +192,7 @@ export function CorpusExplorer({ corpus }: { corpus: ResearchCorpus }) {
       </div>
 
       <div
-        className="mt-4 grid gap-3 rounded-md border border-line bg-canvas p-3 sm:grid-cols-2 lg:grid-cols-5"
+        className="mt-4 grid gap-3 rounded-md bg-canvas p-3 sm:grid-cols-2 lg:grid-cols-5"
         role="search"
         aria-label="Filter and sort corpus papers"
       >
@@ -348,7 +348,7 @@ export function CorpusExplorer({ corpus }: { corpus: ResearchCorpus }) {
       </div>
 
       {visiblePapers.length === 0 ? (
-        <div className="mt-4 rounded-md border border-dashed border-line bg-canvas p-5 text-sm leading-6 text-muted">
+        <div className="mt-4 rounded-md bg-canvas p-5 text-sm leading-6 text-muted">
           <p className="font-medium text-ink">
             {corpus.papers.length === 0
               ? 'No papers were returned for this topic by the configured providers.'
@@ -366,7 +366,7 @@ export function CorpusExplorer({ corpus }: { corpus: ResearchCorpus }) {
             <li key={paper.id}>
               <article
                 aria-labelledby={`paper-title-${paper.id}`}
-                className="rounded-lg border border-line bg-surface p-4 sm:p-5"
+                className="rounded-lg bg-surface p-4 sm:p-5"
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <h4
@@ -377,13 +377,13 @@ export function CorpusExplorer({ corpus }: { corpus: ResearchCorpus }) {
                   </h4>
                   <div className="flex flex-wrap gap-1.5">
                     <span
-                      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${RELEVANCE_TONES[paper.relevance.category]}`}
+                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${RELEVANCE_TONES[paper.relevance.category]}`}
                     >
                       {paper.relevance.label} ·{' '}
                       {formatScore(paper.relevance.score)}
                     </span>
                     {paper.isPreprint && (
-                      <span className="inline-flex items-center rounded-full border border-warning/25 bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning">
+                      <span className="inline-flex items-center rounded-full bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning">
                         Preprint
                       </span>
                     )}
@@ -400,7 +400,7 @@ export function CorpusExplorer({ corpus }: { corpus: ResearchCorpus }) {
                   {accessFacts(paper).map((fact) => (
                     <span
                       key={fact.label}
-                      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${fact.tone}`}
+                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${fact.tone}`}
                     >
                       {fact.label}
                     </span>

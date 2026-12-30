@@ -25,7 +25,7 @@ export function EvidenceList({ items, papers, review }: {
   return <ul className="space-y-3">
     {items.map((item) => {
       const paper = papers.find(({ id }) => id === item.paperId);
-      return <li key={item.id} className="border-l-2 border-line pl-3 text-sm">
+      return <li key={item.id} className="pl-3 text-sm">
         {item.excerpt && <blockquote className="leading-6 text-ink">{item.excerpt}</blockquote>}
         <p className="result-meta mt-1">
           <SourceLink url={item.sourceUrl}>{paper?.title ?? 'Paper source'}</SourceLink>
@@ -324,7 +324,7 @@ export function Comparison({ session, update }: { session: ResearchSession; upda
               session.evidence.some((item) => gap.evidenceIds.includes(item.id) && selectedPaperIds.has(item.paperId)) &&
               session.evidence.some((item) => gap.counterEvidenceIds?.includes(item.id) && selectedPaperIds.has(item.paperId)));
             const label = opposite ? 'Potentially conflicting findings' : '';
-            return <tr key={field} className="border-t border-line">
+            return <tr key={field}>
               <th scope="row" className="p-3 align-top">{field}{label && <span className="block text-xs font-normal text-muted">{label}</span>}</th>
               {selected.map((paper, index) => {
                 const refs = dimensionEvidence(session, paper, field);

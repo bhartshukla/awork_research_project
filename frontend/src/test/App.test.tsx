@@ -374,6 +374,18 @@ it('includes the supplied brand and audiences on the landing page', () => {
   expect(screen.getByRole('heading', { name: 'Undergraduate students' })).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'Graduate students' })).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'PhD students' })).toBeInTheDocument();
+  expect(screen.queryByText('For you', { exact: true })).not.toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Try the Crop yield prediction example for undergraduate students' }))
+    .toHaveAttribute('href', '/research/new?topic=Crop%20yield%20prediction');
+});
+
+it('exposes the five scholarly sources once without scrolling controls', () => {
+  renderApp(['/']);
+  const section = within(screen.getByRole('region', { name: 'Scholarly sources' }));
+  expect(section.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+    'OpenAlex', 'Crossref', 'PubMed', 'arXiv', 'Europe PMC',
+  ]);
+  expect(section.queryByRole('button')).not.toBeInTheDocument();
 });
 
 it('submits the contact form and reports receipt only after the API accepts it', async () => {

@@ -1,0 +1,84 @@
+.contact-section {
+  padding-block: var(--section-space);
+  scroll-margin-top: var(--space-2);
+}
+
+.contact-panel {
+  display: grid;
+  grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr);
+  align-items: stretch;
+  gap: clamp(1.5rem, 5vw, 4rem);
+  padding: clamp(1rem, 3vw, 2.25rem);
+  border-radius: calc(var(--radius-xl) + var(--space-2));
+  background: radial-gradient(ellipse at 103% 115%, rgb(var(--color-accent)), transparent 57%),
+    linear-gradient(135deg, rgb(var(--color-ink)), rgb(var(--color-primary-dark)) 56%, rgb(var(--color-primary)));
+}
+
+.contact-intro {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding: clamp(.5rem, 2vw, 1.5rem);
+  color: rgb(var(--color-surface));
+}
+
+.contact-kicker {
+  margin-bottom: var(--space-3);
+  color: rgb(var(--color-primary-soft));
+  font-size: var(--font-size-small);
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+
+.contact-intro :is(h1, h2) {
+  max-width: 13ch;
+  font-size: clamp(2rem, 4.4vw, 3.45rem);
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -.045em;
+  text-wrap: balance;
+}
+
+.contact-intro :is(h1, h2) + p {
+  max-width: 40ch;
+  margin-top: var(--space-4);
+  color: rgb(var(--color-primary-soft));
+  line-height: 1.65;
+}
+
+.contact-guide {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--target-size);
+  color: rgb(var(--color-surface));
+  font-size: var(--font-size-small);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: .22em;
+}
+
+.contact-guide .app-icon { transform: rotate(45deg); }
+.contact-guide:focus-visible { outline-color: rgb(var(--color-surface)); }
+
+.contact-form-panel {
+  align-self: center;
+  min-width: 0;
+  padding: clamp(1rem, 3vw, 1.75rem);
+  border-radius: var(--radius-xl);
+  background: rgb(var(--color-canvas));
+  color: rgb(var(--color-ink));
+  box-shadow: var(--shadow-raised);
+}
+
+.contact-form { display: grid; gap: var(--space-4); }
+.contact-form textarea { min-height: 7.25rem; resize: vertical; }
+.contact-form .field-input { min-height: var(--target-size); }
+.contact-form button { width: 100%; }
+
+@media (max-width: 767px) {
+  .contact-panel { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+  .contact-intro { gap: var(--space-3); }
+}

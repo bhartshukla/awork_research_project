@@ -18,7 +18,7 @@ export function SiteHeader() {
       : location.pathname === target && !location.hash;
   }
 
-  return <header className="site-header sticky top-0 z-40 border-b border-line bg-surface">
+  return <header className="site-header sticky top-0 z-40 bg-surface">
     <div className="container-page site-header-row">
       <div className="flex min-w-0 items-center gap-1 sm:gap-3">
         <MobileNavigation>
