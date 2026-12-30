@@ -70,10 +70,10 @@ export function LandingPage() {
   return <div className="editorial-landing">
     <section className="landing-hero" aria-labelledby="landing-heading">
       <div className="container-page relative">
-        <p className="hero-label">Academic research intelligence</p>
-        <h1 id="landing-heading">Find the right research.<br /><span>See what’s missing.</span></h1>
-        <p className="hero-description">Explore relevant academic papers, compare findings, and trace potential research gaps to the studies that support them.</p>
-        <form ref={searchForm} className="hero-search" onSubmit={start}>
+        <p className="hero-label" data-landing-reveal>Academic research intelligence</p>
+        <h1 id="landing-heading" data-landing-reveal>Find the right research.<br /><span>See what’s missing.</span></h1>
+        <p className="hero-description" data-landing-reveal>Explore relevant academic papers, compare findings, and trace potential research gaps to the studies that support them.</p>
+        <form ref={searchForm} className="hero-search" onSubmit={start} data-landing-reveal>
           <label htmlFor="hero-topic" className="sr-only">Research topic</label>
           <Icon name="search-line" className="hero-search-icon" />
           <input ref={topicInput} id="hero-topic" value={topic} onChange={(event) => { setTopic(event.target.value); setTopicError(''); }} required maxLength={400}
@@ -85,7 +85,7 @@ export function LandingPage() {
         </form>
         {topicError && <p id="hero-topic-error" role="alert" className="mt-3 text-sm text-danger">{topicError}</p>}
         {error && <RetryNotice message={error} onRetry={() => searchForm.current?.requestSubmit()} disabled={busy} />}
-        <div className="hero-examples">
+        <div className="hero-examples" data-landing-reveal>
           <span>Try a topic</span>
           {examples.map((example) => <button type="button" key={example} onClick={() => {
             setTopic(example);
@@ -93,7 +93,7 @@ export function LandingPage() {
             topicInput.current?.focus();
           }}>{example}</button>)}
         </div>
-        <div className="hero-links">
+        <div className="hero-links" data-landing-reveal>
           {activeSession?.input.topic && <Link to="/research/workspace">Resume your last analysis</Link>}
           <Link to={topic.trim() ? `/research/new?topic=${encodeURIComponent(topic.trim())}` : '/research/new'}>Search options <Icon name="arrow-right-line" /></Link>
         </div>
@@ -102,9 +102,9 @@ export function LandingPage() {
 
     <section className="source-band" aria-labelledby="scholarly-sources">
       <div className="container-page source-inner">
-        <h2 id="scholarly-sources">Scholarly sources</h2>
-        <p>Public academic records with links to original publications and available access information.</p>
-        <div className="source-marquee">
+        <h2 id="scholarly-sources" data-landing-reveal>Scholarly sources</h2>
+        <p data-landing-reveal>Public academic records with links to original publications and available access information.</p>
+        <div className="source-marquee" data-landing-reveal>
           <div className="source-track">
             <ul role="list">{sources.map((source) => <li key={source}>{source}</li>)}</ul>
             <ul aria-hidden="true">{sources.map((source) => <li key={source}>{source}</li>)}</ul>
@@ -115,19 +115,19 @@ export function LandingPage() {
 
     <section id="about" className="landing-about landing-anchor" aria-labelledby="about-heading">
       <div className="container-page landing-about-grid">
-        <div><p className="editorial-label">About Awork.Re</p><h2 id="about-heading">Research is more than finding papers.</h2>
+        <div data-landing-reveal><p className="editorial-label">About Awork.Re</p><h2 id="about-heading">Research is more than finding papers.</h2>
           <p>To decide what to study next, you need to know how earlier work was done, where findings differ, and which questions remain open. Awork.Re brings that work into one place.</p>
         </div>
         <dl className="research-map">
-          <div><dt>Read</dt><dd>Research Paper Intelligence brings abstracts, methods, and available findings into view.</dd></div>
-          <div><dt>Compare</dt><dd>Cross-Paper Comparison shows where study designs and findings differ.</dd></div>
-          <div><dt>Investigate</dt><dd>Research Gap Explorer links candidates to evidence. Dataset Discovery helps you find data for a follow-up study.</dd></div>
+          <div data-landing-reveal><dt>Read</dt><dd>Research Paper Intelligence brings abstracts, methods, and available findings into view.</dd></div>
+          <div data-landing-reveal><dt>Compare</dt><dd>Cross-Paper Comparison shows where study designs and findings differ.</dd></div>
+          <div data-landing-reveal><dt>Investigate</dt><dd>Research Gap Explorer links candidates to evidence. Dataset Discovery helps you find data for a follow-up study.</dd></div>
         </dl>
       </div>
     </section>
     <section id="how-it-works" className="landing-workflow landing-anchor" aria-labelledby="workflow-heading">
       <div className="container-page">
-      <div className="workflow-introduction">
+      <div className="workflow-introduction" data-landing-reveal>
         <div>
           <h2 id="workflow-heading">How to use Awork.Re</h2>
           <p>Go from your first search to a research plan with sources you can verify.</p>
@@ -136,7 +136,7 @@ export function LandingPage() {
       </div>
       <ol className="workflow-path" role="list">
         {steps.map(([icon, title, detail], index) => <li key={title}>
-          <div className="workflow-card">
+          <div className="workflow-card" data-landing-reveal>
             <span className="workflow-step-number" aria-hidden="true">Step 0{index + 1}</span>
             <div className="workflow-step-content">
               <h3><span className="workflow-step-icon"><Icon name={icon} /></span>{title}</h3>
@@ -149,12 +149,12 @@ export function LandingPage() {
     </section>
     <section className="landing-evidence" aria-labelledby="evidence-heading">
       <div className="container-page landing-evidence-grid">
-        <div>
+        <div data-landing-reveal>
           <p className="editorial-label">Understand the evidence</p>
           <h2 id="evidence-heading">Every research direction needs evidence behind it.</h2>
           <p>See which limitations authors reported, which patterns appear across retrieved papers, and where the assistant helps interpret the evidence. Check the linked excerpts before deciding what to investigate.</p>
         </div>
-        <figure className="evidence-figure">
+        <figure className="evidence-figure" data-landing-reveal>
           <figcaption>How a gap candidate is formed</figcaption>
           <ol role="list">{evidenceStages.map((stage) => <li key={stage}>{stage}</li>)}</ol>
           <p>A candidate describes the papers reviewed. A wider search can uncover additional evidence.</p>
@@ -163,12 +163,12 @@ export function LandingPage() {
     </section>
     <section id="for-you" className="landing-audience landing-anchor" aria-labelledby="audience-heading">
       <div className="container-page">
-        <div className="audience-intro">
+        <div className="audience-intro" data-landing-reveal>
           <h2 id="audience-heading">From a first review to a dissertation.</h2>
           <p>Choose an example topic to try the research workspace.</p>
         </div>
         <ul className="audience-list" role="list">
-          {audiences.map(([icon, label, detail, topic]) => <li key={label} className="audience-card">
+          {audiences.map(([icon, label, detail, topic]) => <li key={label} className="audience-card" data-landing-reveal>
             <Icon name={icon} className="audience-card-icon" />
             <h3>{label}</h3>
             <p>{detail}</p>

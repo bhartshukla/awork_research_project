@@ -25,7 +25,7 @@ const externalProfiles = [
 export function SiteFooter() {
   return <footer className="site-footer">
     <div className="container-page footer-grid">
-      <div className="footer-brand-panel">
+      <div className="footer-brand-panel" data-landing-reveal>
         <Logo />
         <div>
           <p className="footer-brand-line">Find the right research.<br />See what’s missing.</p>
@@ -36,7 +36,7 @@ export function SiteFooter() {
             aria-label={label} title={label}><Icon name={icon} /></a>)}
         </nav>
       </div>
-      <div className="footer-info-panel">
+      <div className="footer-info-panel" data-landing-reveal>
         <nav className="footer-links" aria-label="Footer">
           {linkGroups.map(({ title, links }) => <div key={title}>
             <p>{title}</p>
