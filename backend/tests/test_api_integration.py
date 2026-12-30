@@ -60,6 +60,20 @@ def test_gap_search_executes_a_review_query_and_preserves_topic_relevance() -> N
     assert "systematic review" not in {term["term"] for term in data["queryPlan"]["concepts"]}
 
 
+def test_corroboration_search_adds_gap_terms_without_rescoping_the_corpus() -> None:
+    topic = "Artificial intelligence in healthcare"
+    with make_client(make_settings(), FakeProviderRouter()) as client:
+        response = client.post("/api/v1/literature/search", json={
+            "topic": topic, "evidenceFocus": "gaps", "evidenceTerms": "independent validation",
+            "providers": ["openalex"],
+        })
+    assert response.status_code == 200
+    plan = response.json()["queryPlan"]
+    assert plan["originalTopic"] == topic
+    assert plan["queries"][1]["text"] == f"{topic} independent validation"
+    assert "validation" not in {term["term"] for term in plan["concepts"]}
+
+
 def test_search_endpoint_returns_unified_corpus_across_all_providers() -> None:
     router = FakeProviderRouter()
     settings = make_settings()

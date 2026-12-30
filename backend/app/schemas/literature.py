@@ -82,6 +82,7 @@ class LiteratureSearchRequest(CamelModel):
     providers: list[ProviderId] | None = Field(default=None, max_length=7)
     per_provider_limit: int | None = Field(default=None, ge=1, le=20)
     evidence_focus: Literal["gaps"] | None = None
+    evidence_terms: str | None = Field(default=None, max_length=120)
     session_id: str | None = Field(default=None, max_length=120)
 
     @field_validator("topic")

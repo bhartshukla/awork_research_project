@@ -372,9 +372,11 @@ async def run_literature_search(
     elif request.evidence_focus == "gaps":
         # Keep the original topic and concepts for relevance scoring.
         review_terms = "research limitations" if "systematic review" in research_input.topic.casefold() else "systematic review"
+        selected_terms = " ".join(re.findall(r"[^\W_]+", request.evidence_terms or "")[:10])
         plan.queries = [plan.queries[0], GeneratedQuery(
-            id="gap-review", text=f"{research_input.topic} {review_terms}",
-            source="gap_review", reason="Look for reviews that compare evidence and describe unresolved questions.",
+            id="gap-review", text=f"{research_input.topic} {selected_terms or review_terms}",
+            source="gap_review", reason=("Check the selected gap against additional studies." if selected_terms
+                                         else "Look for reviews that compare evidence and describe unresolved questions."),
         ), *plan.queries[1:5]]
     limit = min(
         settings.per_provider_limit,

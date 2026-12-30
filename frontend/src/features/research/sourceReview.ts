@@ -73,18 +73,24 @@ function mergePapers(corpus: ResearchCorpus | null | undefined, supplement: Rese
 }
 
 export async function retrieveReviewSources(session: ResearchSession, signal: AbortSignal, focus: 'gaps' | 'topic',
-  initialResponse?: LiteratureSearchResponse) {
+  initialResponse?: LiteratureSearchResponse, evidenceTerms?: string) {
   const response = initialResponse ?? await searchLiterature({ input: session.input, perProviderLimit: 20,
-    evidenceFocus: focus === 'gaps' ? 'gaps' : undefined, signal }).catch(() => undefined);
+    evidenceFocus: focus === 'gaps' ? 'gaps' : undefined, evidenceTerms, signal }).catch(() => undefined);
   signal.throwIfAborted();
   const { papers } = mergePapers(session.corpus, response?.corpus);
   const openTexts: Record<string, OpenText> = {};
   const alreadyCited = new Set(session.evidence.filter((item) => item.claimType.startsWith('Author-reported')
     && item.validationStatus !== 'rejected' && item.sourceUrl).map(({ paperId }) => paperId));
+  const terms = [...new Set(evidenceTerms?.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [])];
+  function coverage(paper: CorpusPaper) {
+    const text = `${paper.title} ${paper.abstract ?? ''}`.toLowerCase();
+    return terms.filter((term) => text.includes(term)).length;
+  }
   const selected = papers.filter((paper) => paper.pmcid && paper.relevance.topicMatch !== false && !session.openTexts?.[paper.id])
-    .sort((a, b) => Number(alreadyCited.has(a.id)) - Number(alreadyCited.has(b.id))
-      || Number(/\breview\b/i.test(b.title)) - Number(/\breview\b/i.test(a.title)))
-    .slice(0, 6);
+    .map((paper) => ({ paper, coverage: coverage(paper) }))
+    .sort((a, b) => b.coverage - a.coverage || Number(alreadyCited.has(a.paper.id)) - Number(alreadyCited.has(b.paper.id))
+      || Number(/\breview\b/i.test(b.paper.title)) - Number(/\breview\b/i.test(a.paper.title)))
+    .slice(0, 6).map(({ paper }) => paper);
   for (let start = 0; start < selected.length && !signal.aborted; start += 3) {
     await Promise.all(selected.slice(start, start + 3).map(async ({ id, pmcid }) => {
       const document = await fetchOpenText(pmcid!, signal, 10_000).catch(() => undefined);

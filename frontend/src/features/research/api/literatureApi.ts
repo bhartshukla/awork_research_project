@@ -176,6 +176,7 @@ export interface LiteratureSearchParams {
   sessionId?: string;
   perProviderLimit?: number;
   evidenceFocus?: 'gaps';
+  evidenceTerms?: string;
   providers?: string[];
   signal?: AbortSignal;
 }
@@ -192,6 +193,7 @@ export async function searchLiterature(
     sessionId: params.sessionId || undefined,
     perProviderLimit: params.perProviderLimit,
     evidenceFocus: params.evidenceFocus,
+    evidenceTerms: params.evidenceTerms,
     providers: params.providers,
   };
   const { body, requestId } = await requestJson('/api/v1/literature/search', {

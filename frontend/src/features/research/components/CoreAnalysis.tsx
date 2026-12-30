@@ -59,6 +59,7 @@ export function GapExplorer({ session, update }: { session: ResearchSession; upd
   const [reviewing, setReviewing] = useState(false);
   const [reviewError, setReviewError] = useState('');
   const [highlighted, setHighlighted] = useState<string[]>([]);
+  const [lastReviewTerms, setLastReviewTerms] = useState<string>();
   const analysisRequest = useRef<AbortController | null>(null);
   useEffect(() => () => analysisRequest.current?.abort(), [session.id]);
   const papers = session.corpus?.papers ?? [];
@@ -73,16 +74,17 @@ export function GapExplorer({ session, update }: { session: ResearchSession; upd
   const studyCount = new Set(assessed.flatMap(({ detail }) => [...detail.studies, ...detail.opposing]
     .map(({ paperId }) => paperId))).size;
 
-  async function reviewSources() {
+  async function reviewSources(evidenceTerms?: string) {
     if (analysisRequest.current || session.status === 'retrieving') return;
     const controller = new AbortController();
     analysisRequest.current = controller;
     setReviewing(true);
+    setLastReviewTerms(evidenceTerms);
     setReviewError('');
     setReviewState('Searching academic sources and checking available full text…');
     setHighlighted([]);
     try {
-      const review = await retrieveReviewSources(session, controller.signal, 'gaps');
+      const review = await retrieveReviewSources(session, controller.signal, 'gaps', undefined, evidenceTerms);
       let analyzed = analyzeCorpusForReview(session);
       const saved = await update((current) => {
         const changes = review.apply(current);
@@ -138,7 +140,7 @@ export function GapExplorer({ session, update }: { session: ResearchSession; upd
       <Link className="see-more-link" to="?view=assistant"><Icon name="chat-3-line" /> Ask the assistant</Link>
     </div>
     {reviewState && <p className="mt-2 text-sm text-muted" role="status">{reviewState}</p>}
-    {reviewError && <RetryNotice message={reviewError} onRetry={() => void reviewSources()} disabled={reviewing || session.status === 'retrieving'} />}
+    {reviewError && <RetryNotice message={reviewError} onRetry={() => void reviewSources(lastReviewTerms)} disabled={reviewing || session.status === 'retrieving'} />}
     {session.gaps.length > 0 && <div className="mt-4 flex flex-wrap items-center gap-4 text-sm">
       <label className="inline-flex items-center gap-2"><input type="checkbox" checked={savedOnly} onChange={(event) => setSavedOnly(event.target.checked)} /> Saved gaps</label>
       <label className="inline-flex items-center gap-2"><input type="checkbox" checked={showRejected} onChange={(event) => setShowRejected(event.target.checked)} /> Show rejected</label>
@@ -198,6 +200,9 @@ export function GapExplorer({ session, update }: { session: ResearchSession; upd
               <EvidenceList items={counter} papers={papers} />
             </div>}
             <div className="flex flex-wrap gap-3">
+              {gap.status !== 'rejected' && <button className="btn-secondary" type="button"
+                disabled={reviewing || session.status === 'retrieving'}
+                onClick={() => void reviewSources(heading.slice(0, 120))}>Check more studies</button>}
               <button className="btn-secondary" type="button" onClick={() => changeStatus(gap, 'reviewed')}>Mark gap reviewed</button>
               {gap.status === 'rejected'
                 ? <button className="btn-secondary" type="button" onClick={() => changeStatus(gap, supporters ? 'source_linked' : 'retrieved')}>Restore gap</button>
