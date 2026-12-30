@@ -303,6 +303,29 @@ it('starts the search directly from the homepage prompt', async () => {
 });
 
 describe('topic intake and workspace workflow', () => {
+  it('dismisses an accidental homepage search without starting a new analysis', async () => {
+    const user = userEvent.setup();
+    const previous = seedSession('Urban tree canopy', '2026-01-10T09:00:00.000Z');
+    await putStoredSession(previous);
+    setActiveSessionId(previous.id);
+
+    renderApp(['/']);
+    const submit = screen.getByRole('button', { name: 'Start Research Analysis' });
+    await waitFor(() => expect(submit).toBeEnabled());
+    const topic = screen.getByRole('textbox', { name: 'Research topic' });
+    await user.type(topic, 'A different topic');
+    await user.click(submit);
+
+    const dialog = screen.getByRole('dialog', { name: 'Start a new analysis?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Close confirmation' }));
+
+    expect(dialog).not.toBeInTheDocument();
+    expect(submit).toHaveFocus();
+    expect(topic).toHaveValue('A different topic');
+    expect(getActiveSessionId()).toBe(previous.id);
+    expect(searchCallCount()).toBe(0);
+  });
+
   it('validates the required topic without creating a session', async () => {
     const user = userEvent.setup();
     renderApp(['/research/new']);

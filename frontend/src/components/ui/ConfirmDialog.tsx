@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { Icon } from './Icon';
 import { ModalDialog } from './ModalDialog';
 
 interface ConfirmDialogProps {
@@ -29,9 +30,14 @@ export function ConfirmDialog({
 
   return (
     <ModalDialog labelId={titleId} descriptionId={descriptionId} className="max-w-md p-6" preventClose={busy} onClose={onCancel}>
-        <h2 id={titleId} className="text-lg font-bold text-ink">
-          {title}
-        </h2>
+        <div className="flex items-start justify-between gap-3">
+          <h2 id={titleId} className="self-center text-lg font-bold text-ink">
+            {title}
+          </h2>
+          <button type="button" className="nav-icon-button" aria-label="Close confirmation" onClick={onCancel} disabled={busy}>
+            <Icon name="close-line" />
+          </button>
+        </div>
         <p id={descriptionId} className="mt-3 text-sm leading-6 text-muted">
           {description}
         </p>
