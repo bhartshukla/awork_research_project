@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useId } from 'react';
+import { ModalDialog } from '../../../components/ui/ModalDialog';
 
 import { formatDateTime } from '../../../utils/format';
 import {
@@ -81,39 +82,19 @@ function Fact({
 }
 
 export function PaperDetailDialog({ paper, onClose }: PaperDetailDialogProps) {
-  const closeRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    closeRef.current?.focus();
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') onClose();
-    }
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+  const titleId = useId();
 
   const access = paper.access;
   const relevance = paper.relevance;
   const conflicts = paper.metadataConflicts;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/40 p-3 sm:p-6"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="paper-detail-title"
-        className="my-4 w-full max-w-3xl rounded-lg border border-line bg-surface shadow-xl"
-      >
+    <ModalDialog labelId={titleId} className="max-w-3xl" onClose={onClose}>
         <div className="flex items-start justify-between gap-4 border-b border-line p-5">
           <div className="min-w-0">
             <p className="eyebrow">Paper details</p>
             <h2
-              id="paper-detail-title"
+              id={titleId}
               className="mt-1 break-words text-lg font-bold leading-7 text-ink"
             >
               {paper.title}
@@ -135,7 +116,7 @@ export function PaperDetailDialog({ paper, onClose }: PaperDetailDialogProps) {
             </div>
           </div>
           <button
-            ref={closeRef}
+            data-initial-focus
             type="button"
             onClick={onClose}
             className="btn-secondary shrink-0"
@@ -642,7 +623,6 @@ export function PaperDetailDialog({ paper, onClose }: PaperDetailDialogProps) {
             Close paper details
           </button>
         </div>
-      </div>
-    </div>
+    </ModalDialog>
   );
 }

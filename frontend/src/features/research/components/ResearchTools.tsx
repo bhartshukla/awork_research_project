@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 
 import { Icon } from '../../../components/ui/Icon';
+import { RetryNotice } from '../../../components/feedback/RetryNotice';
 import { getAssistantStatus, rankEvidence } from '../api/assistantApi';
 import { answerFromSession, asksAboutGaps, isChatGreeting } from '../assistant';
 import { searchDatasets } from '../api/datasetApi';
@@ -20,6 +21,7 @@ export function ResearchAssistant({ session, update }: {
   const [busy, setBusy] = useState(false);
   const [runtime, setRuntime] = useState<Awaited<ReturnType<typeof getAssistantStatus>>>();
   const [modelStatus, setModelStatus] = useState('');
+  const [failedQuestion, setFailedQuestion] = useState('');
   const [remoteOptIn, setRemoteOptIn] = useState(false);
   const [pending, setPending] = useState('');
   const inputId = useId();
@@ -38,8 +40,10 @@ export function ResearchAssistant({ session, update }: {
 
   useEffect(() => {
     if (busy || session.chat.length) {
-      latest.current?.scrollIntoView?.({ block: 'nearest',
-        behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+      const behavior = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+      const panel = latest.current?.closest<HTMLElement>('.assistant-panel-body');
+      if (panel) panel.scrollTo?.({ top: panel.scrollHeight, behavior });
+      else latest.current?.scrollIntoView?.({ block: 'nearest', behavior });
     }
   }, [busy, session.chat.length]);
 
@@ -50,6 +54,7 @@ export function ResearchAssistant({ session, update }: {
     request.current = controller;
     setBusy(true);
     setPending(trimmed);
+    setFailedQuestion('');
     setModelStatus('');
     setPrompt('');
     try {
@@ -127,10 +132,13 @@ export function ResearchAssistant({ session, update }: {
           }, answer].slice(-100),
         };
       });
-      if (!saved) setPrompt((current) => current || trimmed);
+      if (!saved) {
+        setFailedQuestion(trimmed);
+        setPrompt((current) => current || trimmed);
+      }
     } catch {
       if (!controller.signal.aborted) {
-        setModelStatus('The search could not finish. Your question is ready to retry.');
+        setFailedQuestion(trimmed);
         setPrompt((current) => current || trimmed);
       }
     } finally {
@@ -203,6 +211,8 @@ export function ResearchAssistant({ session, update }: {
         <input type="checkbox" checked={remoteOptIn} onChange={(event) => setRemoteOptIn(event.target.checked)} /> Allow the configured provider to select excerpts for this conversation
       </label>}
       {modelStatus && <p className="text-xs text-muted" role="status">{modelStatus}</p>}
+      {failedQuestion && <RetryNotice message="The answer could not be saved or completed. Your question is ready to retry."
+        onRetry={() => void send(failedQuestion)} disabled={busy || retrieving} />}
     </form>
   </section>;
 }

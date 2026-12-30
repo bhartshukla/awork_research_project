@@ -3,17 +3,32 @@ import { Link } from 'react-router-dom';
 import { Logo } from '../ui/Logo';
 import { Icon } from '../ui/Icon';
 
+const siteLinks = [
+  ['Home', '/'], ['About us', '/#about'], ['How to use', '/#how-it-works'],
+  ['For you', '/#for-you'], ['Contact', '/#contact'], ['Discover Research', '/discover'], ['Start research', '/research/new'],
+];
+
+const externalProfiles = [
+  ['GitHub', 'https://github.com/bhartshukla/awork_research_project'],
+  ['LinkedIn', import.meta.env.VITE_SOCIAL_LINKEDIN],
+  ['Instagram', import.meta.env.VITE_SOCIAL_INSTAGRAM],
+  ['YouTube', import.meta.env.VITE_SOCIAL_YOUTUBE],
+  ['Facebook', import.meta.env.VITE_SOCIAL_FACEBOOK],
+  ['X', import.meta.env.VITE_SOCIAL_X],
+].filter((entry): entry is [string, string] => typeof entry[1] === 'string' && /^https:\/\/[^\s]+$/.test(entry[1]));
+
 export function SiteFooter() {
   return <footer className="site-footer">
-    <div className="container-page flex flex-wrap items-center justify-between gap-x-8 gap-y-5 py-7">
-      <Logo compact />
-      <nav className="flex flex-wrap gap-x-6 gap-y-2 text-sm" aria-label="Footer">
-        <Link to="/discover">Discover Research</Link>
-        <Link to="/#how-it-works">How it works</Link>
-        <Link to="/#about">About</Link>
-        <Link to="/#contact">Contact</Link>
+    <div className="container-page footer-grid">
+      <div><Logo compact /><p className="mt-3 text-sm text-muted">We use publicly available research data and link to its original sources.</p></div>
+      <nav className="footer-links" aria-label="Footer">
+        {siteLinks.map(([label, path]) => <Link key={path} to={path}>{label}</Link>)}
       </nav>
-      <span className="inline-flex items-center gap-2 text-sm text-muted"><Icon name="lock-2-line" /> Sessions saved in this browser</span>
+      <div>
+        <nav className="footer-links" aria-label="Social media">{externalProfiles.map(([label, url]) =>
+          <a key={label} href={url} target="_blank" rel="noreferrer">{label}<Icon name="arrow-right-up-line" /></a>)}</nav>
+        <p className="mt-3 inline-flex items-center gap-2 text-sm text-muted"><Icon name="lock-2-line" /> Sessions saved in this browser</p>
+      </div>
     </div>
   </footer>;
 }

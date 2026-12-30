@@ -1,0 +1,42 @@
+:root {
+  --color-canvas: 247 249 252;
+  --color-surface: 255 255 255;
+  --color-ink: 18 39 65;
+  --color-muted: 65 84 108;
+  --color-line: 202 218 235;
+  --color-control: 110 135 163;
+  --color-primary: 23 63 111;
+  --color-primary-dark: 16 45 82;
+  --color-primary-soft: 220 235 250;
+  --color-tint: 240 246 255;
+  --color-accent: 36 89 157;
+  --color-focus: 19 99 185;
+  --color-success: 28 96 73;
+  --color-success-soft: 234 243 239;
+  --color-warning: 122 75 18;
+  --color-warning-soft: 251 243 231;
+  --color-danger: 138 43 35;
+  --color-danger-soft: 251 237 236;
+
+  --font-sans: 'Roboto', system-ui, sans-serif;
+  --font-size-small: .875rem;
+  --leading-body: 1.5;
+  --space-1: .25rem;
+  --space-2: .5rem;
+  --space-3: .75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --section-space: clamp(3.5rem, 8vw, 7rem);
+  --border-width: 1px;
+  --radius-sm: .375rem;
+  --radius-md: .5rem;
+  --radius-lg: .75rem;
+  --radius-xl: 1rem;
+  --shadow-sm: 0 2px 5px rgb(var(--color-ink) / .10);
+  --shadow-raised: 0 12px 36px rgb(var(--color-primary) / .12), var(--shadow-sm);
+  --shadow-overlay: 0 12px 48px rgb(var(--color-ink) / .23);
+  --target-size: 44px;
+  --header-height: 4rem;
+  --transition-fast: 140ms ease;
+}

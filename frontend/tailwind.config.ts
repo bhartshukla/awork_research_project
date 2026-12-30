@@ -1,38 +1,43 @@
 import type { Config } from 'tailwindcss';
 
+const color = (token: string) => `rgb(var(--color-${token}) / <alpha-value>)`;
+
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
       colors: {
-        canvas: '#F7F9FC',
-        surface: '#FFFFFF',
-        ink: '#172B45',
-        muted: '#61738A',
-        line: '#DCE3EC',
+        canvas: color('canvas'),
+        surface: color('surface'),
+        ink: color('ink'),
+        muted: color('muted'),
+        line: color('line'),
+        control: color('control'),
         primary: {
-          DEFAULT: '#173F6F',
-          dark: '#102D52',
-          soft: '#DCEBFA',
+          DEFAULT: color('primary'),
+          dark: color('primary-dark'),
+          soft: color('primary-soft'),
         },
         success: {
-          DEFAULT: '#1F5C4B',
-          soft: '#EAF3EF',
+          DEFAULT: color('success'),
+          soft: color('success-soft'),
         },
         warning: {
-          DEFAULT: '#7A4B12',
-          soft: '#FBF3E7',
+          DEFAULT: color('warning'),
+          soft: color('warning-soft'),
         },
         danger: {
-          DEFAULT: '#8A2B23',
-          soft: '#FBEDEC',
+          DEFAULT: color('danger'),
+          soft: color('danger-soft'),
         },
       },
       fontFamily: {
-        sans: ['Roboto', 'sans-serif'],
+        sans: ['var(--font-sans)'],
         serif: ['Roboto', 'sans-serif'],
         mono: ['Roboto', 'sans-serif'],
       },
+      borderRadius: { sm: 'var(--radius-sm)', md: 'var(--radius-md)', lg: 'var(--radius-lg)', xl: 'var(--radius-xl)' },
+      boxShadow: { sm: 'var(--shadow-sm)', xl: 'var(--shadow-overlay)' },
     },
   },
   plugins: [],

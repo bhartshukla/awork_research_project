@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 
+import { ErrorBoundary } from '../../../components/feedback/ErrorBoundary';
 import { SessionErrorBanner } from '../../../components/feedback/SessionErrorBanner';
 import { MobileNavigation } from '../../../components/layout/MobileNavigation';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
@@ -48,12 +49,6 @@ export function WorkspacePage() {
     if (previousView.current === view.id) return;
     previousView.current = view.id;
     mainRef.current?.focus({ preventScroll: true });
-    const bounds = mainRef.current?.getBoundingClientRect();
-    if (bounds && bounds.top < 115) {
-      mainRef.current?.scrollIntoView?.({
-        behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-      });
-    }
   }, [view.id]);
 
   if (!ready) return <p className="container-page py-12 text-muted" role="status">Restoring your research session…</p>;
@@ -118,7 +113,8 @@ export function WorkspacePage() {
 
       <main ref={mainRef} tabIndex={-1} className="workspace-content" aria-labelledby="results-heading">
         <h2 className="workspace-heading" id="results-heading">{view.title}</h2>
-        {(view.id === 'overview' || view.id === 'papers' || retrieving || !session.corpus) && <SharedCorpusSection />}
+        {(view.id === 'overview' || view.id === 'papers' || retrieving || !session.corpus) && <ErrorBoundary region="Literature search"><SharedCorpusSection /></ErrorBoundary>}
+        <ErrorBoundary key={view.id} region={view.title}>
         {view.id === 'overview' && <WorkspaceOverview session={session} retrievedCount={sourceCount} />}
         {view.id === 'papers' && session.corpus && <div className="result-rule">
           <p className="workspace-description">{legacySearch ? `${sourceCount} papers in this saved analysis.` :
@@ -127,8 +123,6 @@ export function WorkspacePage() {
         </div>}
         {view.id === 'gaps' && <GapExplorer key={session.id} session={session} update={updateSources} />}
         {view.id === 'compare' && <Comparison session={session} update={update} />}
-        <div hidden={view.id !== 'datasets'}>{session.corpus &&
-          <DatasetDiscovery key={`${session.id}:${session.corpus.corpusId}`} session={session} update={update} />}</div>
         {view.id === 'tools' && <div className="result-list">
           {([
             ['Literature review', LiteratureReview, 'bar-chart-2-line'],
@@ -141,6 +135,11 @@ export function WorkspacePage() {
           </details>)}
         </div>}
         {view.id === 'assistant' && <ResearchAssistant key={session.id} session={session} update={updateSources} />}
+        </ErrorBoundary>
+        <div hidden={view.id !== 'datasets'}>{session.corpus &&
+          <ErrorBoundary key={`${session.id}:${session.corpus.corpusId}`} region="Dataset discovery">
+            <DatasetDiscovery session={session} update={update} />
+          </ErrorBoundary>}</div>
       </main>
     </div>
     <ConfirmDialog open={confirmNew} title="Start a new analysis?"

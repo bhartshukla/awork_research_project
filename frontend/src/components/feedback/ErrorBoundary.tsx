@@ -2,6 +2,7 @@ import { Component, type ErrorInfo, type ReactNode } from 'react';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
+  region?: string;
 }
 
 interface ErrorBoundaryState {
@@ -23,6 +24,10 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   render() {
     if (this.state.hasError) {
+      if (this.props.region) return <section className="operation-error" role="alert">
+        <p>{this.props.region} could not be displayed. Try loading it again.</p>
+        <button type="button" className="btn-secondary" onClick={() => this.setState({ hasError: false })}>Retry</button>
+      </section>;
       return (
         <div className="flex min-h-screen items-center justify-center bg-canvas p-6">
           <div className="panel max-w-lg p-6">

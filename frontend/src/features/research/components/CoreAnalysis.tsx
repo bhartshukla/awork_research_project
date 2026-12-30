@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
 import { Icon } from '../../../components/ui/Icon';
+import { VirtualList } from '../../../components/ui/VirtualList';
+import { RetryNotice } from '../../../components/feedback/RetryNotice';
 import type { CorpusPaper, EvidenceRecord, ResearchGapRecord, ResearchSession } from '../session/types';
 import { analyzeCorpus, COMPARISON_FIELDS, selectTopicExcerpt } from '../evidence';
 import { fetchOpenText } from '../api/openTextApi';
@@ -54,6 +56,7 @@ export function GapExplorer({ session, update }: { session: ResearchSession; upd
   const [limit, setLimit] = useState(6);
   const [reviewState, setReviewState] = useState('');
   const [reviewing, setReviewing] = useState(false);
+  const [reviewError, setReviewError] = useState('');
   const [highlighted, setHighlighted] = useState<string[]>([]);
   const analysisRequest = useRef<AbortController | null>(null);
   useEffect(() => () => analysisRequest.current?.abort(), [session.id]);
@@ -70,6 +73,7 @@ export function GapExplorer({ session, update }: { session: ResearchSession; upd
     const controller = new AbortController();
     analysisRequest.current = controller;
     setReviewing(true);
+    setReviewError('');
     setReviewState('Searching academic sources and checking available full text…');
     setHighlighted([]);
     try {
@@ -82,7 +86,7 @@ export function GapExplorer({ session, update }: { session: ResearchSession; upd
         return changes;
       });
       if (controller.signal.aborted) return;
-      if (!saved) { setReviewState('The results could not be saved. Retry the source search.'); return; }
+      if (!saved) { setReviewState(''); setReviewError('The results could not be saved.'); return; }
       const evidence = analyzed.evidence.filter((item) => externalUrl(item.sourceUrl) && item.validationStatus !== 'rejected');
       const gapsAvailable = analyzed.gaps.filter((gap) => gap.status !== 'rejected' &&
         evidence.some(({ id }) => gap.evidenceIds.includes(id)));
@@ -98,11 +102,12 @@ export function GapExplorer({ session, update }: { session: ResearchSession; upd
       }
       const coverage = review.sourceSearchFailed ? 'The live search was unavailable. Saved sources were reviewed.'
         : `${review.providers} academic sources responded. ${review.fullTexts} additional licensed full-text records were checked.`;
+      if (review.sourceSearchFailed) setReviewError('The live source search could not finish. Any saved evidence is still available.');
       if (!controller.signal.aborted) setReviewState(gapsAvailable.length
         ? `Found ${gapsAvailable.length} ${gapsAvailable.length === 1 ? 'candidate' : 'candidates'} with source excerpts. ${coverage}`
         : `No source-linked gap emerged from this review. ${coverage} Try narrowing the population, setting, or method.`);
     } catch {
-      if (!controller.signal.aborted) setReviewState('The review could not finish. Your existing evidence is still available.');
+      if (!controller.signal.aborted) { setReviewState(''); setReviewError('The review could not finish. Your existing evidence is still available.'); }
     } finally {
       if (analysisRequest.current === controller) analysisRequest.current = null;
       if (!controller.signal.aborted) setReviewing(false);
@@ -118,7 +123,7 @@ export function GapExplorer({ session, update }: { session: ResearchSession; upd
   return <>
     <p className="workspace-description">Search for scholarly reviews, check available full text, and trace potential gaps back to the papers that support them.</p>
     <div className="mt-4 flex flex-wrap items-center gap-3">
-      <button className="btn-primary gap-2" type="button" disabled={reviewing || session.status === 'retrieving'} onClick={() => void reviewSources()}>
+      <button className="btn-primary gap-2" type="button" aria-busy={reviewing} disabled={reviewing || session.status === 'retrieving'} onClick={() => void reviewSources()}>
         <Icon name={reviewing ? 'loader-4-line' : 'file-search-line'} /> {reviewing ? 'Reviewing sources…' : 'Analyze sources'}
       </button>
       {reviewing && <button type="button" className="btn-secondary" onClick={() => {
@@ -128,6 +133,7 @@ export function GapExplorer({ session, update }: { session: ResearchSession; upd
       <Link className="see-more-link" to="?view=assistant"><Icon name="chat-3-line" /> Ask the assistant</Link>
     </div>
     {reviewState && <p className="mt-2 text-sm text-muted" role="status">{reviewState}</p>}
+    {reviewError && <RetryNotice message={reviewError} onRetry={() => void reviewSources()} disabled={reviewing || session.status === 'retrieving'} />}
     {session.gaps.length > 0 && <div className="mt-4 flex flex-wrap items-center gap-4 text-sm">
       <label className="inline-flex items-center gap-2"><input type="checkbox" checked={savedOnly} onChange={(event) => setSavedOnly(event.target.checked)} /> Saved gaps</label>
       <label className="inline-flex items-center gap-2"><input type="checkbox" checked={showRejected} onChange={(event) => setShowRejected(event.target.checked)} /> Show rejected</label>
@@ -145,8 +151,8 @@ export function GapExplorer({ session, update }: { session: ResearchSession; upd
         </ul>
       </>}
     </section>}
-    <div className="result-list">
-    {gaps.slice(0, limit).map((gap) => {
+    <VirtualList className="result-list" items={gaps.slice(0, limit)} itemKey={(gap) => gap.id} estimate={195} label="Research gap results">
+    {(gap) => {
       const items = associatedEvidence(session, gap);
       const counter = session.evidence.filter(({ id }) => gap.counterEvidenceIds?.includes(id));
       const accepted = items.filter(({ validationStatus }) => validationStatus !== 'rejected');
@@ -191,8 +197,8 @@ export function GapExplorer({ session, update }: { session: ResearchSession; upd
           </div>
         </details>
       </article>;
-    })}
-    </div>
+    }}
+    </VirtualList>
     {gaps.length > limit && <button className="btn-secondary mt-3 gap-2" type="button" onClick={() => setLimit(limit + 6)}>
       See more gaps <Icon name="arrow-down-s-line" />
     </button>}
@@ -431,8 +437,8 @@ export function PaperIntelligence({ session, update, paperId }: { session: Resea
       </label>
     </div>}
     {!filtered.length && <p className="app-empty">{papers?.length ? 'No papers match these filters.' : 'No close matches were found. Broader results are available under Search details.'}</p>}
-    <div className="result-list">
-    {visible.map((paper) => {
+    <VirtualList className="result-list" items={visible} itemKey={(paper) => paper.id} estimate={212} label="Research paper results">
+    {(paper) => {
       const openText = session.openTexts?.[paper.id];
       const entries = session.evidence.filter((item) => item.paperId === paper.id && item.validationStatus !== 'rejected');
       const groups = [...new Set(entries.map(({ claimType }) => claimType))];
@@ -456,18 +462,18 @@ export function PaperIntelligence({ session, update, paperId }: { session: Resea
                 <div className="mt-2"><EvidenceList items={entries.filter(({ claimType }) => claimType === group)} papers={[paper]} /></div>
               </details>)}
               <div className="flex flex-wrap items-center gap-4">
-                {openText && <SourceLink url={openText.sourceUrl}>Europe PMC full text</SourceLink>}
+                {openText && <SourceLink url={openText.sourceUrl}>Licensed full text</SourceLink>}
                 {paper.pmcid && !openText && <button type="button" className="see-more-link" disabled={Boolean(loadingPaper)}
                   onClick={() => void inspectOpenText(paper)}>{loadingPaper === paper.id ? 'Checking source…' : 'Check licensed full text'}</button>}
                 <button type="button" className="see-more-link" onClick={() => setDetail(paper)}>Citation and provider details</button>
               </div>
-              {loadingError?.paperId === paper.id && <p role="alert" className="text-muted">{loadingError.message}</p>}
+              {loadingError?.paperId === paper.id && <RetryNotice message={loadingError.message} onRetry={() => void inspectOpenText(paper)} disabled={Boolean(loadingPaper)} />}
             </div>
           </details>
         </div>
       </article>;
-    })}
-    </div>
+    }}
+    </VirtualList>
     {filtered.length > limit && <button className="btn-secondary mt-4 gap-2" type="button" onClick={() => setLimit(limit + 8)}>
       See more papers <Icon name="arrow-down-s-line" />
     </button>}

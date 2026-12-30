@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { Icon } from '../../../components/ui/Icon';
+import { VirtualList } from '../../../components/ui/VirtualList';
+import { RetryNotice } from '../../../components/feedback/RetryNotice';
 import { searchDatasets } from '../api/datasetApi';
 import type { DatasetRecord, ResearchSession } from '../session/types';
 import { shortExtract, SourceLink } from './CoreAnalysis';
@@ -60,11 +62,13 @@ export function DatasetDiscovery({ session, update }: { session: ResearchSession
   const [includeBroader, setIncludeBroader] = useState(false);
   const [limit, setLimit] = useState(8);
   const active = useRef<AbortController | null>(null);
+  const lastPage = useRef(1);
   const corpus = session.corpus;
   useEffect(() => () => active.current?.abort(), [session.id, corpus?.corpusId]);
 
   async function search(page: number) {
     if (!corpus || busy) return;
+    lastPage.current = page;
     const controller = new AbortController();
     active.current = controller;
     setBusy(true);
@@ -117,12 +121,12 @@ export function DatasetDiscovery({ session, update }: { session: ResearchSession
           {session.gaps.filter(({ status }) => status !== 'rejected').map((gap) => <option value={gap.id} key={gap.id}>{gap.title}</option>)}
         </select>
       </label>}
-      <button className="btn-primary gap-2" type="button" onClick={() => { setLimit(8); void search(1); }} disabled={busy || session.status === 'retrieving'}>
-        <Icon name="search-line" /> {busy ? 'Searching repositories…' : 'Search datasets'}
+      <button className="btn-primary gap-2" type="button" aria-busy={busy} onClick={() => { setLimit(8); void search(1); }} disabled={busy || session.status === 'retrieving'}>
+        <Icon name={busy ? 'loader-4-line' : 'search-line'} /> {busy ? 'Searching repositories…' : 'Search datasets'}
       </button>
       {busy && <button className="btn-secondary" type="button" onClick={() => active.current?.abort()}>Cancel</button>}
     </div>}
-    {error && <p className="text-sm text-muted" role="alert">{error}</p>}
+    {error && <RetryNotice message={error} onRetry={() => void search(lastPage.current)} disabled={busy || session.status === 'retrieving'} />}
     {!corpus && <p className="text-sm text-muted">Run literature retrieval to begin dataset discovery for this session.</p>}
     {state && <details className="see-more text-sm">
       <summary>See more about this search <Icon name="arrow-down-s-line" /></summary>
@@ -138,12 +142,14 @@ export function DatasetDiscovery({ session, update }: { session: ResearchSession
       <input type="checkbox" checked={includeBroader} onChange={(event) => { setIncludeBroader(event.target.checked); setLimit(8); }} /> Include broader results ({reviewedCount})
     </label>}
     {state && !datasets.length && <p className="app-empty">{shortlistOnly ? 'Nothing is shortlisted yet.' : 'No close dataset matches were found on the pages searched.'}</p>}
-    {datasets.slice(0, limit).map((dataset) => <DatasetCard key={dataset.id} dataset={dataset}
+    <VirtualList items={datasets.slice(0, limit)} itemKey={(dataset) => dataset.id} estimate={170} label="Dataset results">
+    {(dataset) => <DatasetCard dataset={dataset}
       saved={session.datasetShortlist?.includes(dataset.id) ?? false}
       onSave={() => void update((current) => {
         const ids = current.datasetShortlist ?? [];
         return { datasetShortlist: ids.includes(dataset.id) ? ids.filter((id) => id !== dataset.id) : [...ids, dataset.id] };
-      })} />)}
+      })} />}
+    </VirtualList>
     {datasets.length > limit && <button className="btn-secondary" type="button" onClick={() => setLimit(limit + 8)}>See more datasets</button>}
     {datasets.length <= limit && state && state.page < 5 && state.statuses.some(({ hasMore }) => hasMore) && (state.gapId ?? '') === gapId &&
       <button className="btn-secondary" type="button" disabled={busy || session.status === 'retrieving'}

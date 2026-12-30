@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { Icon } from '../../../components/ui/Icon';
+import { VirtualList } from '../../../components/ui/VirtualList';
 import { useSession } from '../../research/session/SessionProvider';
 import { formatDateTime } from '../../../utils/format';
 
@@ -89,8 +90,8 @@ export function DiscoverPage() {
         <Link className="btn-primary gap-2" to="/research/new"><Icon name="add-line" /> New analysis</Link>
       </div>
       {!ready ? <p className="app-empty" role="status">Loading saved research…</p> : !sessions.length ?
-        <p className="app-empty mt-5">No research sessions are saved in this browser yet.</p> : <ul className="mt-5 border-t border-line">
-          {sessions.map((session) => <li key={session.id} className="result-row flex flex-wrap items-center justify-between gap-3">
+        <p className="app-empty mt-5">No research sessions are saved in this browser yet.</p> : <VirtualList items={sessions} itemKey={(session) => session.id} estimate={88} label="Saved research sessions" className="mt-5 border-t border-line">
+          {(session) => <div className="result-row flex flex-wrap items-center justify-between gap-3">
             <div>
               <button className="block text-left font-bold text-primary hover:underline" type="button"
                 disabled={openingId === session.id} onClick={() => void handleOpen(session.id)}>{session.input.topic}</button>
@@ -102,8 +103,8 @@ export function DiscoverPage() {
               {session.id !== current?.id && <button className="see-more-link" type="button" onClick={() => setRemoveId(session.id)}
                 aria-label={`Remove ${session.input.topic}`}><Icon name="delete-bin-6-line" /></button>}
             </div>
-          </li>)}
-        </ul>}
+          </div>}
+        </VirtualList>}
       <details className="see-more mt-4">
         <summary><Icon name="settings-3-line" /> See more storage options <Icon name="arrow-down-s-line" /></summary>
         <div className="mt-3 space-y-4 text-sm">

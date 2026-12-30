@@ -39,8 +39,9 @@ export function ContactForm({ idPrefix = 'contact' }: { idPrefix?: string }) {
     </label>
     <div hidden aria-hidden="true"><label>Website<input name="website" tabIndex={-1} autoComplete="off" /></label></div>
     <div className="flex flex-wrap items-center gap-3">
-      <button type="submit" className="btn-primary gap-2" disabled={state.status === 'sending'}>
-        <Icon name="mail-line" /> {state.status === 'sending' ? 'Sending…' : 'Send message'}
+      <button type="submit" className="btn-primary gap-2" aria-busy={state.status === 'sending'} disabled={state.status === 'sending'}>
+        <Icon name={state.status === 'sending' ? 'loader-4-line' : state.status === 'error' ? 'refresh-line' : 'mail-line'} />
+        {state.status === 'sending' ? 'Sending…' : state.status === 'error' ? 'Retry sending' : 'Send message'}
       </button>
       {state.message && <p className={`text-sm ${state.status === 'error' ? 'text-danger' : 'text-success'}`}
         role={state.status === 'error' ? 'alert' : 'status'}>{state.message}</p>}

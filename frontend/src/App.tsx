@@ -1,9 +1,10 @@
-import { useLayoutEffect, useState } from 'react';
+import { useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Route, Routes, useLocation } from 'react-router-dom';
 
 import { ErrorBoundary } from './components/feedback/ErrorBoundary';
 import { PublicLayout } from './components/layout/PublicLayout';
+import { PageScroll } from './components/layout/PageScroll';
 import { AboutPage } from './features/landing/pages/AboutPage';
 import { ContactPage } from './features/landing/pages/ContactPage';
 import { DiscoverPage } from './features/landing/pages/DiscoverPage';
@@ -16,18 +17,9 @@ import { WorkspacePage } from './features/research/pages/WorkspacePage';
 import { SessionProvider } from './features/research/session/SessionProvider';
 
 export function AppRoutes() {
-  const { pathname, hash } = useLocation();
-  useLayoutEffect(() => {
-    if (hash) {
-      const frame = window.requestAnimationFrame(() => {
-        const section = document.getElementById(hash.slice(1));
-        section?.scrollIntoView?.({ behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
-      });
-      return () => window.cancelAnimationFrame(frame);
-    }
-    if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: 'instant' });
-  }, [pathname, hash]);
+  const { pathname } = useLocation();
   return (
+    <><PageScroll /><ErrorBoundary key={pathname} region="Page">
     <Routes>
       <Route path="/" element={<PublicLayout />}>
         <Route index element={<LandingPage />} />
@@ -40,6 +32,7 @@ export function AppRoutes() {
       </Route>
       <Route path="/research/workspace" element={<WorkspacePage />} />
     </Routes>
+    </ErrorBoundary></>
   );
 }
 
@@ -61,7 +54,7 @@ export default function App() {
       <QueryClientProvider client={queryClient}>
         <SessionProvider>
           <AppRoutes />
-          <AssistantLauncher />
+          <ErrorBoundary region="Research assistant"><AssistantLauncher /></ErrorBoundary>
         </SessionProvider>
       </QueryClientProvider>
     </ErrorBoundary>

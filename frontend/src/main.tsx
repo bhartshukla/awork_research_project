@@ -5,6 +5,7 @@ import { BrowserRouter } from 'react-router-dom';
 import '@fontsource/roboto/latin-400.css';
 import '@fontsource/roboto/latin-500.css';
 import '@fontsource/roboto/latin-700.css';
+import './design-tokens.css';
 import './index.css';
 
 import App from './App';

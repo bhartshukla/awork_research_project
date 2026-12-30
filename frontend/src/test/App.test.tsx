@@ -122,8 +122,8 @@ describe('landing page and public navigation', () => {
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/Find the right research.*See what.s missing/i);
     const primaryNav = screen.getByRole('navigation', { name: 'Primary' });
-    expect(within(primaryNav).getByRole('link', { name: 'Discover Research' })).toBeInTheDocument();
-    expect(within(primaryNav).getByRole('link', { name: 'How It Works' })).toBeInTheDocument();
+    expect(within(primaryNav).getAllByRole('link').map((link) => link.textContent)).toEqual(['Home', 'About us', 'Contact']);
+    expect(screen.getByRole('link', { name: 'Research' })).toHaveAttribute('href', '/research/new');
     expect(screen.getByRole('button', { name: 'Start Research Analysis' })).toBeInTheDocument();
     expect(screen.getByLabelText('Research topic')).toBeInTheDocument();
   });
@@ -280,7 +280,7 @@ describe('topic intake and workspace workflow', () => {
     expect(await getAllStoredSessions()).toHaveLength(2);
     expect((await getStoredSession(previous.id))?.input.topic).toBe(previous.input.topic);
 
-    const primaryNav = screen.getByRole('navigation', { name: 'Primary' });
+    const primaryNav = screen.getByRole('navigation', { name: 'Footer' });
     await user.click(
       within(primaryNav).getByRole('link', { name: 'Discover Research' })
     );
@@ -389,4 +389,21 @@ it('submits the contact form and reports receipt only after the API accepts it',
   expect(send).toHaveBeenCalledWith('/api/v1/contact', expect.objectContaining({
     method: 'POST', body: expect.stringContaining('student@example.org'),
   }));
+});
+
+it('preserves contact fields when sending fails and retries the same message', async () => {
+  const user = userEvent.setup();
+  const send = vi.fn().mockResolvedValueOnce(apiErrorResponse(503, 'unavailable', 'Contact is temporarily unavailable.'))
+    .mockResolvedValueOnce(jsonResponse({ status: 'received' }, { status: 201 }));
+  vi.stubGlobal('fetch', send);
+  renderApp(['/contact']);
+  await user.type(screen.getByLabelText('Name'), 'Test Student');
+  await user.type(screen.getByLabelText('Email'), 'student@example.org');
+  await user.type(screen.getByLabelText('Message'), 'Please explain how datasets are screened.');
+  await user.click(screen.getByRole('button', { name: 'Send message' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Contact is temporarily unavailable.');
+  expect(screen.getByLabelText('Message')).toHaveValue('Please explain how datasets are screened.');
+  await user.click(screen.getByRole('button', { name: 'Retry sending' }));
+  expect(await screen.findByRole('status')).toHaveTextContent('Your message was received.');
+  expect(send.mock.calls[0][1].body).toBe(send.mock.calls[1][1].body);
 });
