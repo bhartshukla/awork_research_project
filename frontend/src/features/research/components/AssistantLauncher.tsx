@@ -7,7 +7,7 @@ import { activeTopicResults } from '../session/topicResults';
 import { TopicExplorer } from './TopicExplorer';
 import { ResearchAssistant } from './ResearchAssistant';
 
-const hints = ['Find research gaps', 'Explore papers on your topic', 'Find public datasets'];
+const hints = ['Hi!', 'Find research gaps', 'Public sources', 'Explore papers'];
 
 export function AssistantLauncher() {
   const { activeSession, updateAnalysis } = useSession();
@@ -16,22 +16,32 @@ export function AssistantLauncher() {
   const fullPage = inWorkspace && new URLSearchParams(search).get('view') === 'assistant';
   const [open, setOpen] = useState(false);
   const [used, setUsed] = useState(false);
-  const [hint, setHint] = useState<number | null>(null);
+  const [hint, setHint] = useState(0);
   const launcher = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    if (open || used || pathname !== '/' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-    let next = 0;
-    let hide: number | undefined;
-    const interval = window.setInterval(() => {
-      if (document.hidden) return;
-      setHint(next);
-      next = (next + 1) % hints.length;
-      hide = window.setTimeout(() => setHint(null), 2100);
-    }, 2500);
-    return () => { window.clearInterval(interval); window.clearTimeout(hide); };
-  }, [open, used, pathname]);
+    if (open || pathname !== '/') return;
+    const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    let interval: number | undefined;
+    function configureHints() {
+      window.clearInterval(interval);
+      if (motion?.matches) {
+        setHint(1);
+        return;
+      }
+      setHint(0);
+      interval = window.setInterval(() => {
+        if (!document.hidden) setHint((current) => (current + 1) % hints.length);
+      }, 2800);
+    }
+    configureHints();
+    motion?.addEventListener?.('change', configureHints);
+    return () => {
+      window.clearInterval(interval);
+      motion?.removeEventListener?.('change', configureHints);
+    };
+  }, [open, pathname]);
 
   useEffect(() => {
     if (open && !fullPage) closeButton.current?.focus({ preventScroll: true });
@@ -42,7 +52,7 @@ export function AssistantLauncher() {
     launcher.current?.focus({ preventScroll: true });
   }
 
-  useEffect(() => { setOpen(false); setHint(null); }, [pathname]);
+  useEffect(() => { setOpen(false); }, [pathname]);
 
   if (fullPage) return null;
   const session = inWorkspace && activeSession?.input.topic.trim() ? activeTopicResults(activeSession) : null;
@@ -63,12 +73,22 @@ export function AssistantLauncher() {
           <TopicExplorer onNavigate={close} />}
       </div>
     </section>}
-    {pathname === '/' && !open && hint !== null && !used && <span className="assistant-hint" aria-hidden="true">{hints[hint]}</span>}
     <button ref={launcher} type="button" className="assistant-toggle" aria-expanded={open}
       aria-controls={used ? 'floating-research-assistant' : undefined}
       aria-label={open ? 'Hide research assistant' : 'Open research assistant'} onClick={() => {
         if (open) close();
-        else { setHint(null); setUsed(true); setOpen(true); }
-      }}><Icon name={open ? 'close-line' : 'robot-line'} /></button>
+        else { setUsed(true); setOpen(true); }
+      }}>
+      {open ? <Icon name="close-line" /> : (
+        <span className="assistant-robot" aria-hidden="true">
+          <span className="assistant-robot-antenna" />
+          <span className="assistant-robot-body" />
+          <span className="assistant-robot-head"><span className="assistant-robot-visor" /></span>
+        </span>
+      )}
+      {pathname === '/' && !open && (
+        <span className="assistant-hint" aria-hidden="true"><span key={hint}>{hints[hint]}</span></span>
+      )}
+    </button>
   </div>;
 }
