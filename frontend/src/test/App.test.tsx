@@ -115,6 +115,19 @@ function seedSession(topic: string, updatedAt: string, withChat = false) {
 }
 
 describe('landing page and public navigation', () => {
+  it('shows an expandable landing-page FAQ with a link to the contact form', async () => {
+    const user = userEvent.setup();
+    renderApp();
+    const faq = within(screen.getByRole('region', { name: 'Frequently asked questions' }));
+    expect(faq.getByText('What can I do with Awork.Re?').closest('details')).toHaveAttribute('open');
+    const question = faq.getByText('Where do the papers and datasets come from?');
+    expect(question.closest('details')).not.toHaveAttribute('open');
+    await user.click(question);
+    expect(question.closest('details')).toHaveAttribute('open');
+    expect(faq.getByRole('link', { name: 'Contact us' })).toHaveAttribute('href', '/#contact');
+    expect(within(screen.getByRole('navigation', { name: 'Primary' })).queryByText(/FAQ|Frequently asked/i)).toBeNull();
+  });
+
   it('passes automated accessibility checks on the landing page and chatbot steps', async () => {
     const user = userEvent.setup();
     const { container } = renderApp();

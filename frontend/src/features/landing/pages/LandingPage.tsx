@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Icon } from '../../../components/ui/Icon';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { ContactSection } from './ContactSection';
+import { FaqSection } from './FaqSection';
 import { RetryNotice } from '../../../components/feedback/RetryNotice';
 import { useSession } from '../../research/session/SessionProvider';
 import '../landing.css';
@@ -179,6 +180,7 @@ export function LandingPage() {
         </ul>
       </div>
     </section>
+    <FaqSection />
     <ContactSection />
     <ConfirmDialog open={Boolean(pending)} title="Start a new analysis?"
       description={preferences.keepSessionHistory ? 'Your current results will remain in saved research.' : 'Session history is off. This will remove your previous session.'}
