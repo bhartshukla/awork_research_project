@@ -1,4 +1,5 @@
 import addLine from 'remixicon/icons/System/add-line.svg?inline';
+import subtractLine from 'remixicon/icons/System/subtract-line.svg?inline';
 import arrowDownSLine from 'remixicon/icons/Arrows/arrow-down-s-line.svg?inline';
 import arrowLeftLine from 'remixicon/icons/Arrows/arrow-left-line.svg?inline';
 import arrowRightLine from 'remixicon/icons/Arrows/arrow-right-line.svg?inline';
@@ -48,6 +49,7 @@ import youtubeLine from 'remixicon/icons/Logos/youtube-line.svg?inline';
 
 const icons: Record<string, string> = {
   'add-line': addLine,
+  'subtract-line': subtractLine,
   'arrow-down-s-line': arrowDownSLine,
   'arrow-left-line': arrowLeftLine,
   'arrow-right-line': arrowRightLine,

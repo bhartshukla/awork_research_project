@@ -25,13 +25,20 @@ export function FaqSection() {
   return (
     <section id="faq" className="landing-faq landing-anchor" aria-labelledby="faq-heading">
       <div className="container-page faq-layout">
-        <h2 id="faq-heading" data-landing-reveal>Frequently asked questions</h2>
+        <div className="faq-intro" data-landing-reveal>
+          <p className="editorial-label">FAQ</p>
+          <h2 id="faq-heading">Questions, <span>answered.</span></h2>
+          <p>Find out how Awork.Re searches, evaluates, and saves your research.</p>
+        </div>
         <div className="faq-questions">
           {questions.map(({ question, answer }, index) => (
             <details className="faq-item" name="landing-faq" key={question} open={index === 0 || undefined} data-landing-reveal>
               <summary>
                 {question}
-                <span className="faq-chevron"><Icon name="arrow-down-s-line" /></span>
+                <span className="faq-indicator">
+                  <Icon name="add-line" className="faq-expand" />
+                  <Icon name="subtract-line" className="faq-collapse" />
+                </span>
               </summary>
               <p>{answer}</p>
             </details>
