@@ -68,6 +68,11 @@
     @apply block w-full rounded-md border-0 bg-primary-soft px-3 py-2.5 text-sm text-ink placeholder:text-muted;
   }
 
+  .field-input:focus {
+    outline: none;
+    background: rgb(var(--color-field-focus));
+  }
+
   .field-hint {
     @apply mt-1.5 text-xs leading-5 text-muted;
   }
@@ -143,6 +148,7 @@ input[type='checkbox'], input[type='radio'] { accent-color: rgb(var(--color-prim
 }
 @media (forced-colors: active) {
   :focus-visible { outline-color: Highlight; }
+  .field-input:focus-visible, .chat-composer textarea:focus-visible { outline: 2px solid Highlight; }
   .app-icon { forced-color-adjust: none; background-color: ButtonText; }
 }
 .app-icon { display: inline-block; width: 1em; height: 1em; font-size: 1.18em; line-height: 1; flex: none; vertical-align: -.12em; background: currentColor; mask-size: 1em; mask-position: center; mask-repeat: no-repeat; }
@@ -258,7 +264,7 @@ body { background: rgb(var(--color-surface)); }
 .chat-composer { margin-top: auto; position: sticky; bottom: .75rem; background: rgb(var(--color-tint)); box-shadow: 0 7px 28px rgb(var(--color-primary) / .09); border-radius: 15px; padding: .55rem .75rem; }
 .chat-composer-main { display: flex; align-items: end; gap: .55rem; }
 .chat-composer textarea { flex: 1; resize: none; min-width: 0; padding: .55rem .2rem; border: 0; background: transparent; outline: none; font-size: .93rem; }
-.chat-composer:has(textarea:focus-visible) { outline: 2px solid rgb(var(--color-focus)); outline-offset: 2px; }
+.chat-composer:has(textarea:focus) { background: rgb(var(--color-field-focus)); }
 .chat-composer .chat-send { padding: 0; width: 38px; height: 38px; border-radius: 50%; }
 .assistant-launcher { position: fixed; z-index: 50; right: max(1rem, env(safe-area-inset-right)); bottom: max(1rem, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: .7rem; }
 .assistant-toggle { display: grid; place-items: center; width: 3.35rem; height: 3.35rem; background: rgb(var(--color-primary)); color: rgb(var(--color-surface)); border-radius: 50%; box-shadow: 0 5px 22px rgb(var(--color-ink) / .25); font-size: 1.42rem; }
