@@ -107,6 +107,23 @@ def test_dataset_compact_search_retains_close_matches_and_groups_versions():
     assert close[0]["sourceUrl"].startswith("https://doi.org/10.17632/sample")
 
 
+def test_dataset_reports_malformed_catalog_response_while_keeping_other_records():
+    def upstream(request):
+        if request.url.host == "api.datacite.org":
+            return httpx.Response(200, json={"message": "Maintenance"})
+        if request.url.host == "api.figshare.com":
+            return httpx.Response(200, json=[{
+                "id": 10, "title": "Crop yield data", "defined_type_name": "dataset",
+                "url_public_html": "https://figshare.com/articles/dataset/crop/10",
+            }])
+        return httpx.Response(503)
+
+    with TestClient(create_app(settings(), transport=httpx.MockTransport(upstream))) as client:
+        result = client.post("/api/v1/datasets/search", json={"topic": "crop yield"}).json()
+    assert next(status for status in result["statuses"] if status["repository"] == "DataCite")["status"] == "error"
+    assert [record["name"] for record in result["datasets"]] == ["Crop yield data"]
+
+
 ARTICLE = b"""<article xmlns:xlink="http://www.w3.org/1999/xlink">
 <front><article-meta><article-id pub-id-type="pmc">123</article-id>
 <permissions><license><license-p><ext-link xlink:href="https://creativecommons.org/licenses/by/4.0/">

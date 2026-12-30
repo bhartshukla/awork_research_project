@@ -145,6 +145,7 @@ _SYNONYM_GROUPS: list[list[str]] = [
     ["heat exposure", "thermal exposure", "heat stress"],
     ["school start times", "school start time", "school starting times", "school schedule"],
     ["student sleep", "adolescent sleep", "sleep duration", "sleep timing"],
+    ["film reviews", "movie reviews", "movie review", "film review", "imdb reviews"],
     ["solar panel", "solar panels", "photovoltaic panel", "photovoltaic panels", "photovoltaic module", "photovoltaic modules", "pv modules"],
     ["recycling", "recycle", "recycled", "material recovery", "end of life"],
     ["retrieval augmented generation", "retrieval-augmented generation", "rag"],

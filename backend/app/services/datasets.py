@@ -86,6 +86,12 @@ def rows(value: Any) -> list[dict[str, Any]]:
     return [item for item in value if isinstance(item, dict)]
 
 
+def catalog_rows(value: Any) -> list[dict[str, Any]]:
+    if not isinstance(value, list) or (value and not any(isinstance(item, dict) for item in value)):
+        raise ValueError("Expected catalog records")
+    return rows(value)
+
+
 def strings(value: Any) -> list[str]:
     if not isinstance(value, list):
         return []
@@ -253,34 +259,34 @@ class DatasetCatalog:
             body = await self.client.get_json("https://zenodo.org/api/records", params={
                 "q": f'{query} AND resource_type.type:dataset', "size": PAGE_SIZE, "page": page,
             })
-            return rows(obj(obj(body).get("hits")).get("hits"))
+            return catalog_rows(obj(obj(body).get("hits")).get("hits"))
         if repository == "Figshare":
             response = await self.client.request(
                 "POST", "https://api.figshare.com/v2/articles/search",
                 json={"search_for": query, "page_size": PAGE_SIZE, "page": page, "item_type": 3},
             )
-            return rows(response.json())
+            return catalog_rows(response.json())
         if repository == "Harvard Dataverse":
             body = await self.client.get_json("https://dataverse.harvard.edu/api/search", params={
                 "q": query, "type": "dataset", "per_page": PAGE_SIZE, "start": (page - 1) * PAGE_SIZE,
                 "show_relevance": "true",
             })
-            return rows(obj(obj(body).get("data")).get("items"))
+            return catalog_rows(obj(obj(body).get("data")).get("items"))
         if repository == "Hugging Face":
             body = await self.client.get_json("https://huggingface.co/api/datasets", params={
                 "search": query, "limit": page * PAGE_SIZE, "full": "true",
             })
-            return rows(body)[(page - 1) * PAGE_SIZE:page * PAGE_SIZE]
+            return catalog_rows(body)[(page - 1) * PAGE_SIZE:page * PAGE_SIZE]
         if repository == "DataCite":
             body = await self.client.get_json("https://api.datacite.org/dois", params={
                 "query": f"({query}) AND types.resourceTypeGeneral:Dataset",
                 "page[size]": PAGE_SIZE, "page[number]": page,
             })
-            return rows(obj(body).get("data"))
+            return catalog_rows(obj(body).get("data"))
         body = await self.client.get_json("https://www.kaggle.com/api/v1/datasets/list", params={
             "search": query, "page": page, "pageSize": PAGE_SIZE,
         }, headers={"Authorization": f"Bearer {self.settings.kaggle_api_token}"})
-        return rows(body)
+        return catalog_rows(body)
 
     async def search(self, request: DatasetSearch) -> DatasetResults:
         # Limit upstream query syntax and discard lengthy pasted passages.
@@ -300,6 +306,7 @@ class DatasetCatalog:
         }] or topic_terms
         hub_query = next((term for term in subject_terms if " " in term), None) or " ".join(subject_terms[:2]) or query
         compact_query = " ".join(subject_terms)
+        synonym_query = " ".join(next(iter(plan.synonyms.get(term, [])), term) for term in subject_terms)
 
         def assess(dataset: Dataset) -> tuple[int, int, int]:
             title = normalize_for_match(dataset.name)
@@ -341,25 +348,26 @@ class DatasetCatalog:
                     async with self.semaphore:
                         raw = await self.fetch(repository, primary, request.page)
                 datasets = [dataset for item in raw if (dataset := normalize(item)) is not None]
-                for dataset in datasets:
-                    assess(dataset)
-                if request.page == 1 and compact_query and compact_query.casefold() != primary.casefold() and not any(
-                    dataset.topic_match for dataset in datasets
-                ):
+                ranked = [(assess(dataset), dataset) for dataset in datasets]
+                alternative = next((candidate for candidate in (
+                    (next(iter(plan.synonyms.get(hub_query, [])), ""), compact_query, synonym_query)
+                    if repository == "Hugging Face" else (compact_query, synonym_query)
+                ) if candidate and candidate.casefold() != primary.casefold()), "")
+                if request.page == 1 and alternative and not any(rank[0] for rank, _ in ranked):
                     try:
                         async with asyncio.timeout(min(8, self.settings.search_deadline_seconds)):
                             async with self.semaphore:
-                                supplemental = await self.fetch(repository, compact_query, 1)
+                                supplemental = await self.fetch(repository, alternative, 1)
                         for item in supplemental:
                             if (dataset := normalize(item)) is not None:
-                                assess(dataset)
-                                if dataset.topic_match:
-                                    datasets.append(dataset)
+                                rank = assess(dataset)
+                                if rank[0]:
+                                    ranked.append((rank, dataset))
                     except (ProviderError, TimeoutError, TypeError, ValueError):
                         # Preserve the repository's primary response when the supplemental query fails.
                         pass
-                return datasets, DatasetStatus(repository=repository, status="ok", message="Repository responded.",
-                                               count=len(datasets), has_more=len(raw) >= PAGE_SIZE)
+                return ranked, DatasetStatus(repository=repository, status="ok", message="Repository responded.",
+                                             count=len(ranked), has_more=len(raw) >= PAGE_SIZE)
             except ProviderError as error:
                 status = error.code if error.code in ("timeout", "rate_limited") else "error"
                 message = error.message
@@ -372,8 +380,7 @@ class DatasetCatalog:
         results = await asyncio.gather(*(run(repository, normalize) for repository, normalize in self.repositories))
         best: dict[str, tuple[tuple[int, int, int], Dataset]] = {}
         for datasets, _ in results:
-            for dataset in datasets:
-                ranking = assess(dataset)
+            for ranking, dataset in datasets:
                 identity = dataset.doi or dataset.id
                 mendeley = re.fullmatch(r"(10\.17632/[a-z0-9]+)(?:\.\d+)?", dataset.doi or "")
                 if mendeley:

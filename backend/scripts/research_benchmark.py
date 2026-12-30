@@ -6,6 +6,7 @@ The predeclared title checks measure face relevance, not scientific validity.
 from __future__ import annotations
 
 import asyncio
+import argparse
 import re
 from dataclasses import replace
 from datetime import datetime, timezone
@@ -55,21 +56,25 @@ def safe(text: str) -> str:
     return text.replace("\n", " ").replace("[", "(").replace("]", ")").strip()
 
 
-async def run(topic: str, facets: tuple[str, ...], gate: asyncio.Semaphore):
+async def run(topic: str, facets: tuple[str, ...], gate: asyncio.Semaphore, focused: bool = False):
     async with gate:
         # Separate provider registries keep retry counters local to each case.
-        settings = replace(get_settings(), frontend_dir=None, search_deadline_seconds=17,
-                           provider_timeout_seconds=7, provider_max_retries=1, queries_per_provider=1)
+        settings = replace(get_settings(), frontend_dir=None)
+        if not focused:
+            settings = replace(settings, search_deadline_seconds=17,
+                               provider_timeout_seconds=7, provider_max_retries=1, queries_per_provider=1)
         app = create_app(settings)
         async with app.router.lifespan_context(app):
             literature_response, dataset_response = await asyncio.gather(
                 asyncio.wait_for(run_literature_search(
-                    request=LiteratureSearchRequest(topic=topic, perProviderLimit=5),
+                    request=LiteratureSearchRequest(topic=topic, perProviderLimit=settings.per_provider_limit if focused else 5,
+                                                    evidenceFocus="gaps" if focused else None),
                     registry=app.state.provider_registry,
                     settings=settings,
                     request_id="research-benchmark",
-                ), timeout=45),
-                asyncio.wait_for(app.state.dataset_catalog.search(DatasetSearch(topic=topic)), timeout=45),
+                ), timeout=max(45, settings.search_deadline_seconds + 12)),
+                asyncio.wait_for(app.state.dataset_catalog.search(DatasetSearch(topic=topic)),
+                                 timeout=max(45, settings.search_deadline_seconds + 12)),
                 return_exceptions=True,
             )
         literature, repository = [
@@ -95,9 +100,9 @@ def status(entries: list[dict], key: str) -> str:
     return ", ".join(nonstandard) if nonstandard else ("All responded" if entries else "No provider status")
 
 
-async def main() -> None:
+async def main(focused: bool, target: Path) -> None:
     gate = asyncio.Semaphore(2)
-    results = await asyncio.gather(*(run(topic, terms, gate) for topic, terms in CASES))
+    results = await asyncio.gather(*(run(topic, terms, gate, focused) for topic, terms in CASES))
     title_hits = sum(result[8] for result in results)
     title_total = sum(result[9] for result in results)
     dataset_hits = sum(result[10] for result in results)
@@ -107,7 +112,9 @@ async def main() -> None:
         "",
         f"Run at {datetime.now(timezone.utc).isoformat(timespec='minutes')}. {len(results)} predeclared topics.",
         "",
-        "Two topics ran concurrently through the same retrieval services used by the application. Literature was limited to five results per provider and one query variant, with a 17-second provider deadline and one retry. Dataset discovery used the first results page. Counts reflect the providers that responded during this run.",
+        "Two topics ran concurrently through the application's retrieval services. Dataset discovery used the first results page. Counts reflect the providers that responded.",
+        "Literature used the configured gap-search settings." if focused else
+        "Literature was limited to five results per provider and one query variant, with a 17-second deadline and one retry.",
         "",
         "Each paper was screened by the application. A separate, predeclared title checklist looked for every concept group among the first three screened papers using word starts and phrase matches. The dataset check considers up to three screened titles and descriptions. A missed checklist can reflect different wording and a pass can still miss context. These are retrieval checks, not a measure of factual accuracy, bias or study quality.",
         "",
@@ -138,10 +145,13 @@ async def main() -> None:
         if not close and datasets:
             blocks.append(f"- Leading broader dataset, excluded from the close set: {safe(datasets[0]['name'])}.")
         blocks.append("")
-    target = Path(__file__).resolve().parents[2] / "docs" / "RESEARCH_BENCHMARK.md"
     target.write_text("\n".join(blocks), encoding="utf-8")
     print(f"Report: {target}", flush=True)
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--focused", action="store_true", help="Use the configured gap-search limits.")
+    parser.add_argument("--output", type=Path, default=Path(__file__).resolve().parents[2] / "docs" / "RESEARCH_BENCHMARK.md")
+    options = parser.parse_args()
+    asyncio.run(main(options.focused, options.output))
