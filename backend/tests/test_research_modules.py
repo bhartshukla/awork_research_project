@@ -124,6 +124,23 @@ def test_dataset_reports_malformed_catalog_response_while_keeping_other_records(
     assert [record["name"] for record in result["datasets"]] == ["Crop yield data"]
 
 
+def test_close_dataset_match_requires_every_subject_facet():
+    def upstream(request):
+        if request.url.host != "api.figshare.com":
+            return httpx.Response(503)
+        return httpx.Response(200, json=[
+            {"id": 10, "title": "Public transit accessibility for users", "defined_type_name": "dataset",
+             "url_public_html": "https://figshare.com/articles/dataset/transit/10"},
+            {"id": 11, "title": "Public transit accessibility for wheelchair users", "defined_type_name": "dataset",
+             "url_public_html": "https://figshare.com/articles/dataset/accessibility/11"},
+        ])
+
+    with TestClient(create_app(settings(), transport=httpx.MockTransport(upstream))) as client:
+        records = client.post("/api/v1/datasets/search", json={"topic": "Public transit accessibility for wheelchair users"}).json()["datasets"]
+    assert [record["topicMatch"] for record in records] == [True, False]
+    assert records[1]["missingTopicTerms"] == ["wheelchair"]
+
+
 ARTICLE = b"""<article xmlns:xlink="http://www.w3.org/1999/xlink">
 <front><article-meta><article-id pub-id-type="pmc">123</article-id>
 <permissions><license><license-p><ext-link xlink:href="https://creativecommons.org/licenses/by/4.0/">

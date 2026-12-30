@@ -303,6 +303,7 @@ class DatasetCatalog:
             "prediction", "predictions", "predicting", "evaluation", "benchmarking",
             "assessment", "modeling", "modelling", "forecasting", "optimization",
             "method", "methods", "approach", "approaches",
+            "near", "dataset", "datasets", "data",
         }] or topic_terms
         hub_query = next((term for term in subject_terms if " " in term), None) or " ".join(subject_terms[:2]) or query
         compact_query = " ".join(subject_terms)
@@ -329,8 +330,9 @@ class DatasetCatalog:
                 elif any(f" {variant} " in f" {summary} " for variant in variants):
                     actual_matches.append(term)
             # A topic mentioned only in the description may be background or a cited resource.
+            # Missing subject facets stay visible only when broader results are requested.
             dataset.topic_match = bool(subject_terms) and (title_count > 0 or named_subject) and (
-                len(actual_matches) / len(subject_terms) >= 0.8
+                len(actual_matches) == len(subject_terms)
             )
             dataset.missing_topic_terms = sorted(set(subject_terms) - set(actual_matches))
             all_text = f" {title} {summary} {tags} "
