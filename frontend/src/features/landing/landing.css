@@ -6,9 +6,9 @@
 }
 .editorial-landing > section:nth-of-type(odd) { background-color: rgb(var(--color-tint)); }
 .editorial-landing > section:nth-of-type(even) { background-color: rgb(var(--color-surface)); }
-.editorial-landing :where(h2) { max-width: 16ch; font-size: var(--editorial-heading); font-weight: 700; line-height: 1.08; letter-spacing: -.043em; text-wrap: balance; }
+.editorial-landing > :where(section) :where(h2) { max-width: 16ch; font-size: var(--editorial-heading); font-weight: 700; line-height: 1.08; letter-spacing: -.043em; text-wrap: balance; }
 .landing-about h2 { max-width: 21ch; }
-.editorial-landing :where(h2) + p { max-width: 47ch; margin-top: var(--space-4); font-size: 1.04rem; line-height: 1.7; }
+.editorial-landing > :where(section) :where(h2) + p { max-width: 47ch; margin-top: var(--space-4); font-size: 1.04rem; line-height: 1.7; }
 .editorial-label, .hero-label { color: rgb(var(--color-primary)); font-size: var(--font-size-small); font-weight: 700; letter-spacing: .04em; }
 .editorial-label { margin-bottom: var(--space-3); }
 .editorial-link { display: inline-flex; gap: var(--space-2); align-items: center; min-height: var(--target-size); margin-top: var(--space-3); color: rgb(var(--color-primary)); font-weight: 700; }

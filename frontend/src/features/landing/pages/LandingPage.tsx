@@ -181,9 +181,9 @@ export function LandingPage() {
     </section>
     <FaqSection />
     <ContactSection />
-    <ConfirmDialog open={Boolean(pending)} title="Start a new analysis?"
-      description={preferences.keepSessionHistory ? 'Your current results will remain in saved research.' : 'Session history is off. This will remove your previous session.'}
-      confirmLabel="Start new analysis" cancelLabel="Keep current analysis" busy={busy}
+    <ConfirmDialog open={Boolean(pending)} title="New analysis?"
+      description={preferences.keepSessionHistory ? 'Your results stay in Saved research.' : 'History is off. Your current results will be removed.'}
+      confirmLabel="Start" cancelLabel="Cancel" busy={busy}
       onCancel={() => setPending('')} onConfirm={() => { if (pending) void search(pending); }} />
   </div>;
 }

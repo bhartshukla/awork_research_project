@@ -316,7 +316,7 @@ describe('topic intake and workspace workflow', () => {
     await user.type(topic, 'A different topic');
     await user.click(submit);
 
-    const dialog = screen.getByRole('dialog', { name: 'Start a new analysis?' });
+    const dialog = screen.getByRole('dialog', { name: 'New analysis?' });
     await user.click(within(dialog).getByRole('button', { name: 'Close confirmation' }));
 
     expect(dialog).not.toBeInTheDocument();
