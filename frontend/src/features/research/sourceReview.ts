@@ -79,8 +79,12 @@ export async function retrieveReviewSources(session: ResearchSession, signal: Ab
   signal.throwIfAborted();
   const { papers } = mergePapers(session.corpus, response?.corpus);
   const openTexts: Record<string, OpenText> = {};
-  const eligible = papers.filter((paper) => paper.pmcid && paper.relevance.topicMatch !== false && !session.openTexts?.[paper.id]);
-  const selected = [...eligible.filter((paper) => /\breview\b/i.test(paper.title)), ...eligible.filter((paper) => !/\breview\b/i.test(paper.title))].slice(0, 6);
+  const alreadyCited = new Set(session.evidence.filter((item) => item.claimType.startsWith('Author-reported')
+    && item.validationStatus !== 'rejected' && item.sourceUrl).map(({ paperId }) => paperId));
+  const selected = papers.filter((paper) => paper.pmcid && paper.relevance.topicMatch !== false && !session.openTexts?.[paper.id])
+    .sort((a, b) => Number(alreadyCited.has(a.id)) - Number(alreadyCited.has(b.id))
+      || Number(/\breview\b/i.test(b.title)) - Number(/\breview\b/i.test(a.title)))
+    .slice(0, 6);
   for (let start = 0; start < selected.length && !signal.aborted; start += 3) {
     await Promise.all(selected.slice(start, start + 3).map(async ({ id, pmcid }) => {
       const document = await fetchOpenText(pmcid!, signal, 10_000).catch(() => undefined);

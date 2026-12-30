@@ -24,10 +24,16 @@ export function gapHeading(gap: ResearchGapRecord, excerpt?: string | null): str
 export function describeGap(gap: ResearchGapRecord, evidence: EvidenceRecord[]) {
   const eligible = evidence.filter((item) => item.excerpt?.trim()
     && item.validationStatus !== 'rejected' && externalUrl(item.sourceUrl));
-  const studies = [...new Map(eligible.filter(({ id }) => gap.evidenceIds.includes(id))
-    .map((item) => [item.paperId, item])).values()];
+  const identity = (item: EvidenceRecord) => item.doi?.trim().toLowerCase().replace(/^https?:\/\/doi\.org\//, '') || item.paperId;
+  const byStudy = new Map<string, EvidenceRecord>();
+  for (const item of eligible.filter(({ id }) => gap.evidenceIds.includes(id))) {
+    const key = identity(item);
+    const previous = byStudy.get(key);
+    if (!previous || (previous.validationStatus !== 'reviewed' && item.validationStatus === 'reviewed')) byStudy.set(key, item);
+  }
+  const studies = [...byStudy.values()];
   const opposing = eligible.filter(({ id }) => gap.counterEvidenceIds?.includes(id));
-  const conflicting = opposing.some(({ paperId }) => studies.some((study) => study.paperId !== paperId));
+  const conflicting = opposing.some((counter) => studies.some((study) => identity(study) !== identity(counter)));
   const pattern = gap.id.startsWith('design-coverage:');
   const main = gap.status !== 'rejected' && !pattern && !opposing.length && studies.length > 1;
   const text = [gap.title, ...studies.map(({ excerpt }) => excerpt)].join(' ');

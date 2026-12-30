@@ -29,8 +29,14 @@ describe('gap presentation', () => {
     const second = evidence('three', 'paper-2');
     const invalid = evidence('invalid', 'paper-3', 'javascript:alert(1)');
     const partial = describeGap(gap, [first, duplicate, { ...second, validationStatus: 'rejected' }, invalid]);
-    expect(partial).toMatchObject({ main: false, difficulty: 'Hard', studies: [duplicate] });
-    expect(describeGap(gap, [first, duplicate, second, invalid])).toMatchObject({ main: true, studies: [duplicate, second] });
+    expect(partial).toMatchObject({ main: false, difficulty: 'Hard', studies: [first] });
+    expect(describeGap(gap, [first, duplicate, second, invalid])).toMatchObject({ main: true, studies: [first, second] });
+  });
+
+  it('counts multiple copies of a DOI as one study', () => {
+    const first = { ...evidence('one', 'abstract'), doi: '10.1000/article' };
+    const second = { ...evidence('two', 'repository-record'), doi: 'https://doi.org/10.1000/ARTICLE' };
+    expect(describeGap(gap, [first, second])).toMatchObject({ main: false, studies: [first] });
   });
 
   it('keeps a conflicting claim partial even with two supporters', () => {

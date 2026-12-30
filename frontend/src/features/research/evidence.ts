@@ -54,6 +54,10 @@ const corroborationThemes: [string, RegExp][] = [
   ['Process costs and economic feasibility', /\b(?:recycl\w* costs?|economic feasibility of recycl\w*|high process costs?)\b/i],
   ['Performance beyond laboratory conditions', /\b(?:laboratory[- ]scale|industrial[- ]scale validation|pilot[- ]scale trials?)\b/i],
   ['Geographic transferability', /\b(?:limited to (?:a |one |single )?(?:sites?|cit(?:y|ies)|region|country)|single[- ]site studies)\b/i],
+  ['Performance on independent data', /\b(?:validation on independent data|validat\w* on external (?:data|cohorts?)|generaliz\w* (?:across|to) unseen (?:sites|datasets|populations))\b/i],
+  ['Long-term outcomes', /\b(?:long[- ]term effects?|long[- ]term outcomes?)\b/i],
+  ['Causal effects', /\b(?:causal effects?|causal inference|establish causality|determine causality|causal relationships?)\b/i],
+  ['Coverage of underrepresented groups', /\b(?:underrepresented (?:groups|populations)|underrepresentation of|limited representation of|lack of diversity in (?:participants|samples))\b/i],
 ];
 
 const explicitGap = {
@@ -185,6 +189,7 @@ export function analyzeCorpus(corpus: ResearchCorpus, openTexts: Record<string, 
         });
         profile.evidenceIds.push(id);
         if (field !== 'Limitations' && field !== 'Future work' && field !== 'Open question') continue;
+        // Leave established keys intact for previously saved gaps.
         const corroboration = corroborationThemes.find(([, expression]) => expression.test(excerpt))?.[0];
         const theme = corroboration ?? topicGroups.find(([, expression]) => expression.test(excerpt))?.[0];
         const category = gapCategories.find(([, expression]) => expression.test(excerpt))?.[0] ?? 'Empirical Gap';

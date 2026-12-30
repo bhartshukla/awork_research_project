@@ -1,6 +1,7 @@
 import { currentDatasets } from './datasetResults';
-import { gapHeading } from './gapPresentation';
+import { describeGap, gapHeading } from './gapPresentation';
 import { isHeadingFragment } from './evidence';
+import { externalUrl } from './components/analysisHelpers';
 import type { ChatMessage, ResearchSession } from './session/types';
 import { createLocalId } from './session/sessionFactory';
 
@@ -21,7 +22,8 @@ export function answerFromSession(session: ResearchSession, prompt: string): Cha
   const previous = [...session.chat].reverse().find((message) => message.role === 'assistant');
   const lastQuestion = [...session.chat].reverse().find((message) => message.role === 'user')?.content ?? '';
   const isFollowUp = /\b(this|that|those|these|it|they|above|more|support it)\b/i.test(prompt);
-  const intent = isFollowUp ? `${prompt} ${lastQuestion}` : prompt;
+  const explicitIntent = asksAboutGaps(prompt) || /\b(?:datasets?|findings?|results?|methods?|methodology|compare|study design)\b/i.test(prompt);
+  const intent = isFollowUp && !explicitIntent ? `${prompt} ${lastQuestion}` : prompt;
   const userTerms = words(prompt);
   const create = (content: string, sourceIds: string[] = []): ChatMessage => ({
     id: createLocalId('message'), role: 'assistant', content, createdAt: new Date().toISOString(), sourceIds,
@@ -54,19 +56,24 @@ export function answerFromSession(session: ResearchSession, prompt: string): Cha
     prompt.toLowerCase().includes(paper.title.toLowerCase())
   );
   if (asksAboutGaps(intent) && !requestedPaper) {
-    const ranked = candidates.map((gap) => ({ gap, items: evidence.filter((item) =>
-      gap.evidenceIds.includes(item.id) && item.sourceUrl && item.excerpt) })).filter(({ items }) => items.length)
-      .sort((a, b) => overlap(userTerms, `${b.gap.title} ${b.gap.description}`) - overlap(userTerms, `${a.gap.title} ${a.gap.description}`));
-    const prior = isFollowUp ? ranked.find(({ items }) => items.some(({ id }) => previous?.sourceIds.includes(id))) : undefined;
+    const ranked = candidates.map((gap) => {
+      const detail = describeGap(gap, evidence);
+      const relevance = overlap(userTerms, `${gap.title} ${gap.description} ${detail.studies.map(({ excerpt }) => excerpt).join(' ')}`);
+      return { gap, detail, relevance };
+    }).filter(({ detail }) => detail.studies.length)
+      .sort((a, b) => b.relevance - a.relevance || Number(b.detail.main) - Number(a.detail.main)
+        || b.detail.studies.length - a.detail.studies.length);
+    const prior = isFollowUp && !explicitIntent ? ranked.find(({ gap }) =>
+      gap.evidenceIds.some((id) => previous?.sourceIds.includes(id))) : undefined;
     const shortlist = prior ? [prior] : ranked.slice(0, /\bgaps\b/i.test(prompt) ? 3 : 1);
     if (!shortlist.length) return create('I found no source-linked gap in the available text. Try a specific population, setting, or method to narrow the question.');
-    return create(shortlist.map(({ gap, items }, index) => {
-      const count = new Set(items.map(({ paperId }) => paperId)).size;
-      const heading = gapHeading(gap, items[0].excerpt);
-      const evidence = items[0].excerpt;
-      return `${shortlist.length > 1 ? `${index + 1}. ` : ''}${heading}\n${count} supporting ${count === 1 ? 'paper' : 'papers'} in this search.\n“${evidence}”`;
+    return create(shortlist.map(({ gap, detail }, index) => {
+      const count = detail.studies.length;
+      const first = detail.studies[0];
+      const heading = gapHeading(gap, first.excerpt);
+      return `${shortlist.length > 1 ? `${index + 1}. ` : ''}${heading}\n${count} supporting ${count === 1 ? 'study' : 'studies'} in this search.\n“${first.excerpt}”${detail.conflicting ? '\nThe retrieved evidence also includes a potentially opposing result.' : ''}`;
     }).join('\n\n') + '\n\nCheck the linked studies for scope and more recent work before making a novelty claim.',
-    [...new Set(shortlist.flatMap(({ items }) => items.slice(0, 2).map(({ id }) => id)))]);
+    [...new Set(shortlist.flatMap(({ detail }) => [...detail.studies.slice(0, 2), ...detail.opposing.slice(0, 1)].map(({ id }) => id)))]);
   }
 
   if (/\b(additional|search terms|where.*search)\b/i.test(prompt)) {
@@ -75,21 +82,26 @@ export function answerFromSession(session: ResearchSession, prompt: string): Cha
       papers.slice(0, 3).map(({ id }) => id));
   }
 
-  const methods = /\b(methods?|methodolog\w*|design|compare|comparison)\b/i.test(intent);
+  const findings = /\b(findings?|results?|outcomes?|conclusions?)\b/i.test(intent);
+  const methods = /\b(methods?|methodolog\w*|design)\b/i.test(intent) || (!findings && /\b(compare|comparison)\b/i.test(intent));
   const selected = new Set(session.selectedPaperIds ?? papers.slice(0, 2).map(({ id }) => id));
   const priorPapers = new Set(evidence.filter(({ id }) => previous?.sourceIds.includes(id)).map(({ paperId }) => paperId));
   const pool = evidence.filter((item) => {
+    if (!item.excerpt || !externalUrl(item.sourceUrl)) return false;
     if (requestedPaper && item.paperId !== requestedPaper.id) return false;
+    if (findings) return (requestedPaper || selected.has(item.paperId)) && ['Findings', 'Conclusion'].includes(item.claimType);
     if (methods) return (requestedPaper || selected.has(item.paperId)) && ['Methodology', 'Study design', 'Analysis techniques'].includes(item.claimType);
     return true;
   });
   const matches = pool.map((item) => ({
     item, score: overlap(userTerms, `${item.excerpt ?? ''} ${papers.find(({ id }) => id === item.paperId)?.title ?? ''}`) +
       (isFollowUp && (priorPapers.has(item.paperId) || previous?.sourceIds.includes(item.paperId)) ? 2 : 0),
-  })).filter(({ score }) => methods || requestedPaper || score > 0).sort((a, b) => b.score - a.score);
-  const chosen = [...new Map(matches.map(({ item }) => [item.paperId, matches.find((match) => match.item.paperId === item.paperId)!.item])).values()].slice(0, 4);
+  })).filter(({ score }) => findings || methods || requestedPaper || score > 0).sort((a, b) => b.score - a.score);
+  const byPaper = new Map<string, (typeof evidence)[number]>();
+  for (const { item } of matches) if (!byPaper.has(item.paperId)) byPaper.set(item.paperId, item);
+  const chosen = [...byPaper.values()].slice(0, 4);
   if (chosen.length) return create(
-    `${methods ? 'These are the method excerpts available for the selected papers.' : 'These excerpts are relevant to your question.'}\n\n` +
+    `${findings ? 'Reported findings from the selected papers' : methods ? 'Reported methods from the selected papers' : 'Excerpts related to your question'}\n\n` +
     chosen.map((item) => `${papers.find(({ id }) => id === item.paperId)?.title ?? 'Paper'}: “${item.excerpt}”`).join('\n\n'),
     chosen.map(({ id }) => id)
   );
