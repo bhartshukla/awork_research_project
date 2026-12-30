@@ -26,10 +26,8 @@
 .landing-hero h1 { margin: var(--space-4) auto; color: rgb(var(--color-ink)); font-size: clamp(2rem, 5.6vw, 4.75rem); font-weight: 500; letter-spacing: -.055em; line-height: 1.06; text-wrap: balance; }
 .landing-hero h1 span { color: rgb(var(--color-primary)); }
 .hero-description { max-width: 55ch; margin: var(--space-6) auto 0; color: rgb(var(--color-muted)); font-size: clamp(1rem, 2vw, 1.2rem); line-height: 1.6; text-wrap: pretty; }
-.hero-search { display: flex; align-items: center; gap: var(--space-2); max-width: var(--hero-search-width); margin: clamp(1.65rem, 4vw, 3rem) auto 0; padding: var(--space-2); padding-inline-start: clamp(.9rem, 3vw, 1.65rem); background: rgb(var(--color-surface)); border-radius: 999px; box-shadow: var(--shadow-sm); }
-.hero-search:has(input:focus) { background: rgb(var(--color-field-focus)); }
+.hero-search { display: flex; align-items: center; gap: var(--space-2); max-width: var(--hero-search-width); margin: clamp(1.65rem, 4vw, 3rem) auto 0; padding: var(--space-2); padding-inline-start: clamp(.9rem, 3vw, 1.65rem); background: rgb(var(--color-surface)); border-radius: 999px; }
 .hero-search input { flex: 1; min-width: 0; min-height: var(--target-size); padding: var(--space-2) 0; color: rgb(var(--color-ink)); font-size: clamp(1rem, 2vw, 1.1rem); background: transparent; }
-.hero-search input:focus-visible { outline: none; }
 .hero-search input::placeholder { color: rgb(var(--color-muted)); }
 .hero-search .hero-submit { flex: none; width: clamp(var(--target-size), 6vw, 3.25rem); aspect-ratio: 1; padding: 0; border-radius: 50%; font-size: 1.25rem; }
 .hero-examples { max-width: var(--hero-search-width); margin: var(--space-6) auto 0; font-size: var(--font-size-small); color: rgb(var(--color-muted)); }
@@ -252,7 +250,6 @@
 .faq-item summary:focus { outline: none; }
 .faq-item summary:focus-visible { text-decoration: underline; text-underline-offset: .25em; }
 @media (forced-colors: active) {
-  .hero-search input:focus-visible { outline: 2px solid Highlight; }
 }
 .faq-indicator {
   display: grid;
