@@ -78,11 +78,7 @@
 }
 
 html { scroll-padding-top: calc(var(--header-height) + var(--space-2)); }
-:is(.field-input, .hero-search input, .chat-composer textarea) { border-block-end: 1px solid transparent; }
-:is(.field-input, .hero-search input, .chat-composer textarea):focus-visible {
-  border-block-end-color: rgb(var(--color-muted));
-  outline: none;
-}
+:is(.field-input, .hero-search input, .chat-composer textarea):focus-visible { outline: none; }
 button:not(:disabled), summary { cursor: pointer; }
 :is(button, summary, .btn-primary, .btn-secondary, .see-more-link) {
   transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast);
