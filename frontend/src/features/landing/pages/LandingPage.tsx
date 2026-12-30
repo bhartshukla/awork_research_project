@@ -75,23 +75,25 @@ export function LandingPage() {
         <p className="hero-description" data-landing-reveal>Explore relevant academic papers, compare findings, and trace potential research gaps to the studies that support them.</p>
         <form ref={searchForm} className="hero-search" onSubmit={start} data-landing-reveal>
           <label htmlFor="hero-topic" className="sr-only">Research topic</label>
-          <Icon name="search-line" className="hero-search-icon" />
           <input ref={topicInput} id="hero-topic" value={topic} onChange={(event) => { setTopic(event.target.value); setTopicError(''); }} required maxLength={400}
             aria-invalid={Boolean(topicError)} aria-describedby={topicError ? 'hero-topic-error' : undefined}
             placeholder="What would you like to research?" />
-          <button className="btn-primary" type="submit" disabled={!ready || busy} aria-busy={busy}>
-            {busy ? 'Starting…' : 'Start Research Analysis'} <Icon name={busy ? 'loader-4-line' : 'arrow-right-line'} />
+          <button className="btn-primary hero-submit" type="submit" disabled={!ready || busy} aria-busy={busy}>
+            <span className="sr-only">{busy ? 'Starting…' : 'Start Research Analysis'}</span>
+            <Icon name={busy ? 'loader-4-line' : 'search-line'} className={busy ? 'animate-spin motion-reduce:animate-none' : ''} />
           </button>
         </form>
         {topicError && <p id="hero-topic-error" role="alert" className="mt-3 text-sm text-danger">{topicError}</p>}
         {error && <RetryNotice message={error} onRetry={() => searchForm.current?.requestSubmit()} disabled={busy} />}
         <div className="hero-examples" data-landing-reveal>
-          <span>Try a topic</span>
-          {examples.map((example) => <button type="button" key={example} onClick={() => {
-            setTopic(example);
-            setTopicError('');
-            topicInput.current?.focus();
-          }}>{example}</button>)}
+          <div className="hero-example-list">
+            {examples.map((example) => <button type="button" key={example} onClick={() => {
+              setTopic(example);
+              setTopicError('');
+              topicInput.current?.focus();
+            }}><span>{example}</span><Icon name="search-line" /></button>)}
+          </div>
+          <p>Try a topic</p>
         </div>
         <div className="hero-links" data-landing-reveal>
           {activeSession?.input.topic && <Link to="/research/workspace">Resume your last analysis</Link>}
