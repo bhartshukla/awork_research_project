@@ -87,6 +87,17 @@ describe('evidence pipeline', () => {
     expect(result.evidence.some(({ paperId }) => paperId === unsupported.id)).toBe(false);
   });
 
+  it('finds a common evidence limitation in differently worded sources and ignores numbered headings', () => {
+    const base = makeCorpus();
+    const first = abstractPaper(base.papers[0], 'Despite growing demand, significant uncertainties persist regarding recycling costs in emerging economies.');
+    const second = abstractPaper(base.papers[1], 'The review highlights key challenges in recycling, including high process costs.');
+    const third = abstractPaper(base.papers[2], 'Results: Abstract 4. Results 5.1. Importance Comparison Between Genotype and Environment');
+    const result = analyzeCorpus({ ...base, papers: [first, second, third] });
+    const gap = result.gaps.find(({ id }) => id === 'corroboration:Process costs and economic feasibility');
+    expect(gap?.evidenceIds).toHaveLength(2);
+    expect(result.evidence.some(({ paperId, claimType }) => paperId === third.id && claimType === 'Findings')).toBe(false);
+  });
+
   it('keeps the assistant within the saved topic and excludes a rejected candidate', () => {
     const base = makeCorpus();
     const paper = abstractPaper(base.papers[0], 'Future work should use external validation.');

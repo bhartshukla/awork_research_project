@@ -83,8 +83,8 @@ class Settings:
     provider_retry_backoff_seconds: float = 0.8
     search_concurrency: int = 4
     search_deadline_seconds: float = 35.0
-    per_provider_limit: int = 10
-    max_results: int = 80
+    per_provider_limit: int = 20
+    max_results: int = 120
     queries_per_provider: int = 2
     unpaywall_max_lookups: int = 5
 
@@ -151,8 +151,8 @@ def get_settings() -> Settings:
         search_deadline_seconds=_float_env(
             "AWORK_SEARCH_DEADLINE_SECONDS", 35.0, 5.0, 120.0
         ),
-        per_provider_limit=_int_env("AWORK_PER_PROVIDER_LIMIT", 10, 1, 20),
-        max_results=_int_env("AWORK_MAX_RESULTS", 80, 1, 200),
+        per_provider_limit=_int_env("AWORK_PER_PROVIDER_LIMIT", 20, 1, 20),
+        max_results=_int_env("AWORK_MAX_RESULTS", 120, 1, 200),
         queries_per_provider=_int_env("AWORK_QUERIES_PER_PROVIDER", 2, 1, 3),
         unpaywall_max_lookups=_int_env("AWORK_UNPAYWALL_MAX_LOOKUPS", 5, 0, 20),
     )

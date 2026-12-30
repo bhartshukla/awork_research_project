@@ -2,7 +2,7 @@ import { analyzeCorpus } from './evidence';
 import { searchLiterature } from './api/literatureApi';
 import { fetchOpenText } from './api/openTextApi';
 import { projectCorpusPapers } from './session/sessionMigrations';
-import type { CorpusPaper, EvidenceRecord, OpenText, ResearchCorpus, ResearchSession } from './session/types';
+import type { CorpusPaper, EvidenceRecord, LiteratureSearchResponse, OpenText, ResearchCorpus, ResearchSession } from './session/types';
 
 export function analyzeCorpusForReview(session: ResearchSession) {
   if (!session.corpus) return { evidence: session.evidence, gaps: session.gaps, paperIntelligence: session.paperIntelligence };
@@ -63,7 +63,7 @@ function mergePapers(corpus: ResearchCorpus | null | undefined, supplement: Rese
           relevance: saved.relevance.topicMatch === false ? paper.relevance : saved.relevance };
       }
     } else {
-      if (added >= 24) continue;
+      if (added >= 48) continue;
       papers.push(paper);
       added++;
     }
@@ -72,8 +72,9 @@ function mergePapers(corpus: ResearchCorpus | null | undefined, supplement: Rese
   return { papers, added };
 }
 
-export async function retrieveReviewSources(session: ResearchSession, signal: AbortSignal, focus: 'gaps' | 'topic') {
-  const response = await searchLiterature({ input: session.input, perProviderLimit: 10,
+export async function retrieveReviewSources(session: ResearchSession, signal: AbortSignal, focus: 'gaps' | 'topic',
+  initialResponse?: LiteratureSearchResponse) {
+  const response = initialResponse ?? await searchLiterature({ input: session.input, perProviderLimit: 20,
     evidenceFocus: focus === 'gaps' ? 'gaps' : undefined, signal }).catch(() => undefined);
   signal.throwIfAborted();
   const { papers } = mergePapers(session.corpus, response?.corpus);

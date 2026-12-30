@@ -39,6 +39,7 @@ const gapCategories: [string, RegExp][] = [
   ['Methodological Gap', /\b(?:methods?|methodolog\w*|design|validation|measurements?|bias|cross-sectional)\b/i],
   ['Theoretical Gap', /\b(?:theor\w*|conceptual framework)\b/i],
   ['Contextual Gap', /\b(?:setting|context|environment)\b/i],
+  ['Implementation Gap', /\b(?:scale[- ]?up|industrial scale|pilot scale|economic feasibility|process costs?)\b/i],
 ];
 
 const topicGroups: [string, RegExp][] = [
@@ -49,10 +50,28 @@ const topicGroups: [string, RegExp][] = [
   ['Dataset availability', /\b(?:data availability|limited data|larger data ?sets?)\b/i],
 ];
 
+const corroborationThemes: [string, RegExp][] = [
+  ['Process costs and economic feasibility', /\b(?:recycl\w* costs?|economic feasibility of recycl\w*|high process costs?)\b/i],
+  ['Performance beyond laboratory conditions', /\b(?:laboratory[- ]scale|industrial[- ]scale validation|pilot[- ]scale trials?)\b/i],
+  ['Geographic transferability', /\b(?:limited to (?:a |one |single )?(?:sites?|cit(?:y|ies)|region|country)|single[- ]site studies)\b/i],
+];
+
+const explicitGap = {
+  Limitations: /\b(?:this (?:study|analysis|review) (?:is on|used|was conducted at) (?:a )?laboratory scale|(?:our|this|the present) (?:study|review|analysis) (?:did not|could not|does not) (?:include|examine|evaluate|assess|account for))\b/i,
+  'Future work': /\b(?:(?:future directions|future perspectives|future research priorities) include|(?:requires?|needs?) (?:additional|further|future) (?:validation|evaluation|testing)|(?:there is a need|we need) to (?:critically )?(?:investigate|validate|examine|quantify|evaluate|assess))\b/i,
+  'Open question': /\b(?:uncertaint(?:y|ies) (?:about|persist regarding|remain regarding)|(?:most|previous|existing) studies (?:are |were )?limited to|(?:little|limited) attention (?:has been|was) (?:given|paid) to|(?:has|have) received limited attention|(?:there are|evidence points to) knowledge gaps? (?:on|in|about|regarding)|(?:the review|this study) (?:highlights?|identifies?) (?:key |multifaceted |major )?challenges in)\b/i,
+};
+
 const gapSectionSignals: Record<string, RegExp> = {
+  Findings: /\b(?:is|are|was|were|had|found|showed|indicated|observed|increased|decreased|improved|declined|reported|rose|fell|remained|differed|identified|achieved|outperformed|predicted|correlated|measured)\b|\bp\s*[:<=>]/i,
   Limitations: /\b(?:limit(?:ed|ation|ations)?|restrict\w*|exclude\w*|underrepresent\w*|only|lack\w*|bias\w*|(?:could|may|might|did) not|small sample|single (?:site|cent(?:er|re)))\b/i,
   'Future work': /\b(?:should|could|recommend\w*|needed|required|warrant\w*|remain\w*|would benefit)\b/i,
 };
+
+export function isHeadingFragment(excerpt: string | null): boolean {
+  return /^(?:abstract\s+\d|\d+(?:\.\d+)*[.\s]+(?:abstract|results|findings|methods|discussion|introduction|conclusions?)\b)/i
+    .test(excerpt?.trim() ?? '');
+}
 
 function abstractSentences(abstract: string) {
   const sections = /\b(Background|Introduction|Objective|Aims|Methods|Materials and Methods|Results|Findings|Conclusions?|Limitations?|Future Work|Future Research)\s*:\s*/gi;
@@ -65,7 +84,8 @@ function abstractSentences(abstract: string) {
   const segmenter = new Intl.Segmenter('en', { granularity: 'sentence' });
   return regions.flatMap(({ label, body }) =>
     [...segmenter.segment(body)].map(({ segment }) => ({ label, excerpt: segment.trim() }))
-      .filter(({ excerpt }) => excerpt.length >= 24 && excerpt.length <= 1100)
+      .filter(({ excerpt }) => excerpt.length >= 24 && excerpt.length <= 1100
+        && !isHeadingFragment(excerpt))
   );
 }
 
@@ -142,6 +162,7 @@ export function analyzeCorpus(corpus: ResearchCorpus, openTexts: Record<string, 
       const maximum = field === 'Limitations' || field === 'Future work' ? 4 : 2;
       const matching = sentences.filter(({ excerpt, label, title }) => {
         if (pattern.test(excerpt)) return true;
+        if (explicitGap[field as keyof typeof explicitGap]?.test(excerpt)) return true;
         return (sectionMatches(field, label) || sectionMatches(field, title)) &&
           (gapSectionSignals[field]?.test(excerpt) ?? true);
       });
@@ -164,9 +185,10 @@ export function analyzeCorpus(corpus: ResearchCorpus, openTexts: Record<string, 
         });
         profile.evidenceIds.push(id);
         if (field !== 'Limitations' && field !== 'Future work' && field !== 'Open question') continue;
-        const theme = topicGroups.find(([, expression]) => expression.test(excerpt))?.[0];
+        const corroboration = corroborationThemes.find(([, expression]) => expression.test(excerpt))?.[0];
+        const theme = corroboration ?? topicGroups.find(([, expression]) => expression.test(excerpt))?.[0];
         const category = gapCategories.find(([, expression]) => expression.test(excerpt))?.[0] ?? 'Empirical Gap';
-        const gapId = theme ? `${claimType}:${theme}` : id;
+        const gapId = corroboration ? `corroboration:${corroboration}` : theme ? `${claimType}:${theme}` : id;
         const existing = candidates.get(gapId);
         if (existing) existing.evidenceIds.push(id);
         else candidates.set(gapId, {
