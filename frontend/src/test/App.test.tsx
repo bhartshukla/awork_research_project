@@ -293,18 +293,27 @@ describe('landing page and public navigation', () => {
   });
 });
 
-it('starts the search directly from the homepage prompt', async () => {
+it('starts the homepage search directly and keeps the previous analysis in history', async () => {
   const user = userEvent.setup();
+  const previous = seedSession('Urban tree canopy', '2026-01-10T09:00:00.000Z');
+  await putStoredSession(previous);
+  setActiveSessionId(previous.id);
+
   renderApp(['/']);
+  const submit = screen.getByRole('button', { name: 'Start Research Analysis' });
+  await waitFor(() => expect(submit).toBeEnabled());
   await user.type(screen.getByLabelText('Research topic'), 'Urban trees and heat exposure');
-  await user.click(screen.getByRole('button', { name: 'Start Research Analysis' }));
+  await user.click(submit);
+  expect(screen.queryByRole('dialog', { name: 'New analysis?' })).not.toBeInTheDocument();
   expect(await screen.findByRole('heading', { level: 1, name: 'Urban trees and heat exposure' })).toBeInTheDocument();
   await waitFor(() => expect(searchCallCount()).toBe(1));
+  expect((await getStoredSession(previous.id))?.input.topic).toBe(previous.input.topic);
 });
 
 describe('topic intake and workspace workflow', () => {
-  it('dismisses an accidental homepage search without starting a new analysis', async () => {
+  it('allows canceling the homepage search before history-off deletion', async () => {
     const user = userEvent.setup();
+    savePreferences({ keepSessionHistory: false, assistantCollapsed: true });
     const previous = seedSession('Urban tree canopy', '2026-01-10T09:00:00.000Z');
     await putStoredSession(previous);
     setActiveSessionId(previous.id);
@@ -317,6 +326,7 @@ describe('topic intake and workspace workflow', () => {
     await user.click(submit);
 
     const dialog = screen.getByRole('dialog', { name: 'New analysis?' });
+    expect(dialog).toHaveTextContent('Starting will remove your current results.');
     await user.click(within(dialog).getByRole('button', { name: 'Close confirmation' }));
 
     expect(dialog).not.toBeInTheDocument();

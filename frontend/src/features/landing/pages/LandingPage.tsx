@@ -7,6 +7,7 @@ import { ContactSection } from './ContactSection';
 import { FaqSection } from './FaqSection';
 import { RetryNotice } from '../../../components/feedback/RetryNotice';
 import { useSession } from '../../research/session/SessionProvider';
+import { isHistoryEligible } from '../../research/session/sessionFactory';
 import '../landing.css';
 
 const examples = [
@@ -63,7 +64,7 @@ export function LandingPage() {
     const value = topic.trim();
     if (!ready || busy) return;
     if (!value) { setTopicError('Enter a research topic to continue.'); topicInput.current?.focus(); return; }
-    if (activeSession?.input.topic.trim()) setPending(value);
+    if (!preferences.keepSessionHistory && activeSession && isHistoryEligible(activeSession)) setPending(value);
     else void search(value);
   }
 
@@ -182,7 +183,7 @@ export function LandingPage() {
     <FaqSection />
     <ContactSection />
     <ConfirmDialog open={Boolean(pending)} title="New analysis?"
-      description={preferences.keepSessionHistory ? 'Your results stay in Saved research.' : 'History is off. Your current results will be removed.'}
+      description="History is off. Starting will remove your current results."
       confirmLabel="Start" cancelLabel="Cancel" busy={busy}
       onCancel={() => setPending('')} onConfirm={() => { if (pending) void search(pending); }} />
   </div>;
