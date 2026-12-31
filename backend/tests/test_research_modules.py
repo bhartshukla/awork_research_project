@@ -323,6 +323,39 @@ def test_ollama_uses_structured_output_and_rejects_invented_indexes():
         assert client.post("/api/v1/assistant/evidence", json=body).json()["citationIds"] == []
 
 
+def test_ollama_study_questions_require_two_distinct_supplied_studies():
+    body = {"topic": "Urban canopy and summer temperatures", "citations": [
+        {"id": "a1", "study": "a", "title": "Street trees", "excerpt": "We measured air temperature near street trees."},
+        {"id": "a2", "study": "a", "title": "Street trees", "excerpt": "The sensors were all on residential roads."},
+        {"id": "b1", "study": "b", "title": "Tree canopy", "excerpt": "We measured surface temperature from satellite imagery."},
+    ]}
+    drafts = iter([
+        [{"question": "How do air and surface temperature estimates compare for the same streets?", "indexes": [1, 3]},
+         {"question": "How does canopy coverage affect residential road temperatures?", "indexes": [1, 2]}],
+        [{"question": "Which cities exhibit different cooling effects?", "indexes": [2, 4]}],
+        [{"question": "How does canopy尺寸 affect surface temperatures?", "indexes": [1, 3]},
+         {"question": "Does shade affect pedestrians, and how does this vary by neighborhood?", "indexes": [1, 3]}],
+    ])
+
+    def upstream(request):
+        assert request.url.path == "/api/chat"
+        data = json.loads(request.content)
+        assert data["format"]["properties"]["questions"]["maxItems"] == 2
+        return httpx.Response(200, json={"message": {"content": json.dumps({"questions": next(drafts)})}})
+
+    with TestClient(create_app(settings(), transport=httpx.MockTransport(upstream))) as client:
+        url = "/api/v1/assistant/study-questions"
+        assert client.post(url, json=body).json() == {"status": "reviewed", "questions": [{
+            "question": "How do air and surface temperature estimates compare for the same streets?",
+            "citationIds": ["a1", "b1"],
+        }]}
+        assert client.post(url, json=body).json() == {"status": "no_match", "questions": []}
+        assert client.post(url, json=body).json() == {"status": "no_match", "questions": []}
+        assert client.post(url, json={**body, "citations": body["citations"][:2]}).json() == {
+            "status": "no_match", "questions": [],
+        }
+
+
 def test_contact_receipt_is_issued_only_after_storage(tmp_path):
     body = {"name": "Test Researcher", "email": "test@example.org", "message": "A question about the literature search."}
     with TestClient(create_app(settings())) as client:
