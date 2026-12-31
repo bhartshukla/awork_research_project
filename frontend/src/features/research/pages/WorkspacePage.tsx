@@ -52,7 +52,7 @@ export function WorkspacePage() {
   if (!session || !activeSession || !session.input.topic.trim()) return <Navigate to="/research/new" replace />;
 
   const update: AnalysisUpdate = (change) => updateAnalysis(activeSession.id, (stored) => change(activeTopicResults(stored)), activeSession.corpus);
-  const updateSources: AnalysisUpdate = (change) => updateAnalysis(activeSession.id, change, activeSession.corpus);
+  const updateSources: AnalysisUpdate = (change, corpus = activeSession.corpus) => updateAnalysis(activeSession.id, change, corpus);
   const retrieving = session.status === 'retrieving';
   const sourceCount = activeSession.corpus?.papers.length ?? 0;
   const focusedCount = session.corpus?.papers.length ?? 0;

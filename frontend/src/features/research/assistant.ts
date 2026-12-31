@@ -58,7 +58,8 @@ export function answerFromSession(session: ResearchSession, prompt: string): Cha
 
   if (!papers.length) return create(`This session has no papers yet for “${session.input.topic}”. Current status: ${session.status.replace(/_/g, ' ')}.`);
 
-  const excluded = new Set(session.gaps.filter((gap) => gap.status === 'rejected').flatMap((gap) => gap.evidenceIds));
+  const excluded = new Set(session.gaps.filter((gap) => gap.status === 'rejected' && !gap.id.startsWith('model-question:'))
+    .flatMap((gap) => gap.evidenceIds));
   const evidence = session.evidence.filter((item) => item.validationStatus !== 'rejected' && !excluded.has(item.id)
     && !isHeadingFragment(item.excerpt));
   const candidates = session.gaps.filter((gap) => gap.status !== 'rejected');
@@ -82,7 +83,7 @@ export function answerFromSession(session: ResearchSession, prompt: string): Cha
       const count = detail.studies.length;
       const first = detail.studies[0];
       const heading = gapHeading(gap, first.excerpt);
-      return `${shortlist.length > 1 ? `${index + 1}. ` : ''}${heading}\n${count} supporting ${count === 1 ? 'study' : 'studies'} in this search.\n“${first.excerpt}”${detail.conflicting ? '\nThe retrieved evidence also includes a potentially opposing result.' : ''}`;
+      return `${shortlist.length > 1 ? `${index + 1}. ` : ''}${detail.question ? 'Study question: ' : ''}${heading}\n${count} supporting ${count === 1 ? 'study' : 'studies'} in this search.\n“${first.excerpt}”${detail.conflicting ? '\nThe retrieved evidence also includes a potentially opposing result.' : ''}`;
     }).join('\n\n') + '\n\nCheck the linked studies for scope and more recent work before making a novelty claim.',
     [...new Set(shortlist.flatMap(({ detail }) => [...detail.studies.slice(0, 2), ...detail.opposing.slice(0, 1)].map(({ id }) => id)))]);
   }

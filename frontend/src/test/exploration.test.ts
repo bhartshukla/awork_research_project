@@ -3,6 +3,7 @@ import { answerFromSession, assistantIntent } from '../features/research/assista
 
 import { currentDatasets, mergeDatasetResults } from '../features/research/datasetResults';
 import { describeGap } from '../features/research/gapPresentation';
+import { mergeStudyQuestions } from '../features/research/sourceReview';
 import { createSessionFromInput } from '../features/research/session/sessionFactory';
 import { migrateSession } from '../features/research/session/sessionMigrations';
 import type { DatasetRecord, EvidenceRecord, ResearchGapRecord } from '../features/research/session/types';
@@ -59,6 +60,19 @@ describe('gap presentation', () => {
       evidence('one', 'paper-1'), evidence('two', 'paper-2'), counter,
     ]);
     expect(detail).toMatchObject({ main: false, conflicting: true, opposing: [counter] });
+  });
+
+  it('keeps source-linked model questions separate and drops questions with missing or rejected evidence', () => {
+    const first = evidence('one', 'paper-1');
+    const second = evidence('two', 'paper-2');
+    const session = { ...createSessionFromInput({ topic: 'Tree shade and heat' }, now), evidence: [first, second] };
+    const question = { ...gap, id: 'model-question:one-two', evidenceIds: ['one', 'two'] };
+    expect(mergeStudyQuestions(session, [question, question])).toEqual([question]);
+    expect(describeGap(question, session.evidence)).toMatchObject({ question: true, main: false, studies: [first, second] });
+    const rejected = { ...session, evidence: [first, { ...second, validationStatus: 'rejected' as const }] };
+    expect(mergeStudyQuestions(rejected, [question])).toEqual([]);
+    expect(describeGap(question, rejected.evidence).studies).toEqual([]);
+    expect(mergeStudyQuestions(session, [{ ...question, evidenceIds: ['one', 'missing'] }])).toEqual([]);
   });
 });
 

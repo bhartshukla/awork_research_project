@@ -27,3 +27,23 @@ export async function getAssistantStatus(signal: AbortSignal) {
     model: typeof body.model === 'string' ? body.model : null,
   } as const;
 }
+
+export async function draftStudyQuestions(
+  topic: string, focus: string, citations: { id: string; study: string; title: string; excerpt: string }[],
+  existingQuestions: string[], signal: AbortSignal,
+) {
+  const { body } = await requestJson('/api/v1/assistant/study-questions', {
+    method: 'POST', body: { topic, focus, citations, existingQuestions }, signal, timeoutMs: 52_000,
+  });
+  if (!body || typeof body !== 'object' || !('questions' in body) || !Array.isArray(body.questions)) return [];
+  const allowed = new Map(citations.map(({ id, study }) => [id, study]));
+  return body.questions.slice(0, 2).flatMap((item: unknown) => {
+    if (!item || typeof item !== 'object' || !('question' in item) || !('citationIds' in item) ||
+        typeof item.question !== 'string' || !Array.isArray(item.citationIds)) return [];
+    const question = item.question.trim();
+    if (question.length < 20 || question.length > 190 || !question.endsWith('?')) return [];
+    const ids = [...new Set(item.citationIds.filter((id): id is string => typeof id === 'string' && allowed.has(id)))];
+    if (ids.length < 2 || ids.length > 3 || new Set(ids.map((id) => allowed.get(id))).size !== ids.length) return [];
+    return [{ question, ids }];
+  });
+}

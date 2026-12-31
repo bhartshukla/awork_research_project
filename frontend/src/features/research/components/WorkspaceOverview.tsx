@@ -2,6 +2,7 @@ import { currentDatasets } from '../datasetResults';
 import { Link } from 'react-router-dom';
 
 import { Icon } from '../../../components/ui/Icon';
+import { describeGap } from '../gapPresentation';
 import type { ResearchSession } from '../session/types';
 
 function WorkspaceLink({ view, children }: { view: string; children: string }) {
@@ -14,8 +15,7 @@ export function WorkspaceOverview({ session, retrievedCount }: { session: Resear
 
   const papers = corpus.papers;
   const legacySearch = papers.length > 0 && papers.every(({ relevance }) => relevance.topicMatch === undefined);
-  const gaps = session.gaps.filter((gap) => gap.status !== 'rejected' &&
-    session.evidence.some((item) => gap.evidenceIds.includes(item.id) && item.validationStatus !== 'rejected'));
+  const gaps = session.gaps.filter((gap) => gap.status !== 'rejected' && describeGap(gap, session.evidence).studies.length);
   const withAbstract = papers.filter((paper) => paper.abstract).length;
   const withMethods = new Set(session.evidence.filter(({ claimType, validationStatus }) =>
     validationStatus !== 'rejected' && ['Methodology', 'Study design', 'Analysis techniques'].includes(claimType))
@@ -40,7 +40,7 @@ export function WorkspaceOverview({ session, retrievedCount }: { session: Resear
     <dl className="metric-strip metric-strip-expanded">
       <div><dt>{legacySearch ? 'Saved papers' : 'Matching papers'}</dt><dd>{papers.length}</dd></div>
       <div><dt>Abstracts available</dt><dd>{withAbstract}</dd></div>
-      <div><dt>Gaps to review</dt><dd>{gaps.length}</dd></div>
+      <div><dt>Gaps and questions</dt><dd>{gaps.length}</dd></div>
       <div><dt>Dataset matches</dt><dd>{session.datasetSearch ? dataMatches : '—'}</dd></div>
     </dl>
 
@@ -85,7 +85,7 @@ export function WorkspaceOverview({ session, retrievedCount }: { session: Resear
       <div>
         <h3 className="text-lg font-bold">Gaps worth checking</h3>
         {gaps.length ? <>
-          <p className="workspace-description">{gaps.length} {gaps.length === 1 ? 'candidate has' : 'candidates have'} evidence in the matching papers. Open the source excerpts to judge the support.</p>
+          <p className="workspace-description">Open the gap candidates and study questions to check their evidence.</p>
           <WorkspaceLink view="gaps">Review the evidence</WorkspaceLink>
         </> : <p className="app-empty">The available text did not support a gap candidate for this search.</p>}
       </div>

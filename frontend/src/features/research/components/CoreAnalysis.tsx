@@ -7,8 +7,7 @@ import { RetryNotice } from '../../../components/feedback/RetryNotice';
 import type { CorpusPaper, EvidenceRecord, ResearchGapRecord, ResearchSession } from '../session/types';
 import { analyzeCorpus, COMPARISON_FIELDS, isDeviceEfficiencyTopic, isHeadingFragment, mentionsDeviceMetric, selectTopicExcerpt } from '../evidence';
 import { fetchOpenText } from '../api/openTextApi';
-import { getAssistantStatus, rankEvidence } from '../api/assistantApi';
-import { analyzeCorpusForReview, retrieveReviewSources } from '../sourceReview';
+import { mergeStudyQuestions, retrieveReviewSources, reviewStudyQuestions } from '../sourceReview';
 import { createLocalId } from '../session/sessionFactory';
 import { describeGap, gapHeading } from '../gapPresentation';
 import { PaperDetailDialog } from './PaperDetailDialog';
@@ -58,7 +57,6 @@ export function GapExplorer({ session, update }: { session: ResearchSession; upd
   const [reviewState, setReviewState] = useState('');
   const [reviewing, setReviewing] = useState(false);
   const [reviewError, setReviewError] = useState('');
-  const [highlighted, setHighlighted] = useState<string[]>([]);
   const [lastReviewTerms, setLastReviewTerms] = useState<string>();
   const analysisRequest = useRef<AbortController | null>(null);
   useEffect(() => () => analysisRequest.current?.abort(), [session.id]);
@@ -67,8 +65,7 @@ export function GapExplorer({ session, update }: { session: ResearchSession; upd
   const rows = allRows.filter(({ gap, detail }) => (showRejected || gap.status !== 'rejected') &&
     (!savedOnly || session.savedGapIds?.includes(gap.id)) && (gap.status === 'rejected' || detail.studies.length > 0))
     .sort((a, b) => Number(a.detail.question) - Number(b.detail.question) || Number(b.detail.main) - Number(a.detail.main) ||
-      Number(b.gap.evidenceIds.some((id) => highlighted.includes(id))) -
-      Number(a.gap.evidenceIds.some((id) => highlighted.includes(id))));
+      b.detail.studies.length - a.detail.studies.length);
   const assessed = allRows.filter(({ gap, detail }) => gap.status !== 'rejected' && detail.studies.length > 0 && !detail.question);
   const mainCount = assessed.filter(({ detail }) => detail.main).length;
   const studyCount = new Set(assessed.flatMap(({ detail }) => [...detail.studies, ...detail.opposing]
@@ -82,38 +79,37 @@ export function GapExplorer({ session, update }: { session: ResearchSession; upd
     setLastReviewTerms(evidenceTerms);
     setReviewError('');
     setReviewState('Searching academic sources and checking available full text…');
-    setHighlighted([]);
     try {
       const review = await retrieveReviewSources(session, controller.signal, 'gaps', undefined, evidenceTerms);
-      let analyzed = analyzeCorpusForReview(session);
+      let reviewedSession = session;
       const saved = await update((current) => {
         const changes = review.apply(current);
-        analyzed = { evidence: changes.evidence ?? current.evidence, gaps: changes.gaps ?? current.gaps,
-          paperIntelligence: changes.paperIntelligence ?? current.paperIntelligence };
+        reviewedSession = { ...current, ...changes };
         return changes;
       });
       if (controller.signal.aborted) return;
       if (!saved) { setReviewState(''); setReviewError('The results could not be saved.'); return; }
-      const evidence = analyzed.evidence.filter((item) => externalUrl(item.sourceUrl) && item.validationStatus !== 'rejected');
-      const gapsAvailable = analyzed.gaps.filter((gap) => gap.status !== 'rejected' &&
-        evidence.some(({ id }) => gap.evidenceIds.includes(id)));
-      const prompt = `Which excerpts identify a limitation or an open research question about ${session.input.topic}?`;
-      const relevant = gapsAvailable.flatMap(({ evidenceIds }) => evidence.filter(({ id }) => evidenceIds.includes(id)));
-      if (relevant.length) {
-        const runtime = await getAssistantStatus(controller.signal).catch(() => null);
-        if (runtime?.provider === 'ollama' && runtime.available) {
-          const selected = await rankEvidence(prompt, relevant, controller.signal).catch(() => null);
-          if (controller.signal.aborted) return;
-          if (selected?.ids.length) setHighlighted(selected.ids);
-        }
+      setReviewState('Checking whether the studies support a testable follow-up question…');
+      const questions = await reviewStudyQuestions(reviewedSession, controller.signal, evidenceTerms);
+      if (controller.signal.aborted) return;
+      if (questions.length) {
+        const savedQuestions = await update((current) => {
+          if (controller.signal.aborted) return {};
+          const gaps = mergeStudyQuestions(current, questions);
+          reviewedSession = { ...current, gaps };
+          return { gaps };
+        }, reviewedSession.corpus);
+        if (!savedQuestions) setReviewError('The follow-up questions could not be saved. The source review is still available.');
       }
+      const gapsAvailable = reviewedSession.gaps.filter((gap) => gap.status !== 'rejected' &&
+        describeGap(gap, reviewedSession.evidence).studies.length > 0);
       const coverage = review.sourceSearchFailed ? 'The live search was unavailable. Saved sources were reviewed.'
         : `Providers reached: ${review.providers}. Licensed full texts checked: ${review.fullTexts}.`;
       if (review.sourceSearchFailed) setReviewError('The live source search could not finish. Any saved evidence is still available.');
-      const gapCount = gapsAvailable.filter(({ id }) => !id.startsWith('measurement-check:')).length;
+      const gapCount = gapsAvailable.filter((gap) => !describeGap(gap, reviewedSession.evidence).question).length;
       if (!controller.signal.aborted) setReviewState(gapCount
         ? `Found ${gapCount} gap ${gapCount === 1 ? 'candidate' : 'candidates'} with source excerpts. ${coverage}`
-        : gapsAvailable.length ? `The review surfaced a source-linked study question. ${coverage}`
+        : gapsAvailable.length ? `The review surfaced source-linked study questions. ${coverage}`
         : `No gap was supported by this search. ${coverage}`);
     } catch {
       if (!controller.signal.aborted) { setReviewState(''); setReviewError('The review could not finish. Your existing evidence is still available.'); }
@@ -174,7 +170,7 @@ export function GapExplorer({ session, update }: { session: ResearchSession; upd
         : detail.studies[0]?.excerpt ?? gap.description;
       return <li key={gap.id} className="result-row">
         <div className="gap-result-header">
-          <div><p className="result-meta">{gap.category} · {supporters} supporting {supporters === 1 ? 'study' : 'studies'}</p>
+          <div><p className="result-meta">{gap.category} · {supporters} {detail.question ? 'cited' : 'supporting'} {supporters === 1 ? 'study' : 'studies'}</p>
             <h3>{heading}</h3></div>
           <button className="see-more-link mt-2" type="button" aria-pressed={Boolean(saved)} onClick={() => void update((current) => {
             const ids = current.savedGapIds ?? [];
@@ -182,7 +178,8 @@ export function GapExplorer({ session, update }: { session: ResearchSession; upd
           })}><Icon name={saved ? 'bookmark-fill' : 'bookmark-line'} /> {saved ? 'Saved' : 'Save gap'}</button>
         </div>
         <p className="font-medium text-sm">{gap.status === 'rejected' ? 'Rejected' : detail.conflicting ? 'Potential disagreement'
-          : detail.question ? 'Study design question' : detail.main ? 'Reported by several studies' : 'Needs corroboration'}</p>
+          : gap.id.startsWith('model-question:') ? 'AI-suggested study question'
+            : detail.question ? 'Study design question' : detail.main ? 'Reported by several studies' : 'Needs corroboration'}</p>
         <p className="leading-6 text-muted">{shortExtract(preview)}</p>
         <p className="text-sm leading-6"><strong>Research opportunity</strong> {detail.opportunity}</p>
           {detail.studies.slice(0, 2).map((item) => <p className="text-sm" key={item.paperId}><SourceLink url={item.sourceUrl}>

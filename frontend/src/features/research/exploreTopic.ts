@@ -4,7 +4,7 @@ import { mergeDatasetResults } from './datasetResults';
 import { applyLiteratureResponse } from './session/corpusSession';
 import { createSessionFromInput } from './session/sessionFactory';
 import type { ResearchSession } from './session/types';
-import { retrieveReviewSources } from './sourceReview';
+import { mergeStudyQuestions, retrieveReviewSources, reviewStudyQuestions } from './sourceReview';
 
 export const explorationOptions = [
   { id: 'papers', label: 'Papers' },
@@ -60,7 +60,11 @@ export async function exploreTopic(rawTopic: string, views: ExplorationView[], s
       if (!gaps) return session;
       try {
         const review = await retrieveReviewSources(session, signal, 'gaps', response);
-        return { ...session, ...review.apply(session) };
+        const reviewed = { ...session, ...review.apply(session) };
+        literatureSession = reviewed;
+        publish('gaps');
+        const questions = await reviewStudyQuestions(reviewed, signal);
+        return { ...reviewed, gaps: mergeStudyQuestions(reviewed, questions) };
       } catch {
         signal.throwIfAborted();
         warnings.gaps = 'The full source review could not finish. You can retry while keeping the retrieved papers.';
@@ -91,7 +95,9 @@ export async function exploreTopic(rawTopic: string, views: ExplorationView[], s
   await Promise.all([
     literature().then((session) => {
       literatureSession = session;
-      publish(...views.filter((view) => view !== 'datasets' && !completed.has(view)));
+      const remaining = views.filter((view) => view !== 'datasets' && !completed.has(view));
+      if (remaining.length) publish(...remaining);
+      else if (completed.has('gaps') && !signal.aborted) onProgress?.(snapshot());
     }),
     datasets().then((changes) => {
       datasetChanges = changes;

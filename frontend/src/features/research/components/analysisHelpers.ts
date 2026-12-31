@@ -1,6 +1,6 @@
 import type { CorpusPaper, ResearchSession } from '../session/types';
 
-export type AnalysisUpdate = (update: (current: ResearchSession) => Partial<ResearchSession>) => Promise<boolean>;
+export type AnalysisUpdate = (update: (current: ResearchSession) => Partial<ResearchSession>, corpus?: ResearchSession['corpus']) => Promise<boolean>;
 
 export function externalUrl(url?: string | null): string | null {
   if (!url) return null;

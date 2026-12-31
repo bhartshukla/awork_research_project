@@ -44,6 +44,15 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL, options?: RequestInit) 
     }
     if (body.evidenceFocus === 'gaps') {
       const result = makeSearchResponse();
+      if (body.topic === 'Urban tree shade and pedestrian heat') {
+        const papers = result.corpus.papers.slice(0, 2).map((paper, index) => {
+          const abstract = index ? 'We measured surface temperature from satellite imagery.' :
+            'We measured pedestrian air temperature below street trees.';
+          return { ...paper, abstract, relevance: { ...paper.relevance, topicMatch: true },
+            providerRecords: [{ ...paper.providerRecords[0], abstract, landingPageUrl: `https://example.org/study-${index}` }] };
+        });
+        return jsonResponse({ ...result, corpus: { ...result.corpus, papers, totalPapers: papers.length } });
+      }
       const original = result.corpus.papers[0];
       const abstract = 'Evidence remains scarce regarding validation across small rural clinics.';
       return jsonResponse({ ...result, corpus: { ...result.corpus, totalPapers: 1, papers: [{ ...original,
@@ -52,6 +61,13 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL, options?: RequestInit) 
       }] } });
     }
     return jsonResponse(makeSearchResponse());
+  }
+  if (url.includes('/api/v1/assistant/study-questions')) {
+    const { citations } = JSON.parse(String(options?.body));
+    return jsonResponse({ status: 'reviewed', questions: [{
+      question: 'Can satellite surface temperatures predict pedestrian air temperatures on the same shaded streets?',
+      citationIds: citations.slice(0, 2).map(({ id }: { id: string }) => id),
+    }] });
   }
   if (url.includes('/api/v1/datasets/search')) {
     if (failNextDatasetRequest) {
@@ -311,6 +327,20 @@ it('starts the homepage search directly and keeps the previous analysis in histo
 });
 
 describe('topic intake and workspace workflow', () => {
+  it('saves a cited study question after reviewing a newly loaded corpus', async () => {
+    const user = userEvent.setup();
+    const session = seedSession('Urban tree shade and pedestrian heat', FIXED_NOW);
+    await putStoredSession(session);
+    setActiveSessionId(session.id);
+    renderApp(['/research/workspace?view=gaps']);
+
+    await user.click(await screen.findByRole('button', { name: 'Analyze sources' }));
+    const result = await screen.findByRole('list', { name: 'Research gap results' });
+    const question = within(result).getByText('AI-suggested study question').closest('li')!;
+    expect(new Set(within(question).getAllByRole('link').map((link) => link.getAttribute('href'))).size).toBe(2);
+    expect((await getStoredSession(session.id))?.gaps.some(({ id }) => id.startsWith('model-question:'))).toBe(true);
+  });
+
   it('allows canceling the homepage search before history-off deletion', async () => {
     const user = userEvent.setup();
     savePreferences({ keepSessionHistory: false, assistantCollapsed: true });

@@ -23,7 +23,7 @@ function ResultSummary({ session, view }: { session: ResearchSession; view: Expl
     .sort((a, b) => Number(b.details.main) - Number(a.details.main));
   const datasets = currentDatasets(session).filter(({ topicMatch }) => topicMatch !== false);
   const count = view === 'papers' ? papers.length : view === 'gaps' ? gaps.length : datasets.length;
-  const heading = view === 'papers' ? 'Close papers' : view === 'gaps' ? 'Source-linked gap candidates' : 'Close datasets';
+  const heading = view === 'papers' ? 'Close papers' : view === 'gaps' ? 'Gaps and study questions' : 'Close datasets';
   return <section className="result-row">
     <h3>{heading} ({count})</h3>
     {!count && <p className="result-meta">No close matches in this search. Try a more specific population, method, or setting.</p>}
@@ -36,7 +36,7 @@ function ResultSummary({ session, view }: { session: ResearchSession; view: Expl
         const heading = gapHeading(gap, study.excerpt);
         const duplicate = study.excerpt?.replace(/[.!?]$/, '').toLowerCase() === heading.toLowerCase();
         return <li key={gap.id}>
-          {heading} · <SourceLink url={study.sourceUrl}>Read supporting study</SourceLink>
+          {details.question && 'Study question · '}{heading} · <SourceLink url={study.sourceUrl}>Read supporting study</SourceLink>
           {!duplicate && <p className="result-meta">{shortExtract(study.excerpt ?? gap.description, 180)}</p>}
         </li>;
       })}
