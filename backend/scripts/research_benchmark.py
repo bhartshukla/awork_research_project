@@ -19,6 +19,8 @@ from app.services.datasets import DatasetSearch
 from app.services.orchestrator import run_literature_search
 
 CASES = (
+    ("Small Language Models (SLMs): Evaluating the performance and efficiency of lightweight AI models on resource-constrained devices.",
+     ("small language model|slm|lightweight language model|compact language model", "edge|on-device|resource-constrained|mobile|embedded")),
     ("Crop yield prediction", ("crop|maize|wheat|rice", "yield", "predict|forecast|estimat")),
     ("Urban trees and heat exposure", ("tree|canopy|forest|greening", "heat|thermal|temperature")),
     ("School start times and student sleep", ("school|adolescent|student", "start|timing|schedule", "sleep")),
@@ -43,6 +45,11 @@ CASES = (
     ("Air quality near schools and road traffic", ("air quality|pollut|particulate|no2", "school", "traffic|road|vehicle")),
     ("Open access publishing in humanities", ("open access|oa publishing", "humanities|arts|history|literature")),
     ("Income inequality and public library access", ("income|poverty|socioeconomic|inequal", "librar", "access|use|distribution")),
+    ("Endangered language documentation and speech recognition", ("endangered|low resource", "language", "speech|audio")),
+    ("Municipal composting and methane emissions", ("compost|organic waste", "methane|greenhouse gas")),
+    ("Green roofs and stormwater runoff", ("green roof|vegetated roof", "stormwater|runoff")),
+    ("Accessibility of online exams for blind students", ("exam|assessment", "blind|visual impair|screen reader", "online|digital")),
+    ("Battery degradation in electric buses", ("batter", "degrad|aging|ageing|health", "bus|transit")),
 )
 
 

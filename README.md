@@ -53,4 +53,4 @@ python -m pytest -q
 
 See the [setup guide](docs/ENVIRONMENT_SETUP.md), [system architecture](docs/SYSTEM_ARCHITECTURE.md), [API guide](docs/API_INTEGRATIONS.md), [data sources](docs/DATA_SOURCES.md), [evidence pipeline](docs/EVIDENCE_PIPELINE.md), [implementation status](docs/IMPLEMENTATION_STATUS.md) and [deployment guide](docs/DEPLOYMENT_GUIDE.md).
 
-The [24-topic live benchmark](docs/RESEARCH_BENCHMARK.md) records paper and dataset matches, provider availability and source links. Run it from `backend` with `python -m scripts.research_benchmark`.
+The [30-topic workspace audit](docs/WORKSPACE_QUALITY_AUDIT.md) records paper and dataset matches, provider availability, source links, and gaps in coverage. Run the benchmark from `backend` with `python -m scripts.research_benchmark --focused --output .local-data/workspace-audit-30.md`.
