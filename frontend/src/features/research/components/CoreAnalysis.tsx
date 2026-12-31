@@ -5,7 +5,7 @@ import { Icon } from '../../../components/ui/Icon';
 import { VirtualList } from '../../../components/ui/VirtualList';
 import { RetryNotice } from '../../../components/feedback/RetryNotice';
 import type { CorpusPaper, EvidenceRecord, ResearchGapRecord, ResearchSession } from '../session/types';
-import { analyzeCorpus, COMPARISON_FIELDS, isHeadingFragment, selectTopicExcerpt } from '../evidence';
+import { analyzeCorpus, COMPARISON_FIELDS, isDeviceEfficiencyTopic, isHeadingFragment, mentionsDeviceMetric, selectTopicExcerpt } from '../evidence';
 import { fetchOpenText } from '../api/openTextApi';
 import { getAssistantStatus, rankEvidence } from '../api/assistantApi';
 import { analyzeCorpusForReview, retrieveReviewSources } from '../sourceReview';
@@ -66,10 +66,10 @@ export function GapExplorer({ session, update }: { session: ResearchSession; upd
   const allRows = session.gaps.map((gap) => ({ gap, detail: describeGap(gap, session.evidence) }));
   const rows = allRows.filter(({ gap, detail }) => (showRejected || gap.status !== 'rejected') &&
     (!savedOnly || session.savedGapIds?.includes(gap.id)) && (gap.status === 'rejected' || detail.studies.length > 0))
-    .sort((a, b) => Number(b.detail.main) - Number(a.detail.main) ||
+    .sort((a, b) => Number(a.detail.question) - Number(b.detail.question) || Number(b.detail.main) - Number(a.detail.main) ||
       Number(b.gap.evidenceIds.some((id) => highlighted.includes(id))) -
       Number(a.gap.evidenceIds.some((id) => highlighted.includes(id))));
-  const assessed = allRows.filter(({ gap, detail }) => gap.status !== 'rejected' && detail.studies.length > 0);
+  const assessed = allRows.filter(({ gap, detail }) => gap.status !== 'rejected' && detail.studies.length > 0 && !detail.question);
   const mainCount = assessed.filter(({ detail }) => detail.main).length;
   const studyCount = new Set(assessed.flatMap(({ detail }) => [...detail.studies, ...detail.opposing]
     .map(({ paperId }) => paperId))).size;
@@ -108,11 +108,13 @@ export function GapExplorer({ session, update }: { session: ResearchSession; upd
         }
       }
       const coverage = review.sourceSearchFailed ? 'The live search was unavailable. Saved sources were reviewed.'
-        : `${review.providers} academic sources responded. ${review.fullTexts} additional licensed full-text records were checked.`;
+        : `Providers reached: ${review.providers}. Licensed full texts checked: ${review.fullTexts}.`;
       if (review.sourceSearchFailed) setReviewError('The live source search could not finish. Any saved evidence is still available.');
-      if (!controller.signal.aborted) setReviewState(gapsAvailable.length
-        ? `Found ${gapsAvailable.length} ${gapsAvailable.length === 1 ? 'candidate' : 'candidates'} with source excerpts. ${coverage}`
-        : `No source-linked gap emerged from this review. ${coverage} Try narrowing the population, setting, or method.`);
+      const gapCount = gapsAvailable.filter(({ id }) => !id.startsWith('measurement-check:')).length;
+      if (!controller.signal.aborted) setReviewState(gapCount
+        ? `Found ${gapCount} gap ${gapCount === 1 ? 'candidate' : 'candidates'} with source excerpts. ${coverage}`
+        : gapsAvailable.length ? `The review surfaced a source-linked study question. ${coverage}`
+        : `No gap was supported by this search. ${coverage}`);
     } catch {
       if (!controller.signal.aborted) { setReviewState(''); setReviewError('The review could not finish. Your existing evidence is still available.'); }
     } finally {
@@ -128,7 +130,7 @@ export function GapExplorer({ session, update }: { session: ResearchSession; upd
   }
 
   return <>
-    <p className="workspace-description">Search for scholarly reviews, check available full text, and trace potential gaps back to the papers that support them.</p>
+    <p className="workspace-description">Find open questions and limitations reported in relevant studies.</p>
     <div className="mt-4 flex flex-wrap items-center gap-3">
       <button className="btn-primary gap-2" type="button" aria-busy={reviewing} disabled={reviewing || session.status === 'retrieving'} onClick={() => void reviewSources()}>
         <Icon name={reviewing ? 'loader-4-line' : 'file-search-line'} /> {reviewing ? 'Reviewing sources…' : 'Analyze sources'}
@@ -149,48 +151,47 @@ export function GapExplorer({ session, update }: { session: ResearchSession; upd
       <h3 className="font-bold">{savedOnly || showRejected ? 'No gaps match these filters' : 'Where to look next'}</h3>
       {!savedOnly && !showRejected && <>
         <p className="workspace-description">{papers.length
-          ? 'The available sources do not establish a gap. Check these papers for limitations, population coverage, or conflicting findings before framing a research question.'
-          : 'Start with a topic search to find papers you can review.'}</p>
+          ? 'Review the closest papers below, or narrow the search to a specific population, setting, or method.'
+          : 'Analyze sources to look for reviews and limitations, or refine your topic from the Papers tab.'}</p>
+        {isDeviceEfficiencyTopic(session.corpus?.queryPlan) && <p className="workspace-description">
+          <strong>Question to test</strong> How do the same models trade off answer quality, latency, peak memory, and energy per task across target devices?
+        </p>}
         <ul className="mt-3 space-y-2 text-sm">
-          {papers.slice(0, 3).map((paper) => <li key={paper.id}>
+          {defaultComparisonPapers(session, papers, 3).map((paper) => <li key={paper.id}>
             <SourceLink url={paperUrl(paper)}>{paper.title}</SourceLink>
           </li>)}
         </ul>
       </>}
     </section>}
-    {rows.length > 0 && <div className="mt-5 max-w-full overflow-x-auto" tabIndex={0} role="region" aria-label="Research gap results">
-      <table role="table" className="gap-table w-full text-left text-sm">
-        <caption className="sr-only">Research gaps and their supporting evidence</caption>
-        <thead><tr><th scope="col">Gap and category</th><th scope="col">Research status and unresolved issue</th>
-          <th scope="col">Research opportunity</th><th scope="col">Supporting studies</th></tr></thead>
-        <tbody>{rows.slice(0, limit).map(({ gap, detail }) => {
+    {rows.length > 0 && <ol className="gap-results" aria-label="Research gap results">
+      {rows.slice(0, limit).map(({ gap, detail }) => {
       const items = associatedEvidence(session, gap);
       const supporters = detail.studies.length;
       const counter = detail.opposing;
       const saved = session.savedGapIds?.includes(gap.id);
       const heading = gapHeading(gap, detail.studies[0]?.excerpt);
-      const preview = detail.conflicting || gap.id.startsWith('design-coverage:') ? gap.description
+      const preview = detail.conflicting || detail.question || gap.id.startsWith('design-coverage:') ? gap.description
         : detail.studies[0]?.excerpt ?? gap.description;
-      return <tr key={gap.id}>
-        <th scope="row">
-          <h3>{heading}</h3>
-          <p className="result-meta">{gap.category} · {detail.main ? 'Main gap' : 'Partial gap'}</p>
+      return <li key={gap.id} className="result-row">
+        <div className="gap-result-header">
+          <div><p className="result-meta">{gap.category} · {supporters} supporting {supporters === 1 ? 'study' : 'studies'}</p>
+            <h3>{heading}</h3></div>
           <button className="see-more-link mt-2" type="button" aria-pressed={Boolean(saved)} onClick={() => void update((current) => {
             const ids = current.savedGapIds ?? [];
             return { savedGapIds: ids.includes(gap.id) ? ids.filter((id) => id !== gap.id) : [...ids, gap.id] };
           })}><Icon name={saved ? 'bookmark-fill' : 'bookmark-line'} /> {saved ? 'Saved' : 'Save gap'}</button>
-        </th>
-        <td data-label="Research status and unresolved issue"><p className="font-medium">{gap.status === 'rejected' ? 'Rejected' : detail.conflicting ? 'Potential disagreement'
-          : detail.main ? 'Reported by several studies' : 'Limited evidence in this search'}</p>
-          <p className="mt-1 leading-6 text-muted">{shortExtract(preview)}</p></td>
-        <td data-label="Research opportunity"><p className="leading-6">{detail.opportunity}</p><p className="result-meta mt-1">Estimated effort: {detail.difficulty}</p></td>
-        <td data-label="Supporting studies"><p className="font-medium">{supporters} supporting {supporters === 1 ? 'study' : 'studies'}</p>
-          {detail.studies.slice(0, 2).map((item) => <p className="mt-1" key={item.paperId}><SourceLink url={item.sourceUrl}>
+        </div>
+        <p className="font-medium text-sm">{gap.status === 'rejected' ? 'Rejected' : detail.conflicting ? 'Potential disagreement'
+          : detail.question ? 'Study design question' : detail.main ? 'Reported by several studies' : 'Needs corroboration'}</p>
+        <p className="leading-6 text-muted">{shortExtract(preview)}</p>
+        <p className="text-sm leading-6"><strong>Research opportunity</strong> {detail.opportunity}</p>
+          {detail.studies.slice(0, 2).map((item) => <p className="text-sm" key={item.paperId}><SourceLink url={item.sourceUrl}>
             {shortExtract(papers.find(({ id }) => id === item.paperId)?.title ?? 'Open study', 95)}
           </SourceLink></p>)}
           <details className="see-more mt-2">
             <summary>See more evidence <Icon name="arrow-down-s-line" /></summary>
             <div className="mt-2 space-y-3">
+            <p className="result-meta">Estimated effort: {detail.difficulty}</p>
             <EvidenceList items={items} papers={papers} review={(id, validationStatus) =>
               void update((current) => ({ evidence: current.evidence.map((item) =>
                 item.id === id ? { ...item, validationStatus } : item
@@ -210,11 +211,8 @@ export function GapExplorer({ session, update }: { session: ResearchSession; upd
             </div>
             </div>
           </details>
-        </td>
-      </tr>;
-    })}</tbody>
-      </table>
-    </div>}
+      </li>;
+    })}</ol>}
     {assessed.length > 0 && <section className="result-rule" aria-labelledby="gap-coverage-heading">
       <h3 id="gap-coverage-heading" className="font-bold">Evidence coverage</h3>
       <p className="workspace-description">{studyCount} distinct supporting or opposing studies. Main gaps have linked evidence from multiple studies. Partial gaps need more corroboration or review.</p>
@@ -251,6 +249,24 @@ function comparisonValue(session: ResearchSession, paper: CorpusPaper, field: st
   return [...new Set(dimensionEvidence(session, paper, field).flatMap(({ excerpt }) => excerpt ? [excerpt] : []))].join(' ');
 }
 
+const keyComparisonFields = ['Methodology', 'Findings', 'Limitations'];
+
+function defaultComparisonPapers(session: ResearchSession, papers: CorpusPaper[], limit = 2) {
+  const deviceEfficiency = isDeviceEfficiencyTopic(session.corpus?.queryPlan);
+  const ranked = papers.map((paper) => {
+    const relevantEvidence = keyComparisonFields.filter((field) => dimensionEvidence(session, paper, field)
+      .some(({ sourceUrl, excerpt }) => externalUrl(sourceUrl) && (!deviceEfficiency || mentionsDeviceMetric(excerpt))));
+    return { paper, score: paper.relevance.score + 5 * relevantEvidence.length };
+  }).sort((a, b) => b.score - a.score);
+  const distinct = new Set<string>();
+  return ranked.flatMap(({ paper }) => {
+    const title = paper.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    if (distinct.has(title)) return [];
+    distinct.add(title);
+    return [paper];
+  }).slice(0, limit);
+}
+
 function csvCell(value: string) {
   const sanitized = /^\s*[=+\-@\t\r]/.test(value) ? `'${value}` : value;
   return `"${sanitized.replace(/"/g, '""')}"`;
@@ -276,7 +292,8 @@ export function Comparison({ session, update }: { session: ResearchSession; upda
   const [sort, setSort] = useState('relevance');
   const [allFields, setAllFields] = useState(false);
   const [detail, setDetail] = useState<CorpusPaper | null>(null);
-  const selectedIds = session.selectedPaperIds ?? papers.slice(0, 2).map(({ id }) => id);
+  const defaultIds = defaultComparisonPapers(session, papers).map(({ id }) => id);
+  const selectedIds = session.selectedPaperIds ?? defaultIds;
   const selected = selectedIds.flatMap((id) => {
     const paper = papers.find((item) => item.id === id);
     return paper ? [paper] : [];
@@ -287,8 +304,12 @@ export function Comparison({ session, update }: { session: ResearchSession; upda
   if (!papers.length) return <p className="text-sm text-muted">Retrieve papers to build a comparison.</p>;
 
   const mainFields = ['Research objective', 'Methodology', 'Findings', 'Limitations', 'Year', 'Venue'];
-  const fields = allFields ? COMPARISON_FIELDS : mainFields.filter((field) =>
+  const availableFields = COMPARISON_FIELDS.filter((field) =>
     selected.some((paper) => comparisonValue(session, paper, field)));
+  const fields = allFields ? availableFields : availableFields.filter((field) => mainFields.includes(field));
+  const coverage = keyComparisonFields.map((field) => ({
+    field, count: selected.filter((paper) => dimensionEvidence(session, paper, field).length).length,
+  }));
   const designs = new Map<string, Set<string>>();
   for (const paper of selected) {
     for (const { excerpt } of dimensionEvidence(session, paper, 'Study design')) {
@@ -304,18 +325,14 @@ export function Comparison({ session, update }: { session: ResearchSession; upda
   const sharedDesigns = [...designs].filter(([, ids]) => ids.size > 1);
   return <div className="space-y-4">
     <p className="workspace-description">Compare what the selected studies report.</p>
-    {selected.length >= 2 && <div className="compare-coverage" aria-label="Available comparison evidence">
-      <h3>What you can compare</h3>
-      <p>Source coverage across {selected.length} selected papers</p>
+    {selected.length >= 2 && <details className="compare-coverage see-more">
+      <summary>Evidence coverage <Icon name="arrow-down-s-line" /></summary>
       <ul>
-        {['Methodology', 'Findings', 'Limitations'].map((field) => {
-          const count = selected.filter((paper) => dimensionEvidence(session, paper, field).length).length;
-          return <li key={field}><span>{field}</span>
+        {coverage.map(({ field, count }) => <li key={field}><span>{field}</span>
             <meter min={0} max={selected.length} value={count} aria-label={`${field}: ${count} of ${selected.length} papers`} />
-            <span>{count}/{selected.length}</span></li>;
-        })}
+            <span>{count}/{selected.length}</span></li>)}
       </ul>
-    </div>}
+    </details>}
     <details className="see-more">
       <summary><Icon name="list-check-2" /> Select papers ({selected.length}/6) <Icon name="arrow-down-s-line" /></summary>
     <div className="mt-2 flex flex-wrap gap-4">
@@ -335,7 +352,7 @@ export function Comparison({ session, update }: { session: ResearchSession; upda
           <input type="checkbox" checked={selectedIds.includes(paper.id)}
             disabled={!selectedIds.includes(paper.id) && selectedIds.length >= 6}
             onChange={() => void update((current) => {
-              const ids = current.selectedPaperIds ?? papers.slice(0, 2).map(({ id }) => id);
+              const ids = current.selectedPaperIds ?? defaultIds;
               return { selectedPaperIds: ids.includes(paper.id) ? ids.filter((id) => id !== paper.id) : [...ids, paper.id].slice(0, 6) };
             })} />{' '}{paper.title} ({paper.year ?? 'Unknown'})
         </label></li>)}
@@ -344,6 +361,7 @@ export function Comparison({ session, update }: { session: ResearchSession; upda
     {selected.length < 2 ? <p className="text-sm text-muted">Select at least two papers to compare.</p> : <>
       <section className="result-rule" aria-labelledby="compare-excerpt-heading">
         <h3 id="compare-excerpt-heading" className="font-bold">Methods and findings at a glance</h3>
+        {coverage.every(({ count }) => !count) && <p className="workspace-description">These sources lack comparable excerpts. Select papers with abstracts or check licensed full text in Papers.</p>}
         {sharedDesigns.length > 0 && <p className="workspace-description">
           Shared study designs include {sharedDesigns.map(([name, ids]) => `${name} (${ids.size} papers)`).join(', ')}.
         </p>}
@@ -355,7 +373,9 @@ export function Comparison({ session, update }: { session: ResearchSession; upda
               <p className="font-medium">{paper.title}</p>
               {method?.excerpt && <p><strong>Method</strong> {shortExtract(method.excerpt, 160)} <SourceLink url={method.sourceUrl}>Source</SourceLink></p>}
               {finding?.excerpt && <p><strong>Finding</strong> {shortExtract(finding.excerpt, 185)} <SourceLink url={finding.sourceUrl}>Source</SourceLink></p>}
-              {!method?.excerpt && !finding?.excerpt && <p className="text-muted">No linked method or finding excerpt was retrieved.</p>}
+              {!method?.excerpt && !finding?.excerpt && paper.abstract && <p className="text-muted">
+                <strong>Abstract excerpt</strong> {shortExtract(selectTopicExcerpt(paper.abstract, session.corpus?.queryPlan), 185)} <SourceLink url={paperUrl(paper)}>Source</SourceLink>
+              </p>}
             </li>;
           })}
         </ul>
@@ -399,9 +419,9 @@ export function Comparison({ session, update }: { session: ResearchSession; upda
           })}</tbody>
         </table>
       </div>
-      <button className="see-more-link" type="button" onClick={() => setAllFields(!allFields)} aria-expanded={allFields}>
+      {availableFields.length > fields.length || allFields ? <button className="see-more-link" type="button" onClick={() => setAllFields(!allFields)} aria-expanded={allFields}>
         {allFields ? 'Show fewer comparison fields' : 'See more comparison fields'} <Icon name={allFields ? 'arrow-up-s-line' : 'arrow-down-s-line'} />
-      </button>
+      </button> : null}
       <div className="flex flex-wrap gap-2">
         <button className="btn-secondary gap-2" type="button" onClick={() => downloadText('awork-comparison.csv', comparisonCsv(session, selected), 'text/csv')}><Icon name="download-2-line" /> Export comparison CSV</button>
         <button className="btn-secondary" type="button" onClick={() => void update((current) => ({

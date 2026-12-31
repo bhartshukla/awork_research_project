@@ -9,6 +9,12 @@ import type { DatasetRecord, ResearchSession } from '../session/types';
 import { shortExtract, SourceLink } from './CoreAnalysis';
 import type { AnalysisUpdate } from './analysisHelpers';
 
+const languageModelBenchmarks = [
+  ['MLPerf Client', 'On-device latency and throughput. Check hardware requirements and power-measurement support.', 'https://mlcommons.org/benchmarks/client/'],
+  ['MMLU', 'Multiple-choice questions for evaluating answer quality across subjects.', 'https://huggingface.co/datasets/cais/mmlu'],
+  ['GSM8K', 'Math word problems for evaluating reasoning accuracy.', 'https://huggingface.co/datasets/openai/gsm8k'],
+];
+
 function DatasetCard({ dataset, saved, onSave }: { dataset: DatasetRecord; saved: boolean; onSave: () => void }) {
   return <article className="result-row">
     <div className="flex flex-wrap items-start justify-between gap-2">
@@ -101,13 +107,17 @@ export function DatasetDiscovery({ session, update }: { session: ResearchSession
   const datasets = shortlistOnly ? session.datasets.filter(({ id }) => session.datasetShortlist?.includes(id)) :
     searchResults.filter((dataset) => includeBroader || dataset.topicMatch !== false);
   const reviewedCount = searchResults.filter((dataset) => dataset.topicMatch === false).length;
+  const closeCount = searchResults.length - reviewedCount;
+  const showBenchmarks = state && !state.gapId && !shortlistOnly && closeCount === 0 &&
+    /\b(?:small|lightweight|compact)[ -]+language[ -]+models?\b/i.test(state.topic ?? session.input.topic) &&
+    /\b(?:edge|on[- ]device|resource[- ]constrained|mobile|embedded)\b/i.test(state.topic ?? session.input.topic);
   return <div className="space-y-3">
     <p className="text-sm leading-6 text-muted">Search for datasets related to your topic. Open the source to check licensing and what the data covers.</p>
     <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => {
       event.preventDefault(); setLimit(8); void search(1);
     }}>
       <label className="min-w-0 basis-full text-sm font-medium sm:basis-auto sm:grow">Dataset topic
-        <input className="field-input mt-1" required minLength={2} maxLength={300} value={topic}
+        <input className="field-input mt-1" required minLength={2} maxLength={400} value={topic}
           onChange={(event) => setTopic(event.target.value)} disabled={busy} />
       </label>
       {sameTopic && session.gaps.some(({ status }) => status !== 'rejected') && <label className="text-sm">Gap to investigate
@@ -122,7 +132,8 @@ export function DatasetDiscovery({ session, update }: { session: ResearchSession
       {busy && <button className="btn-secondary" type="button" onClick={() => active.current?.abort()}>Cancel</button>}
     </form>
     {error && <RetryNotice message={error} onRetry={() => void search(lastPage.current)} disabled={busy || session.status === 'retrieving'} />}
-    {state?.topic && <p className="result-meta">Results for {state.topic}</p>}
+    {state && <p className="result-meta" role="status">{closeCount} close {closeCount === 1 ? 'match' : 'matches'} found
+      {reviewedCount > 0 && ` · ${reviewedCount} broader records`}</p>}
     {state && <details className="see-more text-sm">
       <summary>See more about this search <Icon name="arrow-down-s-line" /></summary>
       <ul className="mt-2 space-y-1 text-muted">{state.statuses.map((status) => <li key={status.repository}>
@@ -133,10 +144,24 @@ export function DatasetDiscovery({ session, update }: { session: ResearchSession
     {session.datasets.length > 0 && <label className="block text-sm">
       <input type="checkbox" checked={shortlistOnly} onChange={(event) => setShortlistOnly(event.target.checked)} /> Show only shortlisted datasets
     </label>}
-    {reviewedCount > 0 && !shortlistOnly && <label className="block text-sm">
+    {reviewedCount > 0 && (closeCount > 0 || includeBroader) && !shortlistOnly && <label className="block text-sm">
       <input type="checkbox" checked={includeBroader} onChange={(event) => { setIncludeBroader(event.target.checked); setLimit(8); }} /> Include broader results ({reviewedCount})
     </label>}
-    {state && !datasets.length && <p className="app-empty">{shortlistOnly ? 'Nothing is shortlisted yet.' : 'No close dataset matches were found on the pages searched.'}</p>}
+    {state && !datasets.length && <div className="result-rule">
+      <h3 className="font-bold">{shortlistOnly ? 'Nothing is shortlisted yet' : 'No close catalog matches'}</h3>
+      {!shortlistOnly && <p className="workspace-description">Search for the data you need, such as a benchmark, population, sensor, or measured outcome.</p>}
+      {!shortlistOnly && reviewedCount > 0 && !includeBroader && <button type="button" className="see-more-link"
+        onClick={() => setIncludeBroader(true)}>Review broader records <Icon name="arrow-down-s-line" /></button>}
+    </div>}
+    {showBenchmarks && <section className="result-rule" aria-labelledby="evaluation-resources">
+      <h3 id="evaluation-resources" className="font-bold">Evaluation resources</h3>
+      <p className="workspace-description">Use task datasets to compare answer quality and measure latency, memory, and energy on your target hardware.</p>
+      <ul className="mt-3 space-y-2 text-sm">
+        {languageModelBenchmarks.map(([name, purpose, url]) => <li key={name}>
+          <SourceLink url={url}>{name}</SourceLink><span className="block text-muted">{purpose}</span>
+        </li>)}
+      </ul>
+    </section>}
     <VirtualList items={datasets.slice(0, limit)} itemKey={(dataset) => dataset.id} estimate={170} label="Dataset results">
     {(dataset) => <DatasetCard dataset={dataset}
       saved={session.datasetShortlist?.includes(dataset.id) ?? false}

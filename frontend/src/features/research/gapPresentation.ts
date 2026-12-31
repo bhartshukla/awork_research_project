@@ -2,6 +2,9 @@ import { externalUrl } from './components/analysisHelpers';
 import type { EvidenceRecord, ResearchGapRecord } from './session/types';
 
 const nextSteps: Record<string, string> = {
+  'measurement-check:device-energy': 'Run the same prompts and model configurations on target devices. Report energy per completed task alongside answer quality, latency, and peak memory.',
+  'corroboration:On-device energy measurement': 'Measure energy per task together with latency and answer quality on the same device and workload.',
+  'corroboration:Performance across devices': 'Run the same models and workloads across devices and compare latency, memory use, and answer quality.',
   'Geographical Gap': 'Test whether the result holds in a location outside the settings described by the cited studies.',
   'Population Gap': 'Define an underrepresented group and test whether the reported results apply to that group.',
   'Data Gap': 'Check which variables and groups are missing, then evaluate whether an independent dataset can fill the coverage gap.',
@@ -35,12 +38,13 @@ export function describeGap(gap: ResearchGapRecord, evidence: EvidenceRecord[]) 
   const opposing = eligible.filter(({ id }) => gap.counterEvidenceIds?.includes(id));
   const conflicting = opposing.some((counter) => studies.some((study) => identity(study) !== identity(counter)));
   const pattern = gap.id.startsWith('design-coverage:');
-  const main = gap.status !== 'rejected' && !pattern && !opposing.length && studies.length > 1;
+  const question = gap.id.startsWith('measurement-check:');
+  const main = gap.status !== 'rejected' && !pattern && !question && !opposing.length && studies.length > 1;
   const text = [gap.title, ...studies.map(({ excerpt }) => excerpt)].join(' ');
   const difficulty = /\b(?:longitudinal|multi[- ]?cent(?:er|re)|randomi[sz]ed|prospective cohort)\b/i.test(text)
     ? 'Hard' : /\b(?:reanalysis|open dataset|sensitivity analysis|replication)\b/i.test(text) ? 'Easy' : 'Medium';
   const opportunity = conflicting ? 'Compare populations, outcome definitions, and methods before testing the difference.'
     : pattern ? 'Check the full methods and search specifically for studies using this design.'
-    : nextSteps[gap.category] ?? 'Turn the cited limitation into a testable question and check recent studies for work that already addresses it.';
-  return { studies, opposing, main, difficulty, opportunity, conflicting };
+    : nextSteps[gap.id] ?? nextSteps[gap.category] ?? 'Turn the cited limitation into a testable question and check recent studies for work that already addresses it.';
+  return { studies, opposing, main, difficulty, opportunity, conflicting, question };
 }

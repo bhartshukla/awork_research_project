@@ -15,7 +15,7 @@ const patterns: Record<string, RegExp> = {
   'Research question': /\b(?:research questions?|we asked whether)\b/i,
   'Background': /^(?:background|introduction)\s*:/i,
   'Theoretical framework': /\b(?:theoretical framework|grounded in .* theory)\b/i,
-  'Methodology': /\b(?:we (?:used|applied|conducted|performed|adopted|employed|evaluated|trained|compared)|(?:was|were) (?:used to|trained on|collected from|evaluated using|analy[sz]ed using|estimated using)|(?:using|based on) (?:a |an )?(?:survey|interviews?|regression|random forest|machine learning|deep learning))\b/i,
+  'Methodology': /\b(?:we (?:used|applied|conducted|performed|adopted|employed|evaluat(?:e|ed)|trained|compar(?:e|ed)|benchmark(?:ed)?|measur(?:e|ed))|(?:this|the present) study (?:evaluates|benchmarks|measures|compares)|(?:was|were) (?:used to|trained on|collected from|evaluated using|analy[sz]ed using|estimated using|benchmarked on)|(?:using|based on) (?:a |an )?(?:survey|interviews?|regression|random forest|machine learning|deep learning))\b/i,
   'Study design': /\b(?:cross-sectional|case-control|cohort study|randomi[sz]ed (?:controlled )?trial|longitudinal study|systematic review|meta-analysis)\b/i,
   'Dataset': /\b(?:data ?sets?|data (?:were|was) obtained from)\b/i,
   'Population': /\b(?:participants?|respondents?|patients?|study population)\b/i,
@@ -25,7 +25,7 @@ const patterns: Record<string, RegExp> = {
   'Tools': /\b(?:software|toolkit|framework version|SPSS|PyTorch|TensorFlow|Stata)\b/i,
   'Data collection': /\b(?:data (?:were|was) collected|questionnaires?|interviews?)\b/i,
   'Analysis techniques': /\b(?:regression analysis|statistical analysis|thematic analysis|variance analysis)\b/i,
-  'Findings': /\b(?:we found|our findings|(?:the |our )?results? (?:show(?:ed|s)?|indicat(?:e|ed|es)|suggest(?:ed|s)?|demonstrat(?:e|ed|es))|(?:was|were) (?:not )?associated with)\b/i,
+  'Findings': /\b(?:we found|our findings|(?:the |our )?results? (?:show(?:ed|s)?|indicat(?:e|ed|es)|suggest(?:ed|s)?|demonstrat(?:e|ed|es))|(?:was|were) (?:not )?associated with|(?:achiev(?:es|ed)|reduc(?:es|ed)|improv(?:es|ed)) (?:a |an |up to )?\d+(?:\.\d+)?\s*(?:%|ms|seconds?|fold|×))(?=\W|$)/i,
   'Conclusion': /\b(?:in conclusion|conclusions?\s*:|we conclude)\b/i,
   'Limitations': /\b(?:(?:this|our|the present) (?:study|review|analysis|work) (?:has|had|was subject to) (?:[\w-]+ ){0,4}limitations?|(?:our|this|the present) (?:study|review|analysis|work) (?:is|was) limited|limitations? (?:of (?:our|this|the present) (?:study|review|analysis)|include)|(?:a|one|the main) limitation (?:of (?:our|this) study )?(?:is|was))\b/i,
   'Future work': /\b(?:(?:future|further|additional|more) (?:research|testing|work|evaluation|validation|studies|investigations?) (?:should|could|may|is needed|are needed|is required|are required|is warranted|are warranted)|(?:future|further) (?:research|work|studies) (?:will|must) (?:investigate|examine|evaluate|address)|(?:a )?(?:more detailed|better) understanding of [^.!?]{12,110} (?:is|are) (?:needed|required))\b/i,
@@ -39,7 +39,7 @@ const gapCategories: [string, RegExp][] = [
   ['Methodological Gap', /\b(?:methods?|methodolog\w*|design|validation|measurements?|bias|cross-sectional)\b/i],
   ['Theoretical Gap', /\b(?:theor\w*|conceptual framework)\b/i],
   ['Contextual Gap', /\b(?:setting|context|environment)\b/i],
-  ['Implementation Gap', /\b(?:scale[- ]?up|industrial scale|pilot scale|economic feasibility|process costs?)\b/i],
+  ['Implementation Gap', /\b(?:scale[- ]?up|industrial scale|pilot scale|economic feasibility|process costs?|edge devices?|on[- ]device|device heterogeneity)\b/i],
 ];
 
 const topicGroups: [string, RegExp][] = [
@@ -58,10 +58,12 @@ const corroborationThemes: [string, RegExp][] = [
   ['Long-term outcomes', /\b(?:long[- ]term effects?|long[- ]term outcomes?)\b/i],
   ['Causal effects', /\b(?:causal effects?|causal inference|establish causality|determine causality|causal relationships?)\b/i],
   ['Coverage of underrepresented groups', /\b(?:underrepresented (?:groups|populations)|underrepresentation of|limited representation of|lack of diversity in (?:participants|samples))\b/i],
+  ['On-device energy measurement', /\b(?:power consumption|energy (?:consumption|measurement|use)|battery (?:life|drain))\b/i],
+  ['Performance across devices', /\b(?:device heterogeneity|(?:across|on) (?:different|multiple|diverse|a range of) (?:edge |mobile )?(?:devices|hardware platforms))\b/i],
 ];
 
 const explicitGap = {
-  Limitations: /\b(?:this (?:study|analysis|review) (?:is on|used|was conducted at) (?:a )?laboratory scale|(?:our|this|the present) (?:study|review|analysis) (?:did not|could not|does not) (?:include|examine|evaluate|assess|account for))\b/i,
+  Limitations: /\b(?:this (?:study|analysis|review) (?:is on|used|was conducted at) (?:a )?laboratory scale|(?:we|(?:our|this|the present) (?:study|review|analysis|evaluation|benchmark)) (?:did not|could not|does not) (?:include|examine|evaluate|assess|account for|measure|test))\b/i,
   'Future work': /\b(?:(?:future directions|future perspectives|future research priorities) include|(?:requires?|needs?) (?:additional|further|future) (?:validation|evaluation|testing)|(?:there is a need|we need) to (?:critically )?(?:investigate|validate|examine|quantify|evaluate|assess))\b/i,
   'Open question': /\b(?:uncertaint(?:y|ies) (?:about|persist regarding|remain regarding)|(?:most|previous|existing) studies (?:are |were )?limited to|(?:little|limited) attention (?:has been|was) (?:given|paid) to|(?:has|have) received limited attention|(?:there are|evidence points to) knowledge gaps? (?:on|in|about|regarding)|(?:the review|this study) (?:highlights?|identifies?) (?:key |multifaceted |major )?challenges in)\b/i,
 };
@@ -71,6 +73,19 @@ const gapSectionSignals: Record<string, RegExp> = {
   Limitations: /\b(?:limit(?:ed|ation|ations)?|restrict\w*|exclude\w*|underrepresent\w*|only|lack\w*|bias\w*|(?:could|may|might|did) not|small sample|single (?:site|cent(?:er|re)))\b/i,
   'Future work': /\b(?:should|could|recommend\w*|needed|required|warrant\w*|remain\w*|would benefit)\b/i,
 };
+
+const energyMetrics = /\b(?:energy|power consumption|power efficiency|battery)\b/i;
+const deviceMetrics = /\b(?:latency|throughput|tokens per second|memory (?:use|usage|footprint|constraints?)|inference time|speedup)\b/i;
+
+export function mentionsDeviceMetric(excerpt: string | null) {
+  return deviceMetrics.test(excerpt ?? '') || energyMetrics.test(excerpt ?? '');
+}
+
+export function isDeviceEfficiencyTopic(plan: QueryPlan | undefined) {
+  const terms = new Set(plan?.concepts.filter(({ source }) => source === 'topic').map(({ term }) => term));
+  return terms.has('small language model') && terms.has('resource constrained device') &&
+    /\b(?:performance|efficiency|benchmark\w*|latency|energy)\b/i.test(plan?.originalTopic ?? '');
+}
 
 export function isHeadingFragment(excerpt: string | null): boolean {
   return /^(?:abstract\s+\d|\d+(?:\.\d+)*[.\s]+(?:abstract|results|findings|methods|discussion|introduction|conclusions?)\b)/i
@@ -132,6 +147,7 @@ export function analyzeCorpus(corpus: ResearchCorpus, openTexts: Record<string, 
   const evidence: EvidenceRecord[] = [];
   const paperIntelligence: PaperIntelligenceRecord[] = [];
   const candidates = new Map<string, ResearchGapRecord>();
+  const deviceEfficiency = isDeviceEfficiencyTopic(corpus.queryPlan);
   for (const paper of topicPapers(corpus)) {
     const profile: PaperIntelligenceRecord = { paperId: paper.id, fields: {}, evidenceIds: [] };
     paperIntelligence.push(profile);
@@ -145,8 +161,8 @@ export function analyzeCorpus(corpus: ResearchCorpus, openTexts: Record<string, 
     const completeSentence = sentenceBoundaries[sentenceBoundaries.length - 1]?.index;
     const abstract = exactProvider ? paper.abstract : completeSentence === undefined ? null :
       attestedPrefix?.slice(0, completeSentence + 1);
-    const abstractUrl = provider?.recordUrl || provider?.landingPageUrl ||
-      (paper.doi ? `https://doi.org/${paper.doi}` : paper.access.landingPageUrl);
+    const abstractUrl = provider?.landingPageUrl || (paper.doi ? `https://doi.org/${paper.doi}` :
+      paper.access.landingPageUrl || provider?.recordUrl || null);
     const openText = openTexts[paper.id];
     const sources = [
       ...(abstract && provider ? [{
@@ -189,6 +205,9 @@ export function analyzeCorpus(corpus: ResearchCorpus, openTexts: Record<string, 
         });
         profile.evidenceIds.push(id);
         if (field !== 'Limitations' && field !== 'Future work' && field !== 'Open question') continue;
+        if (/^(?:this study has (?:several|some) limitations|several limitations should be considered)\b/i.test(excerpt) &&
+          !/[:;]/.test(excerpt)) continue;
+        if (deviceEfficiency && !mentionsDeviceMetric(excerpt)) continue;
         // Leave established keys intact for previously saved gaps.
         const corroboration = corroborationThemes.find(([, expression]) => expression.test(excerpt))?.[0];
         const theme = corroboration ?? topicGroups.find(([, expression]) => expression.test(excerpt))?.[0];
@@ -213,6 +232,7 @@ export function analyzeCorpus(corpus: ResearchCorpus, openTexts: Record<string, 
     if (item.claimType !== 'Findings' || !item.excerpt || !item.sourceUrl) continue;
     const match = association.exec(item.excerpt);
     if (!match) continue;
+    if (deviceEfficiency && !mentionsDeviceMetric(item.excerpt)) continue;
     const subject = variableName(match[1]);
     const outcome = variableName(match[3]);
     if (['we', 'it', 'this', 'that', 'they', 'these', 'those'].some((word) => subject === word || outcome === word)
@@ -237,7 +257,7 @@ export function analyzeCorpus(corpus: ResearchCorpus, openTexts: Record<string, 
     'randomised controlled trial', 'longitudinal study', 'systematic review', 'meta-analysis'];
   const designEvidence = evidence.filter(({ claimType, sourceUrl }) => claimType === 'Study design' && sourceUrl);
   const designCoverage = new Set(designEvidence.map(({ paperId }) => paperId)).size;
-  if (designCoverage >= 6) {
+  if (!deviceEfficiency && designCoverage >= 6) {
     for (const design of designs) {
       const supporting = designEvidence.filter(({ excerpt }) => excerpt?.toLowerCase().includes(design));
       if (new Set(supporting.map(({ paperId }) => paperId)).size !== 1) continue;
@@ -251,6 +271,23 @@ export function analyzeCorpus(corpus: ResearchCorpus, openTexts: Record<string, 
   }
 
   const evidenceById = new Map(evidence.map((item) => [item.id, item]));
+  if (deviceEfficiency) {
+    const paperTitles = new Map(corpus.papers.map(({ id, title }) => [id, title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()]));
+    const energyStudies = new Map<string, string>();
+    for (const item of evidence) {
+      const paperTitle = paperTitles.get(item.paperId);
+      if (paperTitle && item.sourceUrl && item.claimType === 'Methodology' && energyMetrics.test(item.excerpt ?? '') &&
+          !energyStudies.has(paperTitle)) energyStudies.set(paperTitle, item.id);
+    }
+    if (energyStudies.size >= 2) {
+      const id = 'measurement-check:device-energy';
+      candidates.set(id, {
+        id, title: 'How reproducible are on-device energy measurements?', category: 'Methodological Gap',
+        description: 'The linked studies describe on-device energy or power evaluation. Check whether their hardware, workloads, power boundaries, and accuracy targets are comparable before pooling their results.',
+        status: 'source_linked', evidenceIds: [...energyStudies.values()].slice(0, 4),
+      });
+    }
+  }
   const countPapers = (gap: ResearchGapRecord) => new Set([...gap.evidenceIds, ...(gap.counterEvidenceIds ?? [])].map((id) => evidenceById.get(id)?.paperId)).size;
   const gaps = [...candidates.values()].sort((a, b) => countPapers(b) - countPapers(a));
   for (const gap of gaps) {

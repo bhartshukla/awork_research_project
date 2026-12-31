@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { analyzeCorpus, selectTopicExcerpt } from '../features/research/evidence';
 import { answerFromSession } from '../features/research/assistant';
+import { describeGap } from '../features/research/gapPresentation';
 import { applyLiteratureResponse } from '../features/research/session/corpusSession';
 import { createSessionFromInput } from '../features/research/session/sessionFactory';
 import { migrateSession, readOpenText } from '../features/research/session/sessionMigrations';
@@ -18,6 +19,53 @@ function abstractPaper(paper: CorpusPaper, abstract: string): CorpusPaper {
 }
 
 describe('evidence pipeline', () => {
+  it('extracts benchmark methods, measured outcomes and stated limits for on-device evaluation', () => {
+    const base = makeCorpus();
+    const limitation = 'We did not measure energy consumption on battery-powered hardware.';
+    const paper = abstractPaper(base.papers[0], [
+      'We benchmark small language models on two mobile devices.',
+      'The optimized model achieved 20 ms per token.',
+      limitation,
+    ].join(' '));
+    const unrelatedLimitation = 'We did not include speech recognition in this study.';
+    const unrelatedPaper = abstractPaper(base.papers[1], unrelatedLimitation);
+    const result = analyzeCorpus({ ...base, papers: [paper, unrelatedPaper], queryPlan: {
+      ...base.queryPlan,
+      originalTopic: 'Small language model efficiency on edge devices',
+      concepts: [
+        { term: 'small language model', weight: 3, source: 'topic' },
+        { term: 'resource constrained device', weight: 3, source: 'topic' },
+      ],
+    } });
+    expect(result.paperIntelligence[0].fields.Methodology).toContain('We benchmark');
+    expect(result.paperIntelligence[0].fields.Findings).toContain('20 ms');
+    const gap = result.gaps.find(({ id }) => id === 'corroboration:On-device energy measurement');
+    expect(result.evidence.find(({ id }) => id === gap?.evidenceIds[0])).toMatchObject({
+      excerpt: limitation, sourceUrl: expect.stringMatching(/^https:/),
+    });
+    expect(result.gaps).toHaveLength(1);
+  });
+
+  it('links a reproducibility question to two independent on-device benchmark methods', () => {
+    const base = makeCorpus();
+    const excerpts = ['We measured energy consumption on a mobile CPU.',
+      'This study evaluates power efficiency on three embedded boards.'];
+    const papers = base.papers.slice(0, 2).map((paper, index) => abstractPaper(paper, excerpts[index]));
+    const result = analyzeCorpus({ ...base, papers, queryPlan: {
+      ...base.queryPlan,
+      originalTopic: 'Small language model efficiency on edge devices',
+      concepts: [
+        { term: 'small language model', weight: 3, source: 'topic' },
+        { term: 'resource constrained device', weight: 3, source: 'topic' },
+      ],
+    } });
+    const question = result.gaps[0];
+    expect(question.id).toBe('measurement-check:device-energy');
+    const detail = describeGap(question, result.evidence);
+    expect(detail).toMatchObject({ question: true, main: false });
+    expect(detail.studies.map(({ excerpt }) => excerpt)).toEqual(excerpts);
+  });
+
   it('excludes broader papers from evidence without removing their saved records', () => {
     const base = makeCorpus();
     const excerpt = 'Future work should use external validation.';

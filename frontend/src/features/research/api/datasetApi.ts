@@ -12,7 +12,7 @@ export async function searchDatasets(session: ResearchSession, page: number, sig
   ].slice(0, 20).map((term) => term.slice(0, 60)) : [];
   const { body } = await requestJson('/api/v1/datasets/search', {
     method: 'POST',
-    body: { topic: topic.slice(0, 300), page, terms },
+    body: { topic: topic.slice(0, 400), page, terms },
     signal,
   });
   const state = readDatasetSearch(body);

@@ -187,7 +187,7 @@ describe('landing page and public navigation', () => {
     expect(panel.getByRole('link', { name: 'Read supporting study' })).toHaveAttribute('href', expect.stringMatching(/^https?:/));
     expect(panel.getByRole('link', { name: 'Clinical validation in rural clinics dataset' })).toBeVisible();
     await user.click(panel.getByRole('button', { name: 'See more research gaps' }));
-    expect(await screen.findByRole('table', { name: 'Research gaps and their supporting evidence' })).toBeInTheDocument();
+    expect(await screen.findByRole('list', { name: 'Research gap results' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Clinical validation in rural clinics');
     expect(searchCallCount()).toBe(1);
   });
