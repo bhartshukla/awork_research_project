@@ -125,6 +125,8 @@ _SYNONYM_GROUPS: list[list[str]] = [
     ["dl", "deep learning", "neural networks"],
     ["nlp", "natural language processing"],
     ["llm", "large language model", "large language models"],
+    ["small language model", "small language models", "slm", "slms", "lightweight language model", "lightweight language models", "compact language model", "compact language models"],
+    ["resource constrained device", "resource constrained devices", "edge device", "edge devices", "mobile device", "mobile devices", "on device inference", "edge deployment"],
     ["xai", "explainable ai", "explainable artificial intelligence"],
     ["healthcare", "health care", "health services"],
     ["india", "indian"],
@@ -161,6 +163,8 @@ _MULTIWORD_SYNONYM_KEYS = sorted(
     (key for key in SYNONYMS if " " in key), key=lambda key: (-len(key.split()), key)
 )
 _TOKEN_RE = re.compile(r"[^\W_]+(?:-[^\W_]+)*", re.UNICODE)
+_SLM_TERMS = {"small language model", *SYNONYMS["small language model"]}
+_EDGE_TERMS = {"resource constrained device", *SYNONYMS["resource constrained device"]}
 
 
 def normalize_tokens(text: str) -> list[str]:
@@ -279,6 +283,19 @@ def expand_query(research_input: ResearchInput) -> QueryPlan:
 
     concepts: dict[str, ConceptTerm] = {}
     _add_text_concepts(concepts, topic, 3, "topic", limit=12)
+    slm_topic = any(term in _SLM_TERMS for term in concepts)
+    edge_topic = any(term in _EDGE_TERMS for term in concepts)
+    if slm_topic:
+        for alias in _SLM_TERMS:
+            concepts.pop(alias, None)
+        _add_concept(concepts, "small language model", 3, "topic")
+    if edge_topic:
+        for alias in _EDGE_TERMS:
+            concepts.pop(alias, None)
+        _add_concept(concepts, "resource constrained device", 3, "topic")
+    if slm_topic and edge_topic:
+        for term in ("ai", "lightweight", "models", "model", "efficiency", "performance", "evaluation", "evaluating"):
+            concepts.pop(term, None)
     for keyword in keywords:
         key = keyword.lower()
         if key in SYNONYMS and " " in key:
@@ -332,6 +349,12 @@ def expand_query(research_input: ResearchInput) -> QueryPlan:
             "Original research topic preserved verbatim.",
         )
     ]
+    if slm_topic and edge_topic:
+        candidates.append((
+            "small language models edge devices",
+            "focused_topic",
+            "Searches for the model family and its deployment setting.",
+        ))
     if enriched:
         sources: list[str] = ["topic"]
         if keyword_phrase:

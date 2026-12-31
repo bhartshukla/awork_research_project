@@ -85,7 +85,7 @@ def test_dataset_compact_search_retains_close_matches_and_groups_versions():
             return httpx.Response(503)
         query = request.url.params["query"]
         queries.append(query)
-        if "methods" in query:
+        if len(queries) == 1:
             return httpx.Response(200, json={"data": [{"attributes": {
                 "doi": "10.1000/incidental", "types": {"resourceTypeGeneral": "Dataset"},
                 "titles": [{"title": "Medical equipment survey"}],
@@ -101,6 +101,7 @@ def test_dataset_compact_search_retains_close_matches_and_groups_versions():
     with TestClient(create_app(settings(), transport=httpx.MockTransport(upstream))) as client:
         result = client.post("/api/v1/datasets/search", json={"topic": "Solar panel recycling methods"}).json()
     assert len(queries) == 2
+    assert "solar panel recycling" in queries[0] and "methods" not in queries[0]
     close = [dataset for dataset in result["datasets"] if dataset["topicMatch"]]
     assert len(close) == 1
     assert close[0]["name"] == "Measured material recovery from photovoltaic modules"

@@ -46,7 +46,7 @@ DOCUMENTED_FIELDS = {
 
 
 class DatasetSearch(CamelModel):
-    topic: str = Field(min_length=2, max_length=300)
+    topic: str = Field(min_length=2, max_length=400)
     terms: list[str] = Field(default_factory=list, max_length=20)
     page: int = Field(default=1, ge=1, le=5)
 
@@ -314,7 +314,7 @@ class DatasetCatalog:
 
     async def search(self, request: DatasetSearch) -> DatasetResults:
         # Limit upstream query syntax and discard lengthy pasted passages.
-        query = " ".join(re.findall(r"[^\W_]+", request.topic)[:12])
+        query = " ".join(re.findall(r"[^\W_]+", request.topic))
         terms = sorted({term.casefold() for term in [*query.split(), *request.terms]
                         if 2 < len(term) <= 60 and term.casefold() not in {
                             "and", "the", "for", "with", "this", "that", "from", "using",
@@ -336,7 +336,7 @@ class DatasetCatalog:
             topic_terms.append(phrase)
             synonyms[phrase] = list(dict.fromkeys([*aliases, *synonyms.get(phrase, [])]))
         subject_terms = [term for term in topic_terms if term not in {
-            "prediction", "predictions", "predicting", "evaluation", "benchmarking",
+            "prediction", "predictions", "predicting", "evaluation", "evaluating", "benchmarking",
             "assessment", "modeling", "modelling", "forecasting", "optimization",
             "method", "methods", "approach", "approaches",
             "near", "dataset", "datasets", "data",
@@ -385,13 +385,13 @@ class DatasetCatalog:
             if repository == "Kaggle" and not self.settings.kaggle_api_token:
                 return [], DatasetStatus(repository=repository, status="not_configured", message="Set KAGGLE_API_TOKEN on the backend.")
             try:
-                primary = hub_query if repository == "Hugging Face" else query
+                primary = hub_query if repository == "Hugging Face" else compact_query or query
                 async with asyncio.timeout(self.settings.search_deadline_seconds):
                     async with self.semaphore:
                         raw = await self.fetch(repository, primary, request.page)
                 datasets = [dataset for item in raw if (dataset := normalize(item)) is not None]
                 ranked = [(assess(dataset), dataset) for dataset in datasets]
-                alternatives = (synonym_query, compact_query) if uses_dataset_phrases else (compact_query, synonym_query)
+                alternatives = (synonym_query, query)
                 if repository == "Hugging Face":
                     alternatives = (next(iter(synonyms.get(hub_query, [])), ""), compact_query, synonym_query)
                 elif uses_dataset_phrases and repository in ("DataCite", "Zenodo"):

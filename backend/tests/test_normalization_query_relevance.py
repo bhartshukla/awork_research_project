@@ -202,3 +202,20 @@ def test_query_variant_keeps_the_other_topic_terms() -> None:
     alternate = next(query.text.lower() for query in plan.queries if query.source == "synonym_expansion")
     assert "prediction" in alternate or "crop yield" in alternate
     assert "crop yield prediction" not in alternate
+
+
+def test_small_language_model_topic_requires_both_model_family_and_device_setting() -> None:
+    plan = expand_query(ResearchInput(topic=(
+        "Small Language Models (SLMs): Evaluating the performance and efficiency "
+        "of lightweight AI models on resource-constrained devices."
+    )))
+    assert next(query.text for query in plan.queries if query.source == "focused_topic") == "small language models edge devices"
+
+    def score(title: str, abstract: str | None = None):
+        return score_relevance(plan, title=title, abstract=abstract, keywords=[],
+                               concepts=[], venue=None, retrieval_queries=[])
+
+    assert score("Benchmarking compact language models on edge devices").topic_match
+    assert not score("Evaluating small language models for summarization").topic_match
+    assert not score("Towards comprehensive benchmarking of medical vision language models",
+                     "We measure the performance and efficiency of lightweight AI models on mobile devices.").topic_match
