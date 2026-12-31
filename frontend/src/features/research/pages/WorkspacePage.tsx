@@ -3,10 +3,9 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 
 import { ErrorBoundary } from '../../../components/feedback/ErrorBoundary';
 import { SessionErrorBanner } from '../../../components/feedback/SessionErrorBanner';
-import { MobileNavigation } from '../../../components/layout/MobileNavigation';
+import { SiteHeader } from '../../../components/layout/SiteHeader';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { Icon } from '../../../components/ui/Icon';
-import { Logo } from '../../../components/ui/Logo';
 import { Comparison, GapExplorer, PaperIntelligence } from '../components/CoreAnalysis';
 import { DatasetDiscovery } from '../components/DatasetDiscovery';
 import { ResearchAssistant } from '../components/ResearchAssistant';
@@ -78,27 +77,22 @@ export function WorkspacePage() {
   }
 
   return <div className="workspace-shell">
-    <header className="workspace-top">
-      <div className="workspace-boundary workspace-top-row">
-        <div className="flex min-w-0 items-center gap-2">
-          <MobileNavigation className="workspace-drawer-trigger">{workspaceLinks}</MobileNavigation>
-          <Logo compact />
-        </div>
-        <div className="workspace-top-actions">
-          <Link to="/discover" aria-label="Saved research" className="inline-flex items-center gap-1.5 text-primary hover:underline">
-            <Icon name="history-line" /><span className="workspace-history-label">Saved research</span>
-          </Link>
-          <button className="btn-primary gap-2" type="button" disabled={resetting}
-            onClick={() => activeSessionHasWork(activeSession) ? setConfirmNew(true) : void newAnalysis()}>
-            <Icon name="add-line" /> New analysis
-          </button>
-        </div>
-      </div>
-    </header>
+    <SiteHeader />
     <SessionErrorBanner wide />
     <div className="workspace-topic">
       <div className="workspace-boundary">
-        <span className="inline-flex items-center gap-2 text-xs font-bold text-primary"><Icon name="book-open-line" /> Research workspace</span>
+        <div className="workspace-topic-toolbar">
+          <span className="inline-flex items-center gap-2 text-xs font-bold text-primary"><Icon name="book-open-line" /> Research workspace</span>
+          <div className="workspace-topic-actions">
+            <Link to="/discover" className="inline-flex items-center gap-1.5 text-primary hover:underline">
+              <Icon name="history-line" /> Saved research
+            </Link>
+            <button className="btn-secondary gap-2" type="button" disabled={resetting}
+              onClick={() => activeSessionHasWork(activeSession) ? setConfirmNew(true) : void newAnalysis()}>
+              <Icon name="add-line" /> New analysis
+            </button>
+          </div>
+        </div>
         <h1>{session.input.topic}</h1>
         {session.input.objective && <p>{session.input.objective}</p>}
       </div>
