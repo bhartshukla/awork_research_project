@@ -42,9 +42,26 @@ describe('evidence pipeline', () => {
       abstractPaper({ ...second, relevance: { ...second.relevance, score: 81 } }, 'Results showed higher recorded surface temperatures.'),
       abstractPaper({ ...second, id: 'independent', title: 'A second measurement study', relevance: { ...second.relevance, score: 80 } },
         'We used thermal cameras to record surface temperatures.'),
+      { ...second, id: 'metadata', title: 'A title without a source excerpt', abstract: null,
+        providerRecords: [], relevance: { ...second.relevance, score: 100 } },
     ];
     const { evidence } = analyzeCorpus({ ...base, papers });
     expect(selectComparisonPapers(papers, evidence, base.queryPlan).map(({ id }) => id)).toEqual([first.id, 'independent']);
+  });
+
+  it('reports opposing wording on the same named association and retains both sources', () => {
+    const base = makeCorpus();
+    const positive = 'Street tree canopy was associated with lower pedestrian heat exposure.';
+    const negative = 'Street tree canopy was not associated with lower pedestrian heat exposure.';
+    const papers = base.papers.slice(0, 2).map((paper, index) => abstractPaper(paper, index ? negative : positive));
+    const { gaps, evidence } = analyzeCorpus({ ...base, papers });
+    const disagreement = gaps.find(({ category }) => category === 'Research Contradiction');
+    expect(disagreement).toBeDefined();
+    expect(describeGap(disagreement!, evidence)).toMatchObject({
+      main: false, conflicting: true,
+      studies: [expect.objectContaining({ excerpt: positive })],
+      opposing: [expect.objectContaining({ excerpt: negative })],
+    });
   });
   it('extracts benchmark methods, measured outcomes and stated limits for on-device evaluation', () => {
     const base = makeCorpus();

@@ -118,7 +118,8 @@ export function selectComparisonPapers(papers: CorpusPaper[], evidence: Evidence
     titles.add(title);
     return true;
   });
-  const [first, ...others] = ranked;
+  const linked = ranked.filter(({ reported }) => reported.size > 0);
+  const [first, ...others] = linked.length >= limit ? linked : ranked;
   if (!first) return [];
   const shared = (item: typeof first) => claimTypes.filter((field) => first.reported.has(field) && item.reported.has(field)).length;
   others.sort((a, b) => b.score + 4 * shared(b) - a.score - 4 * shared(a));
