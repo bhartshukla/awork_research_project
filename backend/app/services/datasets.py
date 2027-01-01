@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+import time
 from pathlib import PurePosixPath
 from typing import Any, Literal
 from urllib.parse import quote, urlsplit
@@ -90,12 +91,22 @@ class Dataset(CamelModel):
     documented_fields: dict[str, str] = Field(default_factory=dict)
 
 
+DatasetRunStatus = Literal["ok", "partial", "error", "timeout", "rate_limited", "not_configured"]
+
+
 class DatasetStatus(CamelModel):
     repository: Repository
-    status: Literal["ok", "error", "timeout", "rate_limited", "not_configured"]
+    status: DatasetRunStatus
     message: str
     count: int = 0
     has_more: bool = False
+    error_code: str | None = None
+    retry_after_seconds: float | None = None
+    duration_ms: float | None = None
+    request_count: int = 0
+    attempts: int = 0
+    queries_executed: list[str] = Field(default_factory=list)
+    finished_at: str | None = None
 
 
 class DatasetResults(CamelModel):
@@ -205,11 +216,25 @@ def zenodo(item: dict[str, Any]) -> Dataset | None:
 def figshare(item: dict[str, Any]) -> Dataset | None:
     if item.get("defined_type_name") != "dataset" and item.get("defined_type") != 3:
         return None
+    files = [file for file in rows(item.get("files")) if file.get("is_link_only") is not True]
+    sizes = [size(file.get("size")) for file in files]
+    formats = sorted({PurePosixPath(name).suffix.lstrip(".").lower()
+                      for file in files if isinstance(name := file.get("name"), str) and PurePosixPath(name).suffix})
+    links = [url for file in files if (url := public_url(file.get("download_url")))]
+    restrictions = None
+    if item.get("is_confidential") is True or item.get("is_public") is False:
+        restrictions = "Restricted"
+    elif item.get("is_embargoed") is True:
+        restrictions = "Embargoed"
+    elif links and item.get("is_public") is True and item.get("is_metadata_record") is not True:
+        restrictions = "Open"
     return record("Figshare", item.get("id"), item.get("title"), item.get("url_public_html"),
                   description=item.get("description"), license=obj(item.get("license")).get("name"),
                   creators=strings([entry.get("full_name") for entry in rows(item.get("authors"))]),
                   published_at=item.get("published_date"), updated_at=item.get("modified_date"), doi=item.get("doi"),
-                  subjects=strings(item.get("tags")), citation=item.get("citation"))
+                  subjects=strings(item.get("tags")), citation=item.get("citation"), restrictions=restrictions,
+                  formats=formats, size_bytes=sum(sizes) if sizes and None not in sizes else None,
+                  download_urls=links if restrictions == "Open" else [])
 
 
 def dataverse(item: dict[str, Any]) -> Dataset | None:
@@ -295,6 +320,14 @@ def datacite(item: dict[str, Any]) -> Dataset | None:
     )
 
 
+def catalog_failure(error: Exception) -> ProviderError:
+    if isinstance(error, ProviderError):
+        return error
+    if isinstance(error, TimeoutError):
+        return ProviderError("timeout", "Repository did not respond before the search deadline.")
+    return ProviderError("invalid_response", "Repository returned an unreadable response.")
+
+
 class DatasetCatalog:
     def __init__(self, settings: Settings, transport: httpx.AsyncBaseTransport | None = None) -> None:
         self.settings = settings
@@ -304,12 +337,26 @@ class DatasetCatalog:
             ("Hugging Face", hugging_face), ("DataCite", datacite), ("Kaggle", kaggle),
         )
         self.clients = {
-            name: ProviderHttpClient(name, settings, transport=transport)
+            name: ProviderHttpClient(name, settings, transport=transport,
+                                     min_interval_seconds={"Zenodo": 2.1, "Figshare": 1.05}.get(name, 0.0))
             for name, _ in self.repositories
         }
 
     async def aclose(self) -> None:
         await asyncio.gather(*(client.aclose() for client in self.clients.values()))
+
+    async def figshare_details(self, article_id: int) -> Dataset | None:
+        def matches_request(payload: Any) -> bool:
+            return isinstance(payload, dict) and payload.get("id") == article_id and isinstance(payload.get("title"), str)
+
+        async with asyncio.timeout(self.settings.search_deadline_seconds):
+            async with self.semaphore:
+                payload = await self.clients["Figshare"].get_json(
+                    f"https://api.figshare.com/v2/articles/{article_id}", cache_json_if=matches_request,
+                )
+        if not matches_request(payload):
+            raise ProviderError("invalid_response", "Figshare returned an unreadable dataset record.")
+        return figshare(payload)
 
     async def fetch(self, repository: Repository, query: str, page: int) -> list[dict[str, Any]]:
         client = self.clients[repository]
@@ -322,6 +369,7 @@ class DatasetCatalog:
             response = await client.request(
                 "POST", "https://api.figshare.com/v2/articles/search",
                 json={"search_for": query, "page_size": PAGE_SIZE, "page": page, "item_type": 3},
+                cacheable_read=True,
             )
             return catalog_rows(response.json())
         if repository == "Harvard Dataverse":
@@ -445,12 +493,27 @@ class DatasetCatalog:
             return rank[1] >= minimum_related_facets or bool(rank[4])
 
         async def run(repository, normalize):
+            client = self.clients[repository]
+            client.reset_stats()
+            start = time.monotonic()
+            attempted: list[str] = []
+
+            def outcome(status: DatasetRunStatus, message: str, *, count: int = 0, has_more: bool = False,
+                        error: ProviderError | None = None) -> DatasetStatus:
+                return DatasetStatus(
+                    repository=repository, status=status, message=message, count=count, has_more=has_more,
+                    error_code=error.code if error else None, retry_after_seconds=error.retry_after if error else None,
+                    queries_executed=attempted, request_count=client.stats.request_count, attempts=client.stats.attempts,
+                    duration_ms=round((time.monotonic() - start) * 1000, 2), finished_at=utc_now_iso(),
+                )
+
             if repository == "Kaggle" and not self.settings.kaggle_api_token:
-                return [], DatasetStatus(repository=repository, status="not_configured", message="Set KAGGLE_API_TOKEN on the backend.")
+                return [], outcome("not_configured", "Set KAGGLE_API_TOKEN on the backend.")
             try:
                 primary = hub_query if repository == "Hugging Face" else intent_query or compact_query or query
                 async with asyncio.timeout(self.settings.search_deadline_seconds):
                     async with self.semaphore:
+                        attempted.append(primary)
                         raw = await self.fetch(repository, primary, request.page)
                 datasets = [dataset for item in raw if (dataset := normalize(item)) is not None]
                 ranked = [(rank, dataset) for dataset in datasets if related(rank := assess(dataset))]
@@ -460,29 +523,30 @@ class DatasetCatalog:
                 elif not intent_query and uses_dataset_phrases and repository in ("DataCite", "Zenodo"):
                     alternatives = (exact_facet_query, *alternatives)
                 alternative = next((value for value in alternatives if value and value.casefold() != primary.casefold()), "")
-                if request.page == 1 and alternative and not any(rank[0] for rank, _ in ranked):
+                remaining = self.settings.search_deadline_seconds - (time.monotonic() - start)
+                if request.page == 1 and alternative and remaining > 0 and not any(rank[0] for rank, _ in ranked):
                     try:
-                        async with asyncio.timeout(min(8, self.settings.search_deadline_seconds)):
+                        async with asyncio.timeout(min(8, remaining)):
                             async with self.semaphore:
+                                attempted.append(alternative)
                                 supplemental = await self.fetch(repository, alternative, 1)
                         for item in supplemental:
                             if (dataset := normalize(item)) is not None:
                                 rank = assess(dataset)
                                 if related(rank):
                                     ranked.append((rank, dataset))
-                    except (ProviderError, TimeoutError, TypeError, ValueError):
-                        # Preserve the repository's primary response when the supplemental query fails.
-                        pass
-                return ranked, DatasetStatus(repository=repository, status="ok", message="Repository responded.",
-                                             count=len(ranked), has_more=len(raw) >= PAGE_SIZE)
+                    except (ProviderError, TimeoutError, TypeError, ValueError) as failure:
+                        error = catalog_failure(failure)
+                        return ranked, outcome("partial", "Primary response retained. " + error.message,
+                                               count=len(ranked), has_more=len(raw) >= PAGE_SIZE, error=error)
+                return ranked, outcome("ok", "Repository responded.", count=len(ranked), has_more=len(raw) >= PAGE_SIZE)
             except ProviderError as error:
                 status = error.code if error.code in ("timeout", "rate_limited") else "error"
-                message = error.message
-            except TimeoutError:
-                status, message = "timeout", "Repository did not respond before the search deadline."
-            except (TypeError, ValueError):
-                status, message = "error", "Repository returned an unreadable response."
-            return [], DatasetStatus(repository=repository, status=status, message=message)
+                return [], outcome(status, error.message, error=error)
+            except (TimeoutError, TypeError, ValueError) as failure:
+                error = catalog_failure(failure)
+                status = "timeout" if error.code == "timeout" else "error"
+                return [], outcome(status, error.message, error=error)
 
         results = await asyncio.gather(*(run(repository, normalize) for repository, normalize in self.repositories))
         best: dict[str, tuple[tuple[int, int, int, int, int], Dataset]] = {}

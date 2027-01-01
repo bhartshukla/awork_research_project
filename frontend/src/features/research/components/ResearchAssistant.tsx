@@ -4,7 +4,7 @@ import { Icon } from '../../../components/ui/Icon';
 import { RetryNotice } from '../../../components/feedback/RetryNotice';
 import { getAssistantStatus, rankEvidence } from '../api/assistantApi';
 import { answerFromSession, assistantIntent, isChatGreeting } from '../assistant';
-import { mergeDatasetResults } from '../datasetResults';
+import { datasetProviderResponded, mergeDatasetResults } from '../datasetResults';
 import { searchDatasets } from '../api/datasetApi';
 import { retrieveReviewSources } from '../sourceReview';
 import { createLocalId } from '../session/sessionFactory';
@@ -70,7 +70,7 @@ export function ResearchAssistant({ session, update }: {
       if (controller.signal.aborted) return;
       function sourcesFor(current: ResearchSession): Partial<ResearchSession> {
         if (review) return review.apply(current);
-        return datasetResult?.state.statuses.some(({ status }) => status === 'ok')
+        return datasetResult?.state.statuses.some(datasetProviderResponded)
           ? mergeDatasetResults(current, datasetResult) : {};
       }
       const prepared = activeTopicResults({ ...session, ...sourcesFor(session) });
@@ -113,7 +113,7 @@ export function ResearchAssistant({ session, update }: {
         const context = activeTopicResults({ ...current, ...changes });
         const answer = answerFromSession(context, trimmed);
         if (needsLiveSearch) {
-          const providers = datasetResult?.state.statuses.filter(({ status }) => status === 'ok').length ?? review?.providers ?? 0;
+          const providers = datasetResult?.state.statuses.filter(datasetProviderResponded).length ?? review?.providers ?? 0;
           const coverage = providers ? `Live search: ${providers} ${datasetQuestion ? 'dataset repositories' : 'academic providers'} responded.`
             : 'The live search returned no provider responses. The answer uses available session evidence.';
           answer.content += `\n\n${coverage}`;

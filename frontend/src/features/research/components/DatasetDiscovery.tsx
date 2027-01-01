@@ -4,9 +4,9 @@ import { useSearchParams } from 'react-router-dom';
 import { Icon } from '../../../components/ui/Icon';
 import { VirtualList } from '../../../components/ui/VirtualList';
 import { RetryNotice } from '../../../components/feedback/RetryNotice';
-import { currentDatasets, mergeDatasetResults } from '../datasetResults';
-import { searchDatasets } from '../api/datasetApi';
-import type { DatasetRecord, ResearchSession } from '../session/types';
+import { currentDatasets, datasetProviderResponded, mergeDatasetResults } from '../datasetResults';
+import { getFigshareDataset, searchDatasets } from '../api/datasetApi';
+import type { DatasetRecord, DatasetSearchState, ResearchSession } from '../session/types';
 import { shortExtract, SourceLink } from './CoreAnalysis';
 import { externalUrl, type AnalysisUpdate } from './analysisHelpers';
 
@@ -19,7 +19,38 @@ const accessLabels = {
 };
 
 
-function DatasetCard({ dataset, saved, onSave }: { dataset: DatasetRecord; saved: boolean; onSave: () => void }) {
+function DatasetCard({ dataset: summary, saved, onSave }: { dataset: DatasetRecord; saved: boolean; onSave: () => void }) {
+  const [details, setDetails] = useState<DatasetRecord>();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => () => active.current?.abort(), []);
+
+  async function loadDetails() {
+    if (summary.repository !== 'Figshare' || details || active.current) return;
+    const controller = new AbortController();
+    active.current = controller;
+    setLoading(true);
+    setError('');
+    try {
+      const result = await getFigshareDataset(summary.id, controller.signal);
+      if (!controller.signal.aborted) setDetails(result);
+    } catch (failure) {
+      if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : 'Dataset details are unavailable.');
+    } finally {
+      if (active.current === controller) {
+        active.current = null;
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    }
+  }
+
+  const dataset = details ? {
+    ...details,
+    matchedTerms: summary.matchedTerms,
+    missingTopicTerms: summary.missingTopicTerms,
+    documentedTopicTerms: summary.documentedTopicTerms,
+  } : summary;
   return <article className="result-row">
     <div className="flex flex-wrap items-start justify-between gap-2">
       <div className="min-w-0">
@@ -31,9 +62,13 @@ function DatasetCard({ dataset, saved, onSave }: { dataset: DatasetRecord; saved
       </button>
     </div>
     {dataset.description && <p className="text-sm leading-6 text-muted">{shortExtract(dataset.description)}</p>}
-    <details className="see-more">
+    <details className="see-more" onToggle={(event) => {
+      if (event.currentTarget.open && !error) void loadDetails();
+    }}>
       <summary>See more <Icon name="arrow-down-s-line" /></summary>
       <div className="mt-2 space-y-3 text-sm leading-6">
+      {loading && <p role="status">Loading Figshare details…</p>}
+      {error && <RetryNotice message={error} onRetry={() => void loadDetails()} disabled={loading} />}
       {dataset.description && <p>{dataset.description}</p>}
       <dl className="grid gap-2 sm:grid-cols-2">
         {[
@@ -79,6 +114,7 @@ export function DatasetDiscovery({ session, update }: { session: ResearchSession
   const topicForGap = session.input.topic;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [failedAttempt, setFailedAttempt] = useState<DatasetSearchState | null>(null);
   const [topic, setTopic] = useState(session.datasetSearch?.topic ?? session.input.topic);
   const sameTopic = topic.trim() === session.input.topic;
   const [gapId, setGapId] = useState(session.datasetSearch?.gapId ?? '');
@@ -105,11 +141,13 @@ export function DatasetDiscovery({ session, update }: { session: ResearchSession
     active.current = controller;
     setBusy(true);
     setError('');
+    setFailedAttempt(null);
     try {
       const results = await searchDatasets(session, page, controller.signal, sameTopic ? gapId || undefined : undefined, query);
       if (controller.signal.aborted) return;
-      const succeeded = results.state.statuses.some((status) => status.status === 'ok');
+      const succeeded = results.state.statuses.some(datasetProviderResponded);
       if (!succeeded) {
+        setFailedAttempt(results.state);
         setError('The repositories did not complete this search. Any earlier dataset results are still available.');
       }
       if (succeeded) await update((current) => mergeDatasetResults(current, results,
@@ -125,6 +163,7 @@ export function DatasetDiscovery({ session, update }: { session: ResearchSession
   }
 
   const state = session.datasetSearch;
+  const diagnostics = failedAttempt ?? state;
   const searchResults = currentDatasets(session);
   const matching = shortlistOnly ? session.datasets.filter(({ id }) => session.datasetShortlist?.includes(id)) :
     searchResults.filter((dataset) => includeBroader || dataset.topicMatch !== false);
@@ -154,12 +193,13 @@ export function DatasetDiscovery({ session, update }: { session: ResearchSession
     {error && <RetryNotice message={error} onRetry={() => void search(lastPage.current)} disabled={busy || session.status === 'retrieving'} />}
     {state && <p className="result-meta" role="status">{closeCount} close {closeCount === 1 ? 'match' : 'matches'} found
       {reviewedCount > 0 && ` · ${reviewedCount} broader records`}</p>}
-    {state && <details className="see-more text-sm">
-      <summary>See more about this search <Icon name="arrow-down-s-line" /></summary>
-      <ul className="mt-2 space-y-1 text-muted">{state.statuses.map((status) => <li key={status.repository}>
-        {status.repository} · {status.status.replace('_', ' ')} · {status.count} records · {status.message}
+    {diagnostics && <details className="see-more text-sm">
+      <summary>{failedAttempt ? 'See why the latest search failed' : 'See more about this search'} <Icon name="arrow-down-s-line" /></summary>
+      <ul className="mt-2 space-y-1 text-muted">{diagnostics.statuses.map((status) => <li key={status.repository}>
+        {status.repository} · {status.status.replace(/_/g, ' ')} · {status.count} records · {status.message}
+        {typeof status.durationMs === 'number' && ` (${(status.durationMs / 1000).toFixed(1)} s)`}
       </li>)}</ul>
-      <p className="mt-2 text-xs text-muted">Retrieved {new Date(state.retrievedAt).toLocaleString()}. Later pages reflect sources that still have records.</p>
+      <p className="mt-2 text-xs text-muted">Checked {new Date(diagnostics.retrievedAt).toLocaleString()}.</p>
     </details>}
     {session.datasets.length > 0 && <label className="block text-sm">
       <input type="checkbox" checked={shortlistOnly} onChange={(event) => setShortlistOnly(event.target.checked)} /> Show only shortlisted datasets

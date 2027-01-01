@@ -368,6 +368,8 @@ def test_provider_timeout_and_deadline_preserve_partial_results() -> None:
     body = response.json()
     statuses = {status["provider"]: status for status in body["providerStatuses"]}
     assert statuses["openalex"]["status"] == "timeout"
+    assert statuses["openalex"]["errorCode"] == "timeout"
+    assert statuses["openalex"]["attempts"] == 1
     assert statuses["openalex"]["resultCount"] == 0
     assert body["partial"] is True
     assert body["corpus"]["papers"]

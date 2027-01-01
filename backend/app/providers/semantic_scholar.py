@@ -69,7 +69,7 @@ class SemanticScholarAdapter(ProviderAdapter):
             settings,
             base_url=_BASE_URL,
             headers=headers,
-            min_interval_seconds=0.25 if settings.semantic_scholar_api_key else 1.1,
+            min_interval_seconds=1.1,
             transport=transport,
         )
 

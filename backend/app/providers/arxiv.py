@@ -91,6 +91,7 @@ class ArxivAdapter(ProviderAdapter):
             base_url=_BASE_URL,
             headers={"Accept": "application/atom+xml"},
             min_interval_seconds=3.0,
+            max_concurrent_requests=1,
             transport=transport,
         )
 

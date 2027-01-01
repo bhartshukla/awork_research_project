@@ -450,6 +450,9 @@ export interface DatasetStatus {
   message: string;
   count: number;
   hasMore: boolean;
+  errorCode?: string | null;
+  retryAfterSeconds?: number | null;
+  durationMs?: number | null;
 }
 
 export interface DatasetSearchState {

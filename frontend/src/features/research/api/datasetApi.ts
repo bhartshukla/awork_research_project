@@ -2,6 +2,17 @@ import { requestJson } from './literatureApi';
 import { readDatasets, readDatasetSearch } from '../session/sessionMigrations';
 import type { ResearchSession } from '../session/types';
 
+export async function getFigshareDataset(id: string, signal: AbortSignal) {
+  const articleId = /^Figshare:([1-9]\d*)$/.exec(id)?.[1];
+  if (!articleId) throw new Error('The Figshare record has no valid article ID.');
+  const { body } = await requestJson(`/api/v1/datasets/figshare/${articleId}`, { method: 'GET', signal });
+  const [dataset] = readDatasets([body]);
+  if (dataset?.id !== id || dataset.repository !== 'Figshare') {
+    throw new Error('Figshare returned details for a different dataset.');
+  }
+  return dataset;
+}
+
 export async function searchDatasets(session: ResearchSession, page: number, signal: AbortSignal, gapId?: string, topic = session.input.topic) {
   const gap = session.gaps.find((candidate) => candidate.id === gapId);
   const terms = topic === session.input.topic ? [

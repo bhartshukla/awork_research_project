@@ -804,6 +804,9 @@ export function readDatasetSearch(value: unknown): DatasetSearchState | undefine
       message: text(status.message),
       count: numberOrNull(status.count) ?? 0,
       hasMore: status.hasMore === true,
+      errorCode: typeof status.errorCode === 'string' ? status.errorCode : undefined,
+      retryAfterSeconds: numberOrNull(status.retryAfterSeconds) ?? undefined,
+      durationMs: numberOrNull(status.durationMs) ?? undefined,
     })),
   };
 }

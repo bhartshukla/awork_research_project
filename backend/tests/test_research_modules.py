@@ -83,6 +83,127 @@ def test_dataset_contracts_preserve_healthy_results_and_pagination():
     assert any(item["license"] == "cc-by-4.0" for item in result["datasets"])
 
 
+def test_catalog_retains_first_response_and_reports_supplemental_failure():
+    calls = 0
+
+    def upstream(request):
+        nonlocal calls
+        if request.url.host != "api.figshare.com":
+            return httpx.Response(503)
+        calls += 1
+        if calls == 2:
+            return httpx.Response(503, headers={"Retry-After": "45"})
+        return httpx.Response(200, json=[{
+            "id": 81, "title": "Public transit accessibility", "defined_type_name": "dataset",
+            "url_public_html": "https://figshare.com/articles/dataset/transit/81",
+        }])
+
+    with TestClient(create_app(settings(), transport=httpx.MockTransport(upstream))) as client:
+        response = client.post("/api/v1/datasets/search", json={"topic": "public transit accessibility for wheelchair users"})
+    assert response.status_code == 200
+    result = response.json()
+    status = next(item for item in result["statuses"] if item["repository"] == "Figshare")
+    assert status["status"] == "partial"
+    assert status["errorCode"] == "upstream_unavailable"
+    assert status["retryAfterSeconds"] == 45
+    assert status["requestCount"] == status["attempts"] == 2
+    assert len(status["queriesExecuted"]) == 2
+    assert status["finishedAt"] and status["durationMs"] >= 0
+    assert [row["name"] for row in result["datasets"]] == ["Public transit accessibility"]
+
+
+def test_figshare_search_pages_and_public_detail_use_their_own_response_schemas():
+    calls = []
+    article = {
+        "id": 31812172, "title": "Climate cold-day observations", "defined_type": 3,
+        "defined_type_name": "dataset", "doi": "10.6084/m9.figshare.31812172.v5",
+        "url_public_html": "https://figshare.com/articles/dataset/Climate_observations/31812172",
+        "published_date": "2027-01-01T01:52:18Z",
+    }
+    detail = {
+        **article, "description": "<p>Variables: daily cold-day indices</p>",
+        "license": {"value": 1, "name": "CC BY 4.0", "url": "https://creativecommons.org/licenses/by/4.0/"},
+        "is_public": True, "is_metadata_record": False, "is_embargoed": False, "is_confidential": False,
+        "files": [
+            {"id": 73194838, "name": "CDD_1950_2025.nc", "size": 55545175, "is_link_only": False,
+             "download_url": "https://ndownloader.figshare.com/files/73194838"},
+            {"id": 73194856, "name": "README.txt", "size": 24, "is_link_only": False,
+             "download_url": "https://ndownloader.figshare.com/files/73194856"},
+            {"id": 9, "name": "External link", "size": 0, "is_link_only": True,
+             "download_url": "https://example.org/linked-data"},
+        ],
+    }
+
+    def upstream(request):
+        if request.url.host != "api.figshare.com":
+            return httpx.Response(503)
+        if request.method == "POST":
+            page = json.loads(request.content)["page"]
+            calls.append(page)
+            return httpx.Response(200, json=[article] if page == 1 else [])
+        calls.append(request.url.path)
+        return httpx.Response(200, json=detail)
+
+    with TestClient(create_app(settings(), transport=httpx.MockTransport(upstream))) as client:
+        first = client.post("/api/v1/datasets/search", json={"topic": "climate", "page": 1}).json()
+        second = client.post("/api/v1/datasets/search", json={"topic": "climate", "page": 2}).json()
+        assert calls == [1, 2]
+        assert first["datasets"][0]["description"] is None
+        assert first["datasets"][0]["license"] is None
+        assert second["datasets"] == []
+        for _ in range(2):
+            response = client.get("/api/v1/datasets/figshare/31812172")
+            assert response.status_code == 200
+
+    assert calls == [1, 2, "/v2/articles/31812172"]
+    dataset = response.json()
+    assert dataset["name"] == article["title"] and dataset["doi"] == article["doi"]
+    assert dataset["sourceUrl"] == article["url_public_html"] and dataset["publishedAt"] == article["published_date"]
+    assert dataset["description"] == "Variables: daily cold-day indices"
+    assert dataset["license"] == "CC BY 4.0"
+    assert dataset["sizeBytes"] == 55545199 and dataset["formats"] == ["nc", "txt"]
+    assert dataset["downloadUrls"] == [file["download_url"] for file in detail["files"][:2]]
+
+
+@pytest.mark.parametrize(("status", "body", "expected"), [
+    (200, {"id": 3, "title": "Dataset", "defined_type": 3,
+           "url_public_html": "https://figshare.com/articles/dataset/Sample/3", "is_public": True,
+           "is_embargoed": True, "license": {"name": None}, "files": [{"name": "data.csv"}]}, 200),
+    (200, {"id": 4, "title": "Different dataset"}, 502),
+    (429, {}, 429),
+])
+def test_figshare_detail_retains_unknown_metadata_and_reports_upstream_failures(status, body, expected):
+    def upstream(request):
+        return httpx.Response(status, json=body, headers={"Retry-After": "20"} if status == 429 else {})
+
+    with TestClient(create_app(settings(), transport=httpx.MockTransport(upstream))) as client:
+        response = client.get("/api/v1/datasets/figshare/3")
+    assert response.status_code == expected
+    if expected == 200:
+        data = response.json()
+        assert data["description"] is data["license"] is data["sizeBytes"] is None
+        assert data["accessStatus"] == "embargoed" and data["downloadUrls"] == []
+    if expected == 429:
+        assert response.headers["Retry-After"] == "20"
+
+
+def test_figshare_details_retry_after_a_mismatched_record():
+    calls = 0
+
+    def upstream(request):
+        nonlocal calls
+        calls += 1
+        return httpx.Response(200, json={
+            "id": 99 if calls == 1 else 3, "title": "Dataset", "defined_type": 3,
+            "url_public_html": "https://figshare.com/articles/dataset/Sample/3",
+        })
+
+    with TestClient(create_app(settings(), transport=httpx.MockTransport(upstream))) as client:
+        assert client.get("/api/v1/datasets/figshare/3").status_code == 502
+        assert client.get("/api/v1/datasets/figshare/3").json()["id"] == "Figshare:3"
+    assert calls == 2
+
+
 def test_kaggle_uses_server_token_and_official_record_url():
     def upstream(request):
         if request.url.host == "www.kaggle.com":

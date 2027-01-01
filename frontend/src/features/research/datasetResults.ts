@@ -1,6 +1,10 @@
 import type { searchDatasets } from './api/datasetApi';
 import type { ResearchSession } from './session/types';
 
+export function datasetProviderResponded({ status }: { status: string }) {
+  return status === 'ok' || status === 'partial';
+}
+
 export function currentDatasets(session: ResearchSession) {
   const resultIds = session.datasetSearch?.resultIds;
   const ids = resultIds ? new Set(resultIds) : null;

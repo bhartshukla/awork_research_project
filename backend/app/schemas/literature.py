@@ -310,6 +310,7 @@ class ProviderStatus(CamelModel):
     queries_executed: list[str] = Field(default_factory=list)
     rate_limited: bool = False
     retry_after_seconds: float | None = None
+    error_code: str | None = None
     started_at: str | None = None
     finished_at: str | None = None
     duration_ms: float | None = None

@@ -118,11 +118,14 @@ class OpenAlexAdapter(ProviderAdapter):
         transport: Any = None,
     ) -> None:
         super().__init__(settings, transport=transport)
+        headers = {"Accept": "application/json"}
+        if settings.openalex_api_key:
+            headers["Authorization"] = f"Bearer {settings.openalex_api_key}"
         self.http = ProviderHttpClient(
             self.provider,
             settings,
             base_url=_BASE_URL,
-            headers={"Accept": "application/json"},
+            headers=headers,
             min_interval_seconds=0.2,
             transport=transport,
         )
@@ -135,8 +138,6 @@ class OpenAlexAdapter(ProviderAdapter):
         mailto = self.settings.openalex_mailto_value
         if mailto:
             params["mailto"] = mailto
-        if self.settings.openalex_api_key:
-            params["api_key"] = self.settings.openalex_api_key
         return params
 
     def reset_stats(self) -> None:

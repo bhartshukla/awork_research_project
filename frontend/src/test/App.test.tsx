@@ -25,6 +25,7 @@ import {
 } from '../features/research/session/sessionDb';
 
 let failNextDatasetRequest = false;
+let failNextFigshareDetails = false;
 const fetchMock = vi.fn(async (input: RequestInfo | URL, options?: RequestInit) => {
   const url = typeof input === 'string' ? input : input.toString();
   if (url.includes('/api/v1/providers/status')) {
@@ -69,12 +70,26 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL, options?: RequestInit) 
       citationIds: citations.slice(0, 2).map(({ id }: { id: string }) => id),
     }] });
   }
+  if (url.endsWith('/api/v1/datasets/figshare/81')) {
+    if (failNextFigshareDetails) {
+      failNextFigshareDetails = false;
+      return apiErrorResponse(502, 'upstream_unavailable', 'Figshare details are temporarily unavailable.');
+    }
+    return jsonResponse({ id: 'Figshare:81', name: 'Figshare crop yield', repository: 'Figshare',
+      sourceUrl: 'https://figshare.com/articles/dataset/Crop_yield/81', license: 'CC BY 4.0', formats: ['csv'] });
+  }
   if (url.includes('/api/v1/datasets/search')) {
     if (failNextDatasetRequest) {
       failNextDatasetRequest = false;
       return apiErrorResponse(503, 'catalog_unavailable', 'Dataset catalogs are temporarily unavailable.');
     }
     const { topic } = JSON.parse(String(options?.body));
+    if (topic === 'Figshare crop yield') {
+      return jsonResponse({ query: topic, page: 1, retrievedAt: FIXED_NOW,
+        statuses: [{ repository: 'Figshare', status: 'ok', count: 1, hasMore: false }],
+        datasets: [{ id: 'Figshare:81', name: topic, repository: 'Figshare', topicMatch: true,
+          sourceUrl: 'https://figshare.com/articles/dataset/Crop_yield/81' }] });
+    }
     if (topic === 'Slow dataset catalog') {
       return new Promise<Response>((_, reject) => {
         options?.signal?.addEventListener('abort', () => reject(options.signal?.reason), { once: true });
@@ -82,8 +97,10 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL, options?: RequestInit) 
     }
     return jsonResponse({
       query: topic, page: 1, retrievedAt: FIXED_NOW,
-      statuses: [{ repository: 'Zenodo', status: 'ok', count: 1, hasMore: false }],
-      datasets: [{ id: topic, name: `${topic} dataset`, repository: 'Zenodo',
+      statuses: [{ repository: 'Zenodo', status: topic === 'Blocked catalog' ? 'rate_limited' : topic === 'Partial catalog' ? 'partial' : 'ok',
+        message: topic === 'Blocked catalog' ? 'The provider rate-limited this request.' : '',
+        count: topic === 'Blocked catalog' ? 0 : 1, hasMore: false }],
+      datasets: topic === 'Blocked catalog' ? [] : [{ id: topic, name: `${topic} dataset`, repository: 'Zenodo',
         sourceUrl: 'https://zenodo.org/records/123', topicMatch: true }],
     });
   }
@@ -92,6 +109,7 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL, options?: RequestInit) 
 
 beforeEach(() => {
   failNextDatasetRequest = false;
+  failNextFigshareDetails = false;
   fetchMock.mockClear();
   vi.stubGlobal('fetch', fetchMock);
 });
@@ -221,6 +239,36 @@ describe('landing page and public navigation', () => {
     expect(await screen.findByRole('link', { name: 'Film reviews dataset' })).toBeVisible();
     expect(screen.queryByRole('link', { name: 'School sleep dataset' })).not.toBeInTheDocument();
     expect(searchCallCount()).toBe(0);
+  });
+
+  it('retains partial catalog results and shows why a subsequent search failed', async () => {
+    const user = userEvent.setup();
+    renderApp(['/research/datasets']);
+    await user.type(screen.getByRole('textbox', { name: 'Research topic' }), 'Partial catalog');
+    await user.click(screen.getByRole('button', { name: 'Find datasets' }));
+    expect(await screen.findByRole('link', { name: 'Partial catalog dataset' })).toBeVisible();
+    const topic = screen.getByRole('textbox', { name: 'Dataset topic' });
+    await user.clear(topic);
+    await user.type(topic, 'Blocked catalog');
+    await user.click(screen.getByRole('button', { name: 'Search datasets' }));
+    await user.click(await screen.findByText('See why the latest search failed'));
+    expect(screen.getByText(/Zenodo · rate limited/)).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Partial catalog dataset' })).toBeVisible();
+  });
+
+  it('loads Figshare details on demand and retries an unavailable detail without removing the result', async () => {
+    failNextFigshareDetails = true;
+    const user = userEvent.setup();
+    renderApp(['/research/datasets']);
+    await user.type(screen.getByRole('textbox', { name: 'Research topic' }), 'Figshare crop yield');
+    await user.click(screen.getByRole('button', { name: 'Find datasets' }));
+    expect(await screen.findByRole('link', { name: 'Figshare crop yield' })).toBeVisible();
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/datasets/figshare/'))).toBe(false);
+    await user.click(screen.getByText('See more', { exact: true }));
+    expect(await screen.findByText('Figshare details are temporarily unavailable.')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Figshare crop yield' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('CC BY 4.0')).toBeVisible();
   });
 
   it('retries only the failed exploration and preserves successful results', async () => {

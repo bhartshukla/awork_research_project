@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 
 import httpx
 import pytest
@@ -91,7 +92,8 @@ def test_openalex_contract_normalizes_record_and_sends_optional_key() -> None:
     assert by_id and by_id[0].provider_id == "W2741809807"
 
     search_call = router.calls[0]
-    assert search_call.url.params["api_key"] == "secret-openalex-key"
+    assert all(call.headers["Authorization"] == "Bearer secret-openalex-key" for call in router.calls)
+    assert all("secret-openalex-key" not in str(call.url) for call in router.calls)
     assert search_call.url.params["mailto"] == "research@example.org"
 
 
@@ -529,6 +531,105 @@ def test_http_client_fails_fast_during_declared_provider_cooldown():
 
     run(scenario())
     assert requests == ["/works"]
+
+
+def test_server_retry_after_stops_an_independent_queued_request():
+    async def scenario():
+        entered = asyncio.Event()
+        release = asyncio.Event()
+        calls = []
+
+        async def handler(request):
+            calls.append(request.url.path)
+            entered.set()
+            await release.wait()
+            return httpx.Response(503, headers={"Retry-After": "45"})
+
+        client = ProviderHttpClient("catalog", make_settings(), base_url="https://example.test",
+                                    max_concurrent_requests=1, transport=httpx.MockTransport(handler))
+        try:
+            first = asyncio.create_task(client.get_json("/first"))
+            await entered.wait()
+            queued = asyncio.create_task(client.get_json("/queued"))
+            await asyncio.sleep(0)
+            release.set()
+            initial, paused = await asyncio.gather(first, queued, return_exceptions=True)
+            assert isinstance(initial, ProviderError) and initial.code == "upstream_unavailable"
+            assert isinstance(paused, ProviderError) and paused.code == "provider_cooldown"
+            assert paused.retry_after and paused.retry_after > 40
+            assert calls == ["/first"]
+        finally:
+            await client.aclose()
+
+    run(asyncio.wait_for(scenario(), 5))
+
+
+def test_read_only_post_coalesces_identical_bodies_without_merging_distinct_pages():
+    async def scenario():
+        calls = []
+
+        async def handler(request):
+            calls.append(request.content)
+            await asyncio.sleep(0)
+            return httpx.Response(200, json=[])
+
+        client = ProviderHttpClient("Figshare", make_settings(), base_url="https://example.test",
+                                    transport=httpx.MockTransport(handler))
+        try:
+            await asyncio.gather(*(client.request("POST", "/search", json={"page": page}, cacheable_read=True)
+                                   for page in (1, 1, 2)))
+            await client.request("POST", "/search", json={"page": 1})
+            assert sorted(calls) == [b'{"page":1}', b'{"page":1}', b'{"page":2}']
+        finally:
+            await client.aclose()
+
+    run(asyncio.wait_for(scenario(), 5))
+
+
+def test_transient_circuit_limits_recovery_to_one_probe_and_releases_it_on_cancellation():
+    async def scenario():
+        entered = asyncio.Event()
+        recover = asyncio.Event()
+        calls = 0
+
+        async def handler(request):
+            nonlocal calls
+            calls += 1
+            if calls <= 3:
+                return httpx.Response(503)
+            entered.set()
+            await recover.wait()
+            return httpx.Response(200, json={"results": []})
+
+        client = ProviderHttpClient("catalog", make_settings(provider_max_retries=0),
+                                    base_url="https://example.test", transport=httpx.MockTransport(handler))
+        try:
+            for _ in range(3):
+                with pytest.raises(ProviderError, match="temporary server error"):
+                    await client.get_json("/works")
+            with pytest.raises(ProviderError) as open_circuit:
+                await client.get_json("/works")
+            assert open_circuit.value.code == "circuit_open"
+            assert calls == 3
+            client._circuit_until = time.monotonic() - 1
+            probe = asyncio.create_task(client.get_json("/works"))
+            await entered.wait()
+            try:
+                with pytest.raises(ProviderError) as concurrent:
+                    await client.get_json("/other")
+                assert concurrent.value.code == "circuit_open"
+                assert calls == 4
+            finally:
+                probe.cancel()
+                await asyncio.gather(probe, return_exceptions=True)
+            recover.set()
+            assert await client.get_json("/works") == {"results": []}
+            assert await client.get_json("/other") == {"results": []}
+            assert calls == 6
+        finally:
+            await client.aclose()
+
+    run(asyncio.wait_for(scenario(), 5))
 
 
 def test_http_client_timeout_and_network_errors_are_safe() -> None:

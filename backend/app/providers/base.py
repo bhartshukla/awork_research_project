@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import asyncio
 import math
+import random
 import re
 import time
 from abc import ABC, abstractmethod
 from collections import OrderedDict
+from collections.abc import Callable
 from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -24,6 +26,9 @@ from app.schemas.literature import (
 )
 
 logger = get_logger("awork.providers")
+_CIRCUIT_FAILURES = 3
+_CIRCUIT_COOLDOWN_SECONDS = 15.0
+_CIRCUIT_FAILURE_CODES = {"timeout", "network_error", "upstream_unavailable"}
 
 
 class ProviderError(Exception):
@@ -83,6 +88,7 @@ class ProviderHttpClient:
         headers: dict[str, str] | None = None,
         min_interval_seconds: float = 0.0,
         timeout_seconds: float | None = None,
+        max_concurrent_requests: int = 2,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self.provider = provider
@@ -106,7 +112,11 @@ class ProviderHttpClient:
         self._last_request_started = 0.0
         self._stats: ContextVar[ProviderRunStats | None] = ContextVar("provider_stats", default=None)
         self._cooldown_until = 0.0
-        self._slots = asyncio.Semaphore(2)
+        self._service_pause_until = 0.0
+        self._transient_failures = 0
+        self._circuit_until = 0.0
+        self._recovery_in_flight = False
+        self._slots = asyncio.Semaphore(max_concurrent_requests)
         self._cache_locks = [asyncio.Lock() for _ in range(16)]
         self._cache: OrderedDict[tuple, tuple[float, httpx.Response]] = OrderedDict()
 
@@ -139,11 +149,13 @@ class ProviderHttpClient:
         params: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
         json: Any = None,
+        cacheable_read: bool = False,
+        cache_json_if: Callable[[Any], bool] | None = None,
     ) -> httpx.Response:
-        if method != "GET":
+        if method != "GET" and not cacheable_read:
             return await self._request(method, url, params=params, headers=headers, json=json)
-        request = self._client.build_request(method, url, params=params, headers=headers)
-        key = (str(request.url), tuple(sorted(request.headers.multi_items())))
+        request = self._client.build_request(method, url, params=params, headers=headers, json=json)
+        key = (request.method, str(request.url), tuple(sorted(request.headers.multi_items())), request.content)
         async with self._cache_locks[hash(key) % len(self._cache_locks)]:
             cached = self._cache.get(key)
             if cached and cached[0] > time.monotonic():
@@ -161,7 +173,10 @@ class ProviderHttpClient:
                 # Cache only parseable payloads. A malformed upstream response must be retryable.
                 content_type = response.headers.get("content-type", "")
                 try:
-                    if "json" in content_type:
+                    if cache_json_if is not None:
+                        if not cache_json_if(response.json()):
+                            return response
+                    elif "json" in content_type:
                         response.json()
                 except ValueError:
                     return response
@@ -174,19 +189,65 @@ class ProviderHttpClient:
         self, method: str, url: str, *, params: dict[str, Any] | None,
         headers: dict[str, str] | None, json: Any,
     ) -> httpx.Response:
-        max_attempts = max(1, self.settings.provider_max_retries + 1)
+        self._check_pause()
+        if self._recovery_in_flight:
+            raise ProviderError("circuit_open", "The provider is checking whether service has recovered.")
+        recovering = bool(self._circuit_until)
+        if recovering:
+            self._recovery_in_flight = True
+        try:
+            response = await self._send_with_retries(
+                method, url, params=params, headers=headers, json=json,
+                max_attempts=1 if recovering else max(1, self.settings.provider_max_retries + 1),
+            )
+        except ProviderError as error:
+            if error.code in _CIRCUIT_FAILURE_CODES:
+                self._transient_failures += 1
+                if self._transient_failures >= _CIRCUIT_FAILURES:
+                    self._circuit_until = time.monotonic() + _CIRCUIT_COOLDOWN_SECONDS
+            elif error.status_code is not None and error.code != "rate_limited":
+                # An explicit upstream response confirms connectivity, even when access was denied.
+                self._transient_failures = 0
+                self._circuit_until = 0.0
+            raise
+        else:
+            self._transient_failures = 0
+            self._circuit_until = 0.0
+            return response
+        finally:
+            if recovering:
+                self._recovery_in_flight = False
+
+    def _check_pause(self) -> None:
+        now = time.monotonic()
+        remaining = self._cooldown_until - now
+        if remaining > 0:
+            self.stats.rate_limited = True
+            self.stats.retry_after_seconds = round(remaining, 2)
+            raise ProviderError("rate_limited", "The provider is in a rate-limit cooldown.",
+                                retry_after=remaining, status_code=429)
+        remaining = self._service_pause_until - now
+        if remaining > 0:
+            self.stats.retry_after_seconds = round(remaining, 2)
+            raise ProviderError("provider_cooldown", "The provider asked clients to wait before retrying.",
+                                retry_after=remaining)
+        remaining = self._circuit_until - now
+        if remaining > 0:
+            raise ProviderError("circuit_open", "The provider is temporarily paused after transport failures.",
+                                retry_after=remaining)
+
+    async def _send_with_retries(
+        self, method: str, url: str, *, params: dict[str, Any] | None,
+        headers: dict[str, str] | None, json: Any, max_attempts: int,
+    ) -> httpx.Response:
         last_error: ProviderError | None = None
 
         for attempt in range(max_attempts):
             try:
                 async with self._slots:
-                    remaining = self._cooldown_until - time.monotonic()
-                    if remaining > 0:
-                        self.stats.rate_limited = True
-                        self.stats.retry_after_seconds = round(remaining, 2)
-                        raise ProviderError("rate_limited", "The provider is in a rate-limit cooldown.",
-                                            retry_after=remaining, status_code=429)
+                    self._check_pause()
                     await self._wait_for_slot()
+                    self._check_pause()
                     self.stats.attempts += 1
                     if attempt == 0:
                         self.stats.request_count += 1
@@ -197,6 +258,10 @@ class ProviderHttpClient:
                         retry_after = _parse_retry_after(response.headers.get("retry-after"))
                         if retry_after:
                             self._cooldown_until = max(self._cooldown_until, time.monotonic() + retry_after)
+                    elif response.status_code == 503:
+                        retry_after = _parse_retry_after(response.headers.get("retry-after"))
+                        if retry_after:
+                            self._service_pause_until = max(self._service_pause_until, time.monotonic() + retry_after)
             except httpx.TimeoutException:
                 last_error = ProviderError(
                     "timeout",
@@ -225,25 +290,28 @@ class ProviderHttpClient:
                         status_code=429,
                     )
                 elif 500 <= response.status_code < 600:
+                    if retry_after is not None:
+                        self.stats.retry_after_seconds = retry_after
                     last_error = ProviderError(
                         "upstream_unavailable",
                         f"The provider returned a temporary server error ({response.status_code}).",
                         retryable=True,
+                        retry_after=retry_after,
                         status_code=response.status_code,
                     )
                 else:
                     raise ProviderError(
-                        "upstream_rejected",
+                        "authentication_rejected" if response.status_code in {401, 403} else "upstream_rejected",
                         f"The provider rejected the request ({response.status_code}).",
                         retryable=False,
                         status_code=response.status_code,
                     )
 
-            if attempt < max_attempts - 1:
+            if last_error.retryable and attempt < max_attempts - 1:
                 backoff = self.settings.provider_retry_backoff_seconds * (2**attempt)
-                wait_seconds = last_error.retry_after if last_error else None
+                wait_seconds = last_error.retry_after
                 if wait_seconds is None:
-                    wait_seconds = backoff
+                    wait_seconds = backoff * random.uniform(0.75, 1.25)
                 if wait_seconds > min(10.0, self.settings.search_deadline_seconds / 2):
                     break
                 wait_seconds = max(wait_seconds, 0.05)
@@ -266,8 +334,9 @@ class ProviderHttpClient:
         *,
         params: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
+        cache_json_if: Callable[[Any], bool] | None = None,
     ) -> Any:
-        response = await self.request("GET", url, params=params, headers=headers)
+        response = await self.request("GET", url, params=params, headers=headers, cache_json_if=cache_json_if)
         try:
             return response.json()
         except ValueError as exc:

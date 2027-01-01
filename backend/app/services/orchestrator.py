@@ -64,6 +64,7 @@ def _status_for_adapter(
     started_monotonic: float,
     result_count: int,
     queries_executed: list[str],
+    error_code: str | None = None,
 ) -> ProviderStatus:
     stats = _stats_snapshot(adapter)
     payload = finish_status(
@@ -81,7 +82,7 @@ def _status_for_adapter(
         rate_limited=stats.rate_limited,
         retry_after_seconds=stats.retry_after_seconds,
     )
-    return ProviderStatus(**payload)
+    return ProviderStatus(**payload, error_code=error_code)
 
 
 async def _run_search_provider(
@@ -132,7 +133,10 @@ async def _run_search_provider(
                 completed += 1
             except ProviderError as error:
                 last_error = error
-                if exact_doi or error.code in {"rate_limited", "timeout", "upstream_unavailable"}:
+                if exact_doi or error.code in {
+                    "rate_limited", "timeout", "network_error", "upstream_unavailable",
+                    "circuit_open", "provider_cooldown", "authentication_rejected",
+                }:
                     break
                 # A provider can reject one spelling or syntax while accepting the next query.
                 continue
@@ -192,6 +196,7 @@ async def _run_search_provider(
         started_monotonic=started_monotonic,
         result_count=len(records_shared),
         queries_executed=list(queries_executed_shared),
+        error_code=last_error.code if last_error else None,
     )
 
 
@@ -202,9 +207,8 @@ def _timeout_status(
     queries_executed: list[str],
     started_at: str,
     started_monotonic: float,
-    deadline_seconds: float,
+    stats: ProviderRunStats,
 ) -> ProviderStatus:
-    stats = _stats_snapshot(adapter)
     if records:
         status: ProviderRunStatus = "partial"
         message = (
@@ -233,7 +237,7 @@ def _timeout_status(
         rate_limited=stats.rate_limited,
         retry_after_seconds=stats.retry_after_seconds,
     )
-    return ProviderStatus(**payload)
+    return ProviderStatus(**payload, error_code="rate_limited" if status == "rate_limited" else "timeout")
 
 
 async def _run_unpaywall_enrichment(
@@ -433,6 +437,7 @@ async def run_literature_search(
     }
     started_at_by_provider: dict[ProviderId, str] = {}
     started_monotonic_by_provider: dict[ProviderId, float] = {}
+    stats_by_provider: dict[ProviderId, ProviderRunStats] = {}
 
     semaphore = asyncio.Semaphore(max(1, settings.search_concurrency))
 
@@ -443,17 +448,20 @@ async def run_literature_search(
         started_monotonic_by_provider[adapter.provider] = started_monotonic
         queries = _select_queries_for_adapter(plan.queries, adapter, settings)
         async with semaphore:
-            return await _run_search_provider(
-                adapter,
-                queries=queries,
-                plan=plan,
-                exact_doi=exact_doi,
-                limit=limit,
-                records_shared=records_by_provider[adapter.provider],
-                queries_executed_shared=executed_by_provider[adapter.provider],
-                started_at=started_at,
-                started_monotonic=started_monotonic,
-            )
+            try:
+                return await _run_search_provider(
+                    adapter,
+                    queries=queries,
+                    plan=plan,
+                    exact_doi=exact_doi,
+                    limit=limit,
+                    records_shared=records_by_provider[adapter.provider],
+                    queries_executed_shared=executed_by_provider[adapter.provider],
+                    started_at=started_at,
+                    started_monotonic=started_monotonic,
+                )
+            finally:
+                stats_by_provider[adapter.provider] = _stats_snapshot(adapter)
 
     tasks = [asyncio.create_task(run_one(adapter)) for adapter in search_adapters]
     statuses_by_provider: dict[ProviderId, ProviderStatus] = {}
@@ -481,6 +489,7 @@ async def run_literature_search(
             started_monotonic = started_monotonic_by_provider.get(
                 adapter.provider, time.monotonic()
             )
+            stats = stats_by_provider.get(adapter.provider, ProviderRunStats())
             if was_cancelled:
                 partial_records = records_by_provider[adapter.provider]
                 status_payload = finish_status(
@@ -496,14 +505,14 @@ async def run_literature_search(
                     ),
                     started_at=started_at,
                     started_monotonic=started_monotonic,
-                    request_count=_stats_snapshot(adapter).request_count,
+                    request_count=stats.request_count,
                     result_count=len(partial_records),
-                    attempts=_stats_snapshot(adapter).attempts,
+                    attempts=stats.attempts,
                     queries_executed=list(executed_by_provider[adapter.provider]),
-                    rate_limited=_stats_snapshot(adapter).rate_limited,
-                    retry_after_seconds=_stats_snapshot(adapter).retry_after_seconds,
+                    rate_limited=stats.rate_limited,
+                    retry_after_seconds=stats.retry_after_seconds,
                 )
-                statuses_by_provider[adapter.provider] = ProviderStatus(**status_payload)
+                statuses_by_provider[adapter.provider] = ProviderStatus(**status_payload, error_code="cancelled")
                 continue
             statuses_by_provider[adapter.provider] = _timeout_status(
                 adapter,
@@ -511,7 +520,7 @@ async def run_literature_search(
                 queries_executed=executed_by_provider[adapter.provider],
                 started_at=started_at,
                 started_monotonic=started_monotonic,
-                deadline_seconds=settings.search_deadline_seconds,
+                stats=stats,
             )
 
     for adapter in search_adapters:

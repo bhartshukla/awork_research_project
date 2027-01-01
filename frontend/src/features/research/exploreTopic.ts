@@ -1,6 +1,6 @@
 import { searchDatasets } from './api/datasetApi';
 import { searchLiterature } from './api/literatureApi';
-import { mergeDatasetResults } from './datasetResults';
+import { datasetProviderResponded, mergeDatasetResults } from './datasetResults';
 import { applyLiteratureResponse } from './session/corpusSession';
 import { createSessionFromInput } from './session/sessionFactory';
 import type { ResearchSession } from './session/types';
@@ -82,7 +82,7 @@ export async function exploreTopic(rawTopic: string, views: ExplorationView[], s
     if (!views.includes('datasets')) return {};
     try {
       const result = await searchDatasets(draft, 1, signal);
-      if (!result.state.statuses.some(({ status }) => status === 'ok')) {
+      if (!result.state.statuses.some(datasetProviderResponded)) {
         throw new Error('Dataset repositories did not complete this search.');
       }
       return mergeDatasetResults(draft, result);
