@@ -190,7 +190,7 @@ class PubMedAdapter(ProviderAdapter):
         result = payload.get("esearchresult") if isinstance(payload, dict) else None
         id_list = result.get("idlist") if isinstance(result, dict) else None
         if not isinstance(id_list, list):
-            return []
+            raise ProviderError("invalid_response", "PubMed returned an unreadable identifier list.")
         return [str(pmid) for pmid in id_list if str(pmid).strip()]
 
     async def _fetch_pmids(
@@ -214,6 +214,8 @@ class PubMedAdapter(ProviderAdapter):
                 "invalid_response",
                 "PubMed returned a response that could not be parsed as XML.",
             ) from exc
+        if root.tag != "PubmedArticleSet" or root.find(".//ERROR") is not None:
+            raise ProviderError("invalid_response", "PubMed did not return a readable article set.")
         records: list[ProviderRecord] = []
         for article in root.findall(".//PubmedArticle"):
             record = self._article_to_record(article, query=query)

@@ -4,7 +4,7 @@ from typing import Any
 from urllib.parse import quote
 
 from app.core.config import Settings
-from app.providers.base import ProviderAdapter, ProviderHttpClient
+from app.providers.base import ProviderAdapter, ProviderError, ProviderHttpClient
 from app.schemas.literature import Author, ProviderRecord, utc_now_iso
 from app.services.normalization import (
     clean_text,
@@ -117,6 +117,7 @@ class CrossrefAdapter(ProviderAdapter):
         "CROSSREF_MAILTO or AWORK_CONTACT_EMAIL (optional but strongly recommended)",
     ]
     max_queries = 1
+    supports_pagination = True
 
     def __init__(self, settings: Settings, *, transport: Any = None) -> None:
         super().__init__(settings, transport=transport)
@@ -151,7 +152,7 @@ class CrossrefAdapter(ProviderAdapter):
         await self.http.aclose()
 
     async def search(
-        self, query: str, *, limit: int, query_id: str | None = None
+        self, query: str, *, limit: int, query_id: str | None = None, page: int = 1,
     ) -> list[ProviderRecord]:
         params = self._common_params()
         params.update(
@@ -160,11 +161,13 @@ class CrossrefAdapter(ProviderAdapter):
                 "rows": str(max(1, min(limit, 25))),
             }
         )
+        if page > 1:
+            params["offset"] = str((page - 1) * max(1, min(limit, 25)))
         payload = await self.http.get_json("/works", params=params)
         message = payload.get("message") if isinstance(payload, dict) else None
         items = message.get("items") if isinstance(message, dict) else None
         if not isinstance(items, list):
-            return []
+            raise ProviderError("invalid_response", "Crossref returned an unreadable works list.")
         records: list[ProviderRecord] = []
         for item in items:
             record = self._to_record(item, query=query)

@@ -104,7 +104,7 @@ class SemanticScholarAdapter(ProviderAdapter):
                 },
             )
         except ProviderError as error:
-            if error.code not in {"rate_limited", "upstream_unavailable"}:
+            if error.code != "upstream_unavailable":
                 raise
             try:
                 fallback = await self.http.get_json(
@@ -116,9 +116,8 @@ class SemanticScholarAdapter(ProviderAdapter):
                     # Keep the original rate-limit/unavailable classification.
                     raise error from fallback_error
                 raise
-            self.used_fallback = True
-            self.fallback_note = (
-                "Semantic Scholar search was rate-limited; used the exact-title "
+            self._fallback.set(
+                "Semantic Scholar search was unavailable; used the exact-title "
                 "match endpoint as a bounded fallback."
             )
             return self._records_from_payload(fallback, query=query, limit=limit)
@@ -129,7 +128,7 @@ class SemanticScholarAdapter(ProviderAdapter):
         self, payload: Any, *, query: str | None, limit: int
     ) -> list[ProviderRecord]:
         if not isinstance(payload, dict):
-            return []
+            raise ProviderError("invalid_response", "Semantic Scholar returned an unreadable result list.")
         data = payload.get("data")
         items: list[Any]
         if isinstance(data, list):
@@ -142,8 +141,10 @@ class SemanticScholarAdapter(ProviderAdapter):
             # The /paper/search/match endpoint returns a single paper object
             # at the top level instead of wrapping it in a "data" list.
             items = [payload]
-        else:
+        elif payload.get("total") == 0:
             items = []
+        else:
+            raise ProviderError("invalid_response", "Semantic Scholar returned an unreadable result list.")
         records: list[ProviderRecord] = []
         for item in items[:limit]:
             record = self._to_record(item, query=query)
@@ -174,7 +175,7 @@ class SemanticScholarAdapter(ProviderAdapter):
     def overridden_status(
         self, default_status: ProviderRunStatus
     ) -> tuple[ProviderRunStatus, str | None] | None:
-        if self.used_fallback and default_status == "ok":
+        if self.fallback_note and default_status == "ok":
             return "partial", self.fallback_note
         return None
 

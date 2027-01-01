@@ -1,9 +1,15 @@
 from __future__ import annotations
 
 import asyncio
+import math
+import re
 import time
 from abc import ABC, abstractmethod
+from collections import OrderedDict
+from contextvars import ContextVar
 from dataclasses import dataclass
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from typing import Any, Literal
 
 import httpx
@@ -46,10 +52,14 @@ def _parse_retry_after(value: str | None) -> float | None:
     try:
         seconds = float(value.strip())
     except ValueError:
-        return None
-    if seconds < 0:
-        return None
-    return min(seconds, 30.0)
+        try:
+            date = parsedate_to_datetime(value)
+            if date.tzinfo is None:
+                date = date.replace(tzinfo=timezone.utc)
+            seconds = (date - datetime.now(timezone.utc)).total_seconds()
+        except (ValueError, TypeError, OverflowError):
+            return None
+    return min(max(0.0, seconds), 86_400.0) if math.isfinite(seconds) else None
 
 
 @dataclass
@@ -58,6 +68,7 @@ class ProviderRunStats:
     attempts: int = 0
     rate_limited: bool = False
     retry_after_seconds: float | None = None
+    cache_hits: int = 0
 
 
 class ProviderHttpClient:
@@ -93,10 +104,22 @@ class ProviderHttpClient:
         )
         self._rate_lock = asyncio.Lock()
         self._last_request_started = 0.0
-        self.stats = ProviderRunStats()
+        self._stats: ContextVar[ProviderRunStats | None] = ContextVar("provider_stats", default=None)
+        self._cooldown_until = 0.0
+        self._slots = asyncio.Semaphore(2)
+        self._cache_locks = [asyncio.Lock() for _ in range(16)]
+        self._cache: OrderedDict[tuple, tuple[float, httpx.Response]] = OrderedDict()
+
+    @property
+    def stats(self) -> ProviderRunStats:
+        stats = self._stats.get()
+        if stats is None:
+            stats = ProviderRunStats()
+            self._stats.set(stats)
+        return stats
 
     def reset_stats(self) -> None:
-        self.stats = ProviderRunStats()
+        self._stats.set(ProviderRunStats())
 
     async def _wait_for_slot(self) -> None:
         if self.min_interval_seconds <= 0:
@@ -117,18 +140,63 @@ class ProviderHttpClient:
         headers: dict[str, str] | None = None,
         json: Any = None,
     ) -> httpx.Response:
+        if method != "GET":
+            return await self._request(method, url, params=params, headers=headers, json=json)
+        request = self._client.build_request(method, url, params=params, headers=headers)
+        key = (str(request.url), tuple(sorted(request.headers.multi_items())))
+        async with self._cache_locks[hash(key) % len(self._cache_locks)]:
+            cached = self._cache.get(key)
+            if cached and cached[0] > time.monotonic():
+                self._cache.move_to_end(key)
+                self.stats.cache_hits += 1
+                return cached[1]
+            self._cache.pop(key, None)
+            response = await self._request(method, url, params=params, headers=headers, json=json)
+            cache_control = response.headers.get("cache-control", "").lower()
+            max_age = re.search(r"(?:^|,)\s*max-age=(\d+)", cache_control)
+            ttl = min(120, int(max_age[1])) if max_age else 120
+            if ttl and len(response.content) <= 256_000 and not any(
+                flag in cache_control for flag in ("no-store", "no-cache", "private")
+            ):
+                # Cache only parseable payloads. A malformed upstream response must be retryable.
+                content_type = response.headers.get("content-type", "")
+                try:
+                    if "json" in content_type:
+                        response.json()
+                except ValueError:
+                    return response
+                self._cache[key] = (time.monotonic() + ttl, response)
+                if len(self._cache) > 48:
+                    self._cache.popitem(last=False)
+            return response
+
+    async def _request(
+        self, method: str, url: str, *, params: dict[str, Any] | None,
+        headers: dict[str, str] | None, json: Any,
+    ) -> httpx.Response:
         max_attempts = max(1, self.settings.provider_max_retries + 1)
         last_error: ProviderError | None = None
 
         for attempt in range(max_attempts):
-            await self._wait_for_slot()
-            self.stats.attempts += 1
-            if attempt == 0:
-                self.stats.request_count += 1
             try:
-                response = await self._client.request(
-                    method, url, params=params, headers=headers, json=json
-                )
+                async with self._slots:
+                    remaining = self._cooldown_until - time.monotonic()
+                    if remaining > 0:
+                        self.stats.rate_limited = True
+                        self.stats.retry_after_seconds = round(remaining, 2)
+                        raise ProviderError("rate_limited", "The provider is in a rate-limit cooldown.",
+                                            retry_after=remaining, status_code=429)
+                    await self._wait_for_slot()
+                    self.stats.attempts += 1
+                    if attempt == 0:
+                        self.stats.request_count += 1
+                    response = await self._client.request(
+                        method, url, params=params, headers=headers, json=json
+                    )
+                    if response.status_code == 429:
+                        retry_after = _parse_retry_after(response.headers.get("retry-after"))
+                        if retry_after:
+                            self._cooldown_until = max(self._cooldown_until, time.monotonic() + retry_after)
             except httpx.TimeoutException:
                 last_error = ProviderError(
                     "timeout",
@@ -176,10 +244,14 @@ class ProviderHttpClient:
                 wait_seconds = last_error.retry_after if last_error else None
                 if wait_seconds is None:
                     wait_seconds = backoff
-                wait_seconds = min(max(wait_seconds, 0.05), 10.0)
+                if wait_seconds > min(10.0, self.settings.search_deadline_seconds / 2):
+                    break
+                wait_seconds = max(wait_seconds, 0.05)
                 await asyncio.sleep(wait_seconds)
 
         assert last_error is not None
+        if last_error.code == "rate_limited" and last_error.retry_after is None:
+            self._cooldown_until = max(self._cooldown_until, time.monotonic() + 5)
         logger.warning(
             "provider_request_failed provider=%s code=%s status=%s",
             self.provider,
@@ -227,6 +299,7 @@ class ProviderAdapter(ABC):
     rate_limit_note: str = ""
     config_requirements: list[str] = []
     max_queries: int = 2
+    supports_pagination = False
 
     def __init__(
         self,
@@ -236,8 +309,11 @@ class ProviderAdapter(ABC):
     ) -> None:
         self.settings = settings
         self.transport = transport
-        self.used_fallback: bool = False
-        self.fallback_note: str | None = None
+        self._fallback: ContextVar[str | None] = ContextVar("provider_fallback", default=None)
+
+    @property
+    def fallback_note(self) -> str | None:
+        return self._fallback.get()
 
     @abstractmethod
     def is_configured(self) -> bool:
@@ -248,7 +324,7 @@ class ProviderAdapter(ABC):
 
     @abstractmethod
     async def search(
-        self, query: str, *, limit: int, query_id: str | None = None
+        self, query: str, *, limit: int, query_id: str | None = None, page: int = 1,
     ) -> list[ProviderRecord]:
         raise NotImplementedError
 
@@ -259,8 +335,7 @@ class ProviderAdapter(ABC):
         return []
 
     def reset_stats(self) -> None:
-        self.used_fallback = False
-        self.fallback_note = None
+        self._fallback.set(None)
 
     def request_stats(self) -> ProviderRunStats:
         return ProviderRunStats()

@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from app.core.config import Settings
-from app.providers.base import ProviderAdapter, ProviderHttpClient
+from app.providers.base import ProviderAdapter, ProviderError, ProviderHttpClient
 from app.schemas.literature import Author, ProviderRecord, utc_now_iso
 from app.services.normalization import (
     clean_text,
@@ -135,6 +135,8 @@ class EuropePmcAdapter(ProviderAdapter):
         )
         result_list = payload.get("resultList") if isinstance(payload, dict) else None
         results = result_list.get("result") if isinstance(result_list, dict) else None
+        if not isinstance(results, list):
+            raise ProviderError("invalid_response", "Europe PMC returned an unreadable result list.")
         records: list[ProviderRecord] = []
         for item in _as_list(results):
             record = self._to_record(item, query=query)

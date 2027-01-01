@@ -4,7 +4,7 @@ from typing import Any
 from urllib.parse import quote
 
 from app.core.config import Settings
-from app.providers.base import ProviderAdapter, ProviderHttpClient
+from app.providers.base import ProviderAdapter, ProviderError, ProviderHttpClient
 from app.schemas.literature import Author, OpenAccessStatus, ProviderRecord, utc_now_iso
 from app.services.normalization import (
     clean_text,
@@ -109,6 +109,7 @@ class OpenAlexAdapter(ProviderAdapter):
         "OPENALEX_MAILTO or AWORK_CONTACT_EMAIL (optional polite contact)",
     ]
     max_queries = 2
+    supports_pagination = True
 
     def __init__(
         self,
@@ -148,15 +149,17 @@ class OpenAlexAdapter(ProviderAdapter):
         await self.http.aclose()
 
     async def search(
-        self, query: str, *, limit: int, query_id: str | None = None
+        self, query: str, *, limit: int, query_id: str | None = None, page: int = 1,
     ) -> list[ProviderRecord]:
         params = self._common_params()
         params.update({"search": query, "per-page": str(max(1, min(limit, 25)))})
+        if page > 1:
+            params["page"] = str(page)
         payload = await self.http.get_json("/works", params=params)
         results = payload.get("results") if isinstance(payload, dict) else None
         records: list[ProviderRecord] = []
         if not isinstance(results, list):
-            return records
+            raise ProviderError("invalid_response", "OpenAlex returned an unreadable works list.")
         for item in results:
             record = self._to_record(item, query=query)
             if record is not None:

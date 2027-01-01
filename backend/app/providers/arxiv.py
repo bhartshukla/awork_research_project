@@ -141,6 +141,8 @@ class ArxivAdapter(ProviderAdapter):
                 "invalid_response",
                 "arXiv returned a feed that could not be parsed as XML.",
             ) from exc
+        if root.tag != f"{{{_NS['a']}}}feed":
+            raise ProviderError("invalid_response", "arXiv did not return an Atom feed.")
         records: list[ProviderRecord] = []
         for entry in root.findall("a:entry", _NS):
             record = self._entry_to_record(entry, query=query)

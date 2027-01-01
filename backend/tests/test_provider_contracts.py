@@ -198,7 +198,7 @@ def test_semantic_scholar_contract_and_exact_match_fallback() -> None:
     assert doi_record is not None and doi_record.doi == "10.1038/nature12373"
     assert router.calls[0].headers["x-api-key"] == "secret-s2-key"
 
-    # Search is rate limited -> bounded exact-title match fallback, reported partial.
+    # A provider rate limit is reported without an alternate search request.
     fallback_router = FakeProviderRouter()
     fallback_router.always_fail["api.semanticscholar.org"] = 429
 
@@ -211,10 +211,10 @@ def test_semantic_scholar_contract_and_exact_match_fallback() -> None:
         finally:
             await fallback_adapter.aclose()
 
-    # Using always_fail fails both endpoints; assert the honest error path instead.
     with pytest.raises(ProviderError) as excinfo:
         run(fallback_scenario())
     assert excinfo.value.code == "rate_limited"
+    assert all(not call.url.path.endswith("/paper/search/match") for call in fallback_router.calls)
 
 
 def test_semantic_scholar_match_fallback_marks_partial() -> None:
@@ -224,7 +224,7 @@ def test_semantic_scholar_match_fallback_marks_partial() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         calls.append(request.url.path)
         if request.url.path.endswith("/paper/search"):
-            return httpx.Response(429, json={"error": "rate limited"})
+            return httpx.Response(503, json={"error": "unavailable"})
         return httpx.Response(
             200,
             json={
@@ -240,17 +240,13 @@ def test_semantic_scholar_match_fallback_marks_partial() -> None:
         adapter = SemanticScholarAdapter(settings, transport=httpx.MockTransport(handler))
         try:
             records = await adapter.search("Nanometre-scale thermometry in a living cell", limit=1)
-            return records, adapter
+            return records, adapter.overridden_status("ok")
         finally:
             await adapter.aclose()
 
-    records, adapter = run(scenario())
+    records, outcome = run(scenario())
     assert len(records) == 1
-    assert adapter.used_fallback is True
-    assert adapter.fallback_note
-    assert adapter.overridden_status("ok") is not None
-    status, _message = adapter.overridden_status("ok")  # type: ignore[misc]
-    assert status == "partial"
+    assert outcome and outcome[0] == "partial" and outcome[1]
     assert any(path.endswith("/paper/search") for path in calls)
     assert any(path.endswith("/paper/search/match") for path in calls)
 
@@ -486,6 +482,53 @@ def test_http_client_error_classification_and_bounded_retries(
         run(scenario())
     assert excinfo.value.code == expected_code
     assert len(calls) == expected_attempts
+
+
+def test_http_client_coalesces_identical_reads_and_records_distinct_attempts():
+    requests: list[str] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(str(request.url))
+        await asyncio.sleep(0)
+        return httpx.Response(200, json={"results": []})
+
+    async def scenario():
+        client = ProviderHttpClient("catalog", make_settings(), base_url="https://example.test",
+                                    transport=httpx.MockTransport(handler))
+        async def read(query):
+            client.reset_stats()
+            await client.get_json("/works", params={"search": query})
+            return client.stats.request_count, client.stats.cache_hits
+        try:
+            return await asyncio.gather(read("repeat"), read("repeat"), read("other"))
+        finally:
+            await client.aclose()
+
+    assert sorted(run(scenario())) == [(0, 1), (1, 0), (1, 0)]
+    assert len(requests) == 2
+
+
+def test_http_client_fails_fast_during_declared_provider_cooldown():
+    requests: list[str] = []
+
+    def handler(request):
+        requests.append(request.url.path)
+        return httpx.Response(429, headers={"Retry-After": "45"}, json={})
+
+    async def scenario():
+        client = ProviderHttpClient("catalog", make_settings(), base_url="https://example.test",
+                                    transport=httpx.MockTransport(handler))
+        try:
+            for path in ("/works", "/other"):
+                with pytest.raises(ProviderError) as failure:
+                    await client.get_json(path)
+                assert failure.value.code == "rate_limited"
+                assert failure.value.retry_after and failure.value.retry_after > 40
+        finally:
+            await client.aclose()
+
+    run(scenario())
+    assert requests == ["/works"]
 
 
 def test_http_client_timeout_and_network_errors_are_safe() -> None:
