@@ -4,8 +4,8 @@
 |---|---|---|
 | 0 | Repository and baseline audit | PASS |
 | 1 | Provider reliability | PASS WITH LIMITATIONS |
-| 2 | Research topic understanding | Eligible after Stage 1 remote verification |
-| 3 | Literature retrieval | Pending Stage 2 |
+| 2 | Research topic understanding | PASS WITH LIMITATIONS |
+| 3 | Literature retrieval | Pending authorization |
 | 4 | Evidence infrastructure | Pending Stage 3 |
 | 5 | Research Gap Explorer | Pending Stage 4 |
 | 6 | Paper comparison | Pending Stage 5 |
@@ -36,9 +36,19 @@
 - **Tests executed** Closure suites passed with 99 backend tests and 78 frontend tests. All eight controlled reliability checks, the production frontend build and `git diff --check` passed. Verified Figshare details, retry, provider diagnostics and preservation of the earlier result in a browser using simulated upstream responses. Earlier frontend timing failures are recorded in the provider report.
 - **Real-world verification** Seven of eleven configured first probes returned records. Later, OpenAlex passed an anonymous probe after cooldown and Europe PMC returned metadata for a single identifier, with general search reliability still unverified. Figshare returned two separate search pages and live metadata through the new app route. The [provider report](PROVIDER_RELIABILITY_REPORT.md) records coverage, timings and retest conditions for all thirteen providers.
 - **Audit and corrections** Verified that HTTP 503 Retry-After applies to queued requests and that identical Figshare reads coalesce without merging different pages. arXiv is limited to a single connection at a time. Failed supplemental catalog requests preserve initial results. A malformed Figshare detail response is not cached, so retry can recover immediately. OpenAlex uses bearer authentication so the key stays outside the request URL.
-- **Open issues** Semantic Scholar and Harvard Dataverse remain rate limited, DataCite catalog search times out, Europe PMC has only partial live verification, and Unpaywall and Kaggle require backend configuration. OpenAlex passed one anonymous request after cooldown. Keyed verification remains open. R1 and the remaining live portion of R2 stay open. Topic understanding and subsequent dependent modules remain pending.
-- **Commit** The commit introducing this Stage 1 closure entry. Stage 0 was pushed as `9729d36`. GitHub verification of the closure commit is required before opening Stage 2.
+- **Open issues** Semantic Scholar and Harvard Dataverse remain rate limited, DataCite catalog search times out, Europe PMC has only partial live verification, and Unpaywall and Kaggle require backend configuration. OpenAlex passed one anonymous request after cooldown. Keyed verification remains open. External provider availability remains open under R1.
+- **Commit and push** `19b0c82067fd28515bfb0bfad1c85ecf0b404c77` was pushed to GitHub `main`. The remote reference matched the commit and the local tree was clean before Stage 2 started. [GitHub Actions verification](https://github.com/bhartshukla/awork_research_project/actions/runs/53160547501) completed successfully.
 - **Final status** PASS WITH LIMITATIONS. Application failure handling is verified. The full live ecosystem and 95% live availability target have not been demonstrated. See the provider report for individual outcomes and retest requirements.
+
+## Stage 2 · Research topic understanding
+
+- **Initial audit** Inspected `research_intent.py`, `query_expansion.py`, the corpus API, and the saved-session and diagnostics consumers. Probed ten synthetic questions across engineering, education, ecology, chemistry, and oral history. The previous parser kept only the first matching population or setting, misread conjunctions at scope boundaries, missed a modified geographic name, and omitted comparison, exposure, outcome and exclusion information. The first search variant also collapsed whitespace in the submitted topic.
+- **Plan and implementation** Preserve the submitted topic as the first query. Extract explicit relationship, comparison, population, setting, time, method, data, and exclusion phrases from the topic. Preserve supplied context and discipline separately from fallback inferred subject terms. Keep the existing query planner and shared corpus representation. Exercise the normal literature entry point and the existing parsers with unfamiliar topics.
+- **Audit and correction** Added deterministic regression coverage for eleven questions plus one structured-context case and a corpus API case. Each case checks verbatim grounding for explicit facets. The time facet retains boundary words such as `after`, and population extraction retains qualifying phrases such as `with eczema`. Ambiguous alternatives stay visible in the original wording and carry a note. The supported role set is additive for saved sessions.
+- **Verification** All 112 backend tests, 78 frontend tests, and the production build passed. A live Crossref smoke test used `Effects of winter road salt on freshwater mussels in southern Ontario after 2010`. The app returned HTTP 200 in 4.61 seconds with the unchanged original query and exact subject, exposure, outcome, geography and time phrases in the corpus response. Crossref returned two records from two requests. The smoke test verified intent propagation and did not score paper relevance.
+- **Limitations** The parser is deliberately deterministic and supports a bounded set of phrasing cues. It does not infer disciplines, disambiguate terms without context, or infer causal direction from correlations. Named geographic detection uses capitalization cues. An unrecognized construction can still have sparse optional facets. Independent cross-language validation and retrieval-quality evaluation remain outside this Stage 2 check.
+- **Commit** The commit introducing this Stage 2 entry. It is local. The verified Stage 1 commit is the GitHub release point for this request.
+- **Final status** PASS WITH LIMITATIONS for topic interpretation. Stage 3 has not started.
 
 ## Open issue register
 

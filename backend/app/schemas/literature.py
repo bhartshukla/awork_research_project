@@ -117,7 +117,10 @@ class ConceptTerm(CamelModel):
 
 
 class ResearchFacet(CamelModel):
-    role: Literal["subject", "population", "setting", "method", "period", "objective", "discipline", "data"]
+    role: Literal[
+        "subject", "population", "setting", "method", "period", "objective", "discipline", "data",
+        "context", "exposure", "outcome", "comparator", "exclusion",
+    ]
     text: str
     origin: Literal["topic", "user_context", "inferred"]
 

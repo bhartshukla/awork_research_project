@@ -289,7 +289,7 @@ def _dedupe_queries(candidates: Iterable[tuple[str, str, str]]) -> list[Generate
         queries.append(
             GeneratedQuery(
                 id=f"q{len(queries) + 1}",
-                text=cleaned,
+                text=text.strip() if source == "topic" else cleaned,
                 source=source,
                 reason=reason,
             )

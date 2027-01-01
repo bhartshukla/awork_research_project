@@ -248,3 +248,45 @@ def test_unfamiliar_question_keeps_explicit_constraints_and_flags_short_ambiguou
     short = expand_query(ResearchInput(topic="Mica"))
     assert short.queries[0].text == "Mica"
     assert short.interpretation_notes
+
+
+@pytest.mark.parametrize(("topic", "expected", "ambiguous"), [
+    ("How does seasonal road salting affect freshwater mussel recruitment in southern Ontario from 2014 to 2021?",
+     {("exposure", "seasonal road salting"), ("outcome", "freshwater mussel recruitment"),
+      ("setting", "southern Ontario"), ("period", "from 2014 to 2021")}, False),
+    ("Compare hemp-lime insulation with sheep-wool batts in coastal homes",
+     {("subject", "hemp-lime insulation"), ("comparator", "sheep-wool batts")}, False),
+    ("Effects of compressed workweeks on staff turnover among part-time nurses in Bristol",
+     {("exposure", "compressed workweeks"), ("outcome", "staff turnover"),
+      ("population", "part-time nurses"), ("setting", "Bristol")}, False),
+    ("Estimating cave cricket abundance using acoustic surveys and thermal imaging across limestone caverns",
+     {("method", "acoustic surveys and thermal imaging"), ("setting", "limestone caverns")}, False),
+    ("Oral history interviews among retired dockworkers in Glasgow and among ferry operators in Belfast",
+     {("population", "retired dockworkers"), ("population", "ferry operators"),
+      ("setting", "Glasgow"), ("setting", "Belfast")}, False),
+    ("Open data on ceramic kiln temperatures in rural workshops", {("data", "ceramic kiln temperatures")}, False),
+    ("Groundwater chemistry after 2016 in the Upper Awash Basin",
+     {("period", "after 2016"), ("setting", "the Upper Awash Basin")}, False),
+    ("Pyrite", set(), True),
+    ("Gloss loss or cracking in alkyd coatings", set(), True),
+    ("Plankton migration excluding artificial light treatments", {("exclusion", "artificial light treatments")}, False),
+    ("Hand hygiene among nurses with eczema in Melbourne", {("population", "nurses with eczema")}, False),
+])
+def test_topic_intent_preserves_explicit_facets_without_inventing_a_discipline(topic, expected, ambiguous):
+    plan = expand_query(ResearchInput(topic=topic))
+    assert plan.original_topic == plan.queries[0].text == topic
+    stated = {(facet.role, facet.text) for facet in plan.facets if facet.origin == "topic"}
+    assert expected <= stated
+    assert all(text in topic for _, text in stated)
+    assert all(facet.role != "discipline" for facet in plan.facets)
+    assert bool(plan.interpretation_notes) is ambiguous
+    assert len(plan.facets) == len({(f.role, f.text.casefold()) for f in plan.facets})
+
+
+def test_topic_intent_keeps_user_context_and_original_spacing_distinct():
+    text = "Lichen diversity\n  in Oslo"
+    context = "Recorded after road resurfacing. " * 8 + "Survey only protected hedgerows."
+    plan = expand_query(ResearchInput(topic=text, domain="Urban ecology", objective="Estimate diversity", context=context))
+    assert plan.original_topic == plan.queries[0].text == text
+    assert ("context", context) in {(facet.role, facet.text) for facet in plan.facets if facet.origin == "user_context"}
+    assert ("setting", "Oslo") in {(facet.role, facet.text) for facet in plan.facets if facet.origin == "topic"}

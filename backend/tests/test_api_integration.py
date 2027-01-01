@@ -46,6 +46,21 @@ def make_client(settings: Settings, router: FakeProviderRouter) -> TestClient:
     return TestClient(app)
 
 
+def test_literature_response_and_unified_corpus_keep_the_interpreted_topic():
+    topic = "Effects of night lighting on moth emergence in southern Quebec after 2018"
+    with make_client(make_settings(), FakeProviderRouter()) as client:
+        response = client.post("/api/v1/literature/search", json={"topic": topic, "providers": ["openalex"]})
+    assert response.status_code == 200
+    body = response.json()
+    plan = body["queryPlan"]
+    assert plan == body["corpus"]["queryPlan"]
+    assert plan["queries"][0]["text"] == topic
+    assert {("exposure", "night lighting"), ("outcome", "moth emergence"),
+            ("setting", "southern Quebec"), ("period", "after 2018")} <= {
+        (facet["role"], facet["text"]) for facet in plan["facets"] if facet["origin"] == "topic"
+    }
+
+
 def test_gap_search_executes_a_review_query_and_preserves_topic_relevance() -> None:
     topic = "Artificial intelligence in healthcare"
     with make_client(make_settings(), FakeProviderRouter()) as client:
