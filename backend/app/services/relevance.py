@@ -183,7 +183,10 @@ def score_relevance(
     )
     score = 100.0 * (0.64 * topic_coverage + 0.36 * metadata_score)
     if device_evaluation and topic_match:
-        metrics = r"\b(?:latency|throughput|tokens per second|memory (?:use|usage|footprint)|energy|power consumption|inference time)\b"
+        metrics = r"\b(?:latency|throughput|tokens per second|memory (?:use|usage|footprint)|energy|power consumption|inference (?:time|performance)|dvfs)\b"
+        # Reserve room for the requested measurement. Adding a boost before
+        # clamping otherwise ties excellent matches with incidental mentions.
+        score *= 0.84
         if re.search(metrics, fields["title"]):
             score += 16
         elif re.search(metrics, fields["abstract"]):

@@ -231,3 +231,8 @@ def test_small_language_model_topic_requires_both_model_family_and_device_settin
     assert not score("Evaluating small language models for summarization").topic_match
     assert not score("Towards comprehensive benchmarking of medical vision language models",
                      "We measure the performance and efficiency of lightweight AI models on mobile devices.").topic_match
+    on_device = "We measure energy and latency for small language models on edge devices."
+    direct = score("Latency of small language models on edge devices", on_device)
+    background = score("Inference frameworks on edge devices", on_device)
+    assert background.topic_match
+    assert direct.score > background.score
