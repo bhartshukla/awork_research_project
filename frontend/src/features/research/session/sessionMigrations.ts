@@ -763,6 +763,9 @@ export function readDatasets(value: unknown): DatasetRecord[] {
         formats: stringArray(item.formats),
         sizeBytes: numberOrNull(item.sizeBytes),
         restrictions: nullableText(item.restrictions),
+        accessStatus: item.accessStatus === 'open' || item.accessStatus === 'registration_required' ||
+          item.accessStatus === 'restricted' || item.accessStatus === 'embargoed' ? item.accessStatus : 'unknown',
+        downloadUrls: stringArray(item.downloadUrls),
         doi: nullableText(item.doi),
         versionFamily: nullableText(item.versionFamily),
         citation: nullableText(item.citation),

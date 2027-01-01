@@ -34,6 +34,16 @@ DATASET_PHRASES = (
     ("income inequality", ("income disparities", "socioeconomic inequality", "income distribution")),
     ("public library", ("public libraries", "municipal library", "municipal libraries")),
 )
+# A local model is not necessarily small. Accept an explicit lightweight
+# model size in an on-device language-model benchmark as the missing facet.
+LIGHTWEIGHT_BENCHMARK = re.compile(
+    r"\b(?:local(?:ly run)?|on[- ]device|edge)\b", re.I
+)
+LANGUAGE_MODEL = re.compile(r"\blanguage models?\b", re.I)
+SMALL_MODEL_SIZE = re.compile(
+    r"(?<![\w.])(?:[0-3](?:\.\d+)?|4(?:\.0+)?)[ -]?(?:b\b|billion\s+parameters\b)",
+    re.I,
+)
 DOCUMENTED_FIELDS = {
     "variables": r"variables|features|data dictionary",
     "population": r"study population|population sampled|population",
@@ -42,6 +52,8 @@ DOCUMENTED_FIELDS = {
     "quality": r"data quality|quality control",
     "missingness": r"missingness|missing data",
     "bias": r"known biases|sampling bias|potential bias",
+    "sample_size": r"sample size|number of observations|number of records",
+    "data_type": r"data type|modality",
 }
 
 
@@ -64,6 +76,8 @@ class Dataset(CamelModel):
     formats: list[str] = Field(default_factory=list)
     size_bytes: int | None = None
     restrictions: str | None = None
+    access_status: Literal["open", "registration_required", "restricted", "embargoed", "unknown"] = "unknown"
+    download_urls: list[str] = Field(default_factory=list)
     doi: str | None = None
     version_family: str | None = None
     citation: str | None = None
@@ -117,16 +131,21 @@ def size(value: Any) -> int | None:
     return value if type(value) is int and value >= 0 else None
 
 
+def public_url(value: Any) -> str | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = urlsplit(value)
+        if parsed.scheme in ("https", "http") and parsed.hostname and not parsed.username and not parsed.password:
+            return value
+    except ValueError:
+        pass
+    return None
+
+
 def record(repository: Repository, identifier: Any, name: Any, url: Any, **fields: Any) -> Dataset | None:
     actual_name = strip_markup(name) if isinstance(name, str) else None
-    actual_url = None
-    if isinstance(url, str):
-        try:
-            parsed = urlsplit(url)
-            if parsed.scheme in ("https", "http") and parsed.hostname and not parsed.username and not parsed.password:
-                actual_url = url
-        except ValueError:
-            return None
+    actual_url = public_url(url)
     if not identifier or not actual_name or not actual_url:
         return None
     description = fields.get("description")
@@ -148,6 +167,14 @@ def record(repository: Repository, identifier: Any, name: Any, url: Any, **field
     fields["doi"] = normalize_doi(raw_doi) if isinstance(raw_doi, str) else None
     family = fields.get("version_family")
     fields["version_family"] = normalize_doi(family) if isinstance(family, str) else None
+    restriction = (fields.get("restrictions") or "").casefold()
+    fields["access_status"] = {
+        "open": "open", "open access": "open",
+        "gated": "registration_required", "restricted": "restricted", "closed": "restricted",
+        "embargoed": "embargoed",
+    }.get(restriction, "unknown")
+    files = fields.get("download_urls", [])
+    fields["download_urls"] = list(dict.fromkeys(link for file in files if (link := public_url(file))))[:6]
     return Dataset(id=f"{repository}:{identifier}", repository=repository, name=actual_name[:500],
                    source_url=actual_url, documented_fields=documented_fields, **fields)
 
@@ -160,16 +187,18 @@ def zenodo(item: dict[str, Any]) -> Dataset | None:
     formats = sorted({PurePosixPath(name).suffix.lstrip(".").lower()
                       for file in files if isinstance(name := file.get("key"), str) and PurePosixPath(name).suffix})
     identifier = item.get("id")
-    public_url = links.get("html") or links.get("self_html")
-    if not public_url and str(identifier).isdigit():
-        public_url = f"https://zenodo.org/records/{identifier}"
-    return record("Zenodo", identifier, meta.get("title"), public_url,
+    landing_url = links.get("html") or links.get("self_html")
+    if not landing_url and str(identifier).isdigit():
+        landing_url = f"https://zenodo.org/records/{identifier}"
+    file_links = [obj(file.get("links")).get("content") or obj(file.get("links")).get("download") for file in files]
+    return record("Zenodo", identifier, meta.get("title"), landing_url,
                   description=meta.get("description"), license=obj(meta.get("license")).get("id"),
                   creators=strings([entry.get("name") for entry in rows(meta.get("creators"))]),
                   published_at=meta.get("publication_date"), updated_at=item.get("updated"),
                   restrictions=meta.get("access_right"), doi=meta.get("doi"),
                   version_family=item.get("conceptdoi"), size_bytes=size_bytes,
-                  formats=formats, subjects=strings(meta.get("keywords")))
+                  formats=formats, subjects=strings(meta.get("keywords")),
+                  download_urls=file_links if meta.get("access_right") == "open" else [])
 
 
 def figshare(item: dict[str, Any]) -> Dataset | None:
@@ -341,8 +370,18 @@ class DatasetCatalog:
             "method", "methods", "approach", "approaches",
             "near", "dataset", "datasets", "data",
         }] or topic_terms
+        compact_focus = next((variant.text for variant in plan.queries if variant.source == "focused_topic"), "")
         hub_query = next((term for term in subject_terms if " " in term), None) or " ".join(subject_terms[:2]) or query
         compact_query = " ".join(subject_terms)
+        intent_terms = list(dict.fromkeys(
+            " ".join(re.findall(r"[^\W_]+", term[:60])).casefold()
+            for term in request.terms
+        ))
+        intent_terms = [
+            term for term in intent_terms if len(term) > 2 and term not in compact_query.casefold().split()
+            and term not in {"which", "where", "whether", "results", "research", "study", "studies", "compare", "dataset", "data"}
+        ][:3]
+        intent_query = " ".join([compact_query or query, *intent_terms]) if intent_terms else ""
         synonym_query = " ".join(next(iter(synonyms.get(term, [])), term) for term in subject_terms)
         exact_facet_query = " AND ".join(
             "(" + " OR ".join(f'"{variant}"' for variant in [term, *synonyms.get(term, [])][:4]) + ")"
@@ -356,6 +395,7 @@ class DatasetCatalog:
             title_count = 0
             named_subject = False
             actual_matches = []
+            benchmark_text = " ".join(filter(None, [dataset.name, dataset.description, " ".join(dataset.subjects)]))
             for term in subject_terms:
                 variants = [normalize_for_match(variant) for variant in [term, *synonyms.get(term, [])]]
                 variants = [candidate for variant in variants for candidate in (
@@ -369,6 +409,10 @@ class DatasetCatalog:
                     actual_matches.append(term)
                 elif any(f" {variant} " in f" {summary} " for variant in variants):
                     actual_matches.append(term)
+                elif term == "small language model" and all(pattern.search(benchmark_text) for pattern in (
+                    LIGHTWEIGHT_BENCHMARK, LANGUAGE_MODEL, SMALL_MODEL_SIZE,
+                )):
+                    actual_matches.append(term)
             # A topic mentioned only in the description may be background or a cited resource.
             # Missing subject facets stay visible only when broader results are requested.
             dataset.topic_match = bool(subject_terms) and (title_count > 0 or named_subject) and (
@@ -379,22 +423,24 @@ class DatasetCatalog:
             dataset.matched_terms = sorted(set(actual_matches) | {
                 term for term in terms if normalize_for_match(term) and f" {normalize_for_match(term)} " in all_text
             })
-            return int(dataset.topic_match), title_count, len(dataset.matched_terms)
+            focus = sum(1 for term in request.terms
+                        if (normalized := normalize_for_match(term)) and f" {normalized} " in all_text)
+            return int(dataset.topic_match), title_count, len(actual_matches) * 5 + min(focus, 4)
 
         async def run(repository, normalize):
             if repository == "Kaggle" and not self.settings.kaggle_api_token:
                 return [], DatasetStatus(repository=repository, status="not_configured", message="Set KAGGLE_API_TOKEN on the backend.")
             try:
-                primary = hub_query if repository == "Hugging Face" else compact_query or query
+                primary = hub_query if repository == "Hugging Face" else intent_query or compact_query or query
                 async with asyncio.timeout(self.settings.search_deadline_seconds):
                     async with self.semaphore:
                         raw = await self.fetch(repository, primary, request.page)
                 datasets = [dataset for item in raw if (dataset := normalize(item)) is not None]
                 ranked = [(assess(dataset), dataset) for dataset in datasets]
-                alternatives = (synonym_query, query)
+                alternatives = (compact_query, compact_focus, synonym_query, query)
                 if repository == "Hugging Face":
                     alternatives = (next(iter(synonyms.get(hub_query, [])), ""), compact_query, synonym_query)
-                elif uses_dataset_phrases and repository in ("DataCite", "Zenodo"):
+                elif not intent_query and uses_dataset_phrases and repository in ("DataCite", "Zenodo"):
                     alternatives = (exact_facet_query, *alternatives)
                 alternative = next((value for value in alternatives if value and value.casefold() != primary.casefold()), "")
                 if request.page == 1 and alternative and not any(rank[0] for rank, _ in ranked):
@@ -405,7 +451,7 @@ class DatasetCatalog:
                         for item in supplemental:
                             if (dataset := normalize(item)) is not None:
                                 rank = assess(dataset)
-                                if rank[0]:
+                                if rank[0] or (rank[1] > 0 and len(dataset.missing_topic_terms) < len(subject_terms)):
                                     ranked.append((rank, dataset))
                     except (ProviderError, TimeoutError, TypeError, ValueError):
                         # Preserve the repository's primary response when the supplemental query fails.

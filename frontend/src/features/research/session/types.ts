@@ -428,6 +428,8 @@ export interface DatasetRecord {
   formats?: string[];
   sizeBytes?: number | null;
   restrictions?: string | null;
+  accessStatus?: 'open' | 'registration_required' | 'restricted' | 'embargoed' | 'unknown';
+  downloadUrls?: string[];
   doi?: string | null;
   versionFamily?: string | null;
   citation?: string | null;

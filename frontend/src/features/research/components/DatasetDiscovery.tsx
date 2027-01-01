@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 
 import { Icon } from '../../../components/ui/Icon';
 import { VirtualList } from '../../../components/ui/VirtualList';
@@ -7,7 +8,15 @@ import { currentDatasets, mergeDatasetResults } from '../datasetResults';
 import { searchDatasets } from '../api/datasetApi';
 import type { DatasetRecord, ResearchSession } from '../session/types';
 import { shortExtract, SourceLink } from './CoreAnalysis';
-import type { AnalysisUpdate } from './analysisHelpers';
+import { externalUrl, type AnalysisUpdate } from './analysisHelpers';
+
+const accessLabels = {
+  open: 'Repository reports open access',
+  registration_required: 'Registration required',
+  restricted: 'Restricted access',
+  embargoed: 'Embargoed',
+  unknown: 'Access unconfirmed',
+};
 
 const languageModelBenchmarks = [
   ['MLPerf Client', 'On-device latency and throughput. Check hardware requirements and power-measurement support.', 'https://mlcommons.org/benchmarks/client/'],
@@ -19,8 +28,8 @@ function DatasetCard({ dataset, saved, onSave }: { dataset: DatasetRecord; saved
   return <article className="result-row">
     <div className="flex flex-wrap items-start justify-between gap-2">
       <div className="min-w-0">
-        <h3 className="break-words"><SourceLink url={dataset.sourceUrl}>{dataset.name}</SourceLink>{!dataset.sourceUrl && dataset.name}</h3>
-        <p className="result-meta">{[dataset.repository, dataset.publisher, dataset.publishedAt?.slice(0, 4), dataset.license || 'License unreported'].filter(Boolean).join(' · ')}</p>
+        <h3 className="break-words">{externalUrl(dataset.sourceUrl) ? <SourceLink url={dataset.sourceUrl}>{dataset.name}</SourceLink> : dataset.name}</h3>
+        <p className="result-meta">{[dataset.repository, dataset.publisher, dataset.publishedAt?.slice(0, 4), accessLabels[dataset.accessStatus ?? 'unknown']].filter(Boolean).join(' · ')}</p>
       </div>
       <button type="button" className="see-more-link" aria-pressed={saved} onClick={onSave}>
         <Icon name={saved ? 'bookmark-fill' : 'bookmark-line'} /> {saved ? 'Saved' : 'Shortlist'}
@@ -45,6 +54,8 @@ function DatasetCard({ dataset, saved, onSave }: { dataset: DatasetRecord; saved
           ['Citation', dataset.citation],
           ['Variables and features', dataset.documentedFields?.variables],
           ['Population', dataset.documentedFields?.population],
+          ['Sample size', dataset.documentedFields?.sample_size],
+          ['Data type', dataset.documentedFields?.data_type],
           ['Geographical coverage', dataset.documentedFields?.geography],
           ['Collection period', dataset.documentedFields?.collection_period],
           ['Quality control', dataset.documentedFields?.quality],
@@ -56,12 +67,19 @@ function DatasetCard({ dataset, saved, onSave }: { dataset: DatasetRecord; saved
       {Boolean(dataset.matchedTerms?.length) && <p><strong>Topic terms found</strong> {dataset.matchedTerms?.join(', ')}.</p>}
       {Boolean(dataset.missingTopicTerms?.length) && <p><strong>Terms to check in the full record</strong> {dataset.missingTopicTerms?.join(', ')}.</p>}
       <SourceLink url={dataset.sourceUrl}>Official dataset and documentation <Icon name="external-link-line" /></SourceLink>
+      {dataset.accessStatus === 'open' && dataset.downloadUrls?.filter((url) => externalUrl(url)).map((url, index) =>
+        <p key={url}><SourceLink url={url}>Repository file {index + 1} <Icon name="download-line" /></SourceLink></p>)}
       </div>
     </details>
   </article>;
 }
 
 export function DatasetDiscovery({ session, update }: { session: ResearchSession; update: AnalysisUpdate }) {
+  const [params] = useSearchParams();
+  const requestedGap = params.get('view') === 'datasets' ? params.get('gap') : null;
+  const validRequestedGap = requestedGap && session.gaps.some(({ id, status }) => status !== 'rejected' && id === requestedGap)
+    ? requestedGap : null;
+  const topicForGap = session.input.topic;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [topic, setTopic] = useState(session.datasetSearch?.topic ?? session.input.topic);
@@ -69,11 +87,18 @@ export function DatasetDiscovery({ session, update }: { session: ResearchSession
   const [gapId, setGapId] = useState(session.datasetSearch?.gapId ?? '');
   const [shortlistOnly, setShortlistOnly] = useState(false);
   const [includeBroader, setIncludeBroader] = useState(false);
+  const [openOnly, setOpenOnly] = useState(false);
   const [limit, setLimit] = useState(8);
   const active = useRef<AbortController | null>(null);
   const lastPage = useRef(1);
   const corpus = session.corpus;
   useEffect(() => () => active.current?.abort(), [session.id, corpus?.corpusId]);
+  useEffect(() => {
+    if (!validRequestedGap) return;
+    setTopic(topicForGap);
+    setGapId(validRequestedGap);
+    setLimit(8);
+  }, [topicForGap, validRequestedGap]);
 
   async function search(page: number) {
     const query = topic.trim();
@@ -104,8 +129,9 @@ export function DatasetDiscovery({ session, update }: { session: ResearchSession
 
   const state = session.datasetSearch;
   const searchResults = currentDatasets(session);
-  const datasets = shortlistOnly ? session.datasets.filter(({ id }) => session.datasetShortlist?.includes(id)) :
+  const matching = shortlistOnly ? session.datasets.filter(({ id }) => session.datasetShortlist?.includes(id)) :
     searchResults.filter((dataset) => includeBroader || dataset.topicMatch !== false);
+  const datasets = openOnly ? matching.filter(({ accessStatus }) => accessStatus === 'open') : matching;
   const reviewedCount = searchResults.filter((dataset) => dataset.topicMatch === false).length;
   const closeCount = searchResults.length - reviewedCount;
   const showBenchmarks = state && !state.gapId && !shortlistOnly && closeCount === 0 &&
@@ -144,11 +170,14 @@ export function DatasetDiscovery({ session, update }: { session: ResearchSession
     {session.datasets.length > 0 && <label className="block text-sm">
       <input type="checkbox" checked={shortlistOnly} onChange={(event) => setShortlistOnly(event.target.checked)} /> Show only shortlisted datasets
     </label>}
+    {(searchResults.length > 0 || shortlistOnly) && <label className="block text-sm">
+      <input type="checkbox" checked={openOnly} onChange={(event) => { setOpenOnly(event.target.checked); setLimit(8); }} /> Show only records with reported open access
+    </label>}
     {reviewedCount > 0 && (closeCount > 0 || includeBroader) && !shortlistOnly && <label className="block text-sm">
       <input type="checkbox" checked={includeBroader} onChange={(event) => { setIncludeBroader(event.target.checked); setLimit(8); }} /> Include broader results ({reviewedCount})
     </label>}
     {state && !datasets.length && <div className="result-rule">
-      <h3 className="font-bold">{shortlistOnly ? 'Nothing is shortlisted yet' : 'No close catalog matches'}</h3>
+      <h3 className="font-bold">{openOnly ? 'No results with reported open access' : shortlistOnly ? 'Nothing is shortlisted yet' : 'No close catalog matches'}</h3>
       {!shortlistOnly && <p className="workspace-description">Search for the data you need, such as a benchmark, population, sensor, or measured outcome.</p>}
       {!shortlistOnly && reviewedCount > 0 && !includeBroader && <button type="button" className="see-more-link"
         onClick={() => setIncludeBroader(true)}>Review broader records <Icon name="arrow-down-s-line" /></button>}

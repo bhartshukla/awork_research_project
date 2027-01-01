@@ -8,11 +8,32 @@ from app.api.routes.open_text import parse_open_text
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.main import create_app
+from app.services.datasets import zenodo
 
 
 def settings(**kwargs):
     return Settings("AWORK.RE", "test", "development", ("http://localhost:5173",),
                     provider_max_retries=0, **kwargs)
+
+
+@pytest.mark.parametrize(("restriction", "status", "has_files"), [
+    ("open", "open", True),
+    ("restricted", "restricted", False),
+    (None, "unknown", False),
+])
+def test_dataset_files_require_explicit_open_access(restriction, status, has_files):
+    dataset = zenodo({
+        "id": 42,
+        "metadata": {"title": "Survey data", "access_right": restriction, "license": {"id": "cc-by-4.0"},
+                     "description": "Sample size: 140<br>Data type: Survey observations"},
+        "files": [{"links": {"content": "https://zenodo.org/records/42/files/data.csv"}},
+                  {"links": {"content": "https://user:secret@example.org/data.csv"}},
+                  {"links": {"content": "javascript:alert(1)"}}],
+    })
+    assert dataset is not None
+    assert dataset.access_status == status
+    assert dataset.download_urls == (["https://zenodo.org/records/42/files/data.csv"] if has_files else [])
+    assert dataset.documented_fields == {"sample_size": "140", "data_type": "Survey observations"}
 
 
 def test_dataset_contracts_preserve_healthy_results_and_pagination():
@@ -157,6 +178,28 @@ def test_dataset_accepts_equivalent_subject_phrases_without_dropping_facets():
         records = client.post("/api/v1/datasets/search", json={"topic": "School start times and student sleep"}).json()["datasets"]
     assert [record["topicMatch"] for record in records] == [True, False]
     assert records[1]["missingTopicTerms"] == ["student sleep"]
+
+
+def test_device_benchmark_needs_evidence_that_small_models_were_tested():
+    def upstream(request):
+        if request.url.host != "api.figshare.com":
+            return httpx.Response(503)
+        return httpx.Response(200, json=[
+            {"id": 31, "title": "Local language models benchmark on edge devices", "defined_type_name": "dataset",
+             "description": "Includes inference latency and power measurements for Qwen3:0.6B.",
+             "url_public_html": "https://figshare.com/articles/dataset/benchmark/31"},
+            {"id": 32, "title": "Local language models benchmark on edge devices", "defined_type_name": "dataset",
+             "description": "Includes inference latency and power measurements for a model with 8.3B parameters.",
+             "url_public_html": "https://figshare.com/articles/dataset/benchmark/32"},
+        ])
+
+    with TestClient(create_app(settings(), transport=httpx.MockTransport(upstream))) as client:
+        results = client.post("/api/v1/datasets/search", json={
+            "topic": "Small language models on edge devices",
+        }).json()["datasets"]
+    assert [(dataset["id"], dataset["topicMatch"]) for dataset in results] == [
+        ("Figshare:31", True), ("Figshare:32", False),
+    ]
 
 
 def test_datasets_with_a_declared_version_family_use_one_catalog_slot():
