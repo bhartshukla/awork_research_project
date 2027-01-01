@@ -221,7 +221,8 @@ def test_small_language_model_topic_requires_both_model_family_and_device_settin
         "Small Language Models (SLMs): Evaluating the performance and efficiency "
         "of lightweight AI models on resource-constrained devices."
     )))
-    assert next(query.text for query in plan.queries if query.source == "focused_topic") == "small language models edge devices"
+    compact = next(query.text for query in plan.queries if query.source == "focused_topic")
+    assert "small language models" in compact and "edge devices" in compact
 
     def score(title: str, abstract: str | None = None):
         return score_relevance(plan, title=title, abstract=abstract, keywords=[],
@@ -236,3 +237,14 @@ def test_small_language_model_topic_requires_both_model_family_and_device_settin
     background = score("Inference frameworks on edge devices", on_device)
     assert background.topic_match
     assert direct.score > background.score
+
+
+def test_unfamiliar_question_keeps_explicit_constraints_and_flags_short_ambiguous_topics():
+    question = "Can indoor oyster mushroom growers reduce condensation among part-time workers in Manitoba using hygrometers?"
+    intent = expand_query(ResearchInput(topic=question))
+    assert intent.queries[0].text == question
+    facts = {(facet.role, facet.text) for facet in intent.facets}
+    assert {("population", "part-time workers"), ("setting", "Manitoba"), ("method", "hygrometers")} <= facts
+    short = expand_query(ResearchInput(topic="Mica"))
+    assert short.queries[0].text == "Mica"
+    assert short.interpretation_notes

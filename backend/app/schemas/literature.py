@@ -116,6 +116,12 @@ class ConceptTerm(CamelModel):
     source: str
 
 
+class ResearchFacet(CamelModel):
+    role: Literal["subject", "population", "setting", "method", "period", "objective", "discipline", "data"]
+    text: str
+    origin: Literal["topic", "user_context", "inferred"]
+
+
 class QueryPlan(CamelModel):
     original_topic: str
     normalized_input: ResearchInput
@@ -123,6 +129,8 @@ class QueryPlan(CamelModel):
     concepts: list[ConceptTerm] = Field(default_factory=list)
     synonyms: dict[str, list[str]] = Field(default_factory=dict)
     queries: list[GeneratedQuery] = Field(default_factory=list)
+    facets: list[ResearchFacet] = Field(default_factory=list)
+    interpretation_notes: list[str] = Field(default_factory=list)
     generated_at: str = Field(default_factory=utc_now_iso)
 
 

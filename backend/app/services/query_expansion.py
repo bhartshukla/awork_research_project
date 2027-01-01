@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from typing import Iterable
+from app.services.research_intent import INTENT_FRAMING, research_facets
 
 from app.schemas.literature import (
     ConceptTerm,
@@ -80,6 +81,8 @@ _STOPWORDS = {
     "with",
     "would",
     "your",
+    "among", "affect", "affects", "influence", "influences", "links", "link",
+    "dataset", "datasets", "indicators", "whether", "how",
     # Generic research wording that rarely distinguishes relevant papers.
     "analysis",
     "approach",
@@ -118,6 +121,7 @@ _STOPWORDS = {
     "uses",
     "comment", "les", "des", "une", "dans", "sur", "pour", "est", "sont", "ils", "elles",
     "cómo", "como", "los", "las", "del", "sobre", "para", "qué", "que", "una", "por",
+    "la", "le", "de", "en", "bajo", "sous", "influye", "influyen",
 }
 
 # Deterministic synonym groups. Each group expands every member to the others.
@@ -143,7 +147,7 @@ _SYNONYM_GROUPS: list[list[str]] = [
     ["telemedicine", "telehealth", "tele-health"],
     ["sustainability", "sustainable"],
     ["privacy", "data privacy"],
-    ["bias", "algorithmic bias", "fairness"],
+    ["algorithmic bias", "algorithmic fairness"],
     ["crop yield", "crop yields", "agricultural yield", "crop productivity"],
     ["urban trees", "urban tree canopy", "urban forest", "urban forestry", "street trees"],
     ["heat exposure", "thermal exposure", "heat stress"],
@@ -180,8 +184,12 @@ _MULTIWORD_SYNONYM_KEYS = sorted(
     (key for key in SYNONYMS if " " in key), key=lambda key: (-len(key.split()), key)
 )
 _TOKEN_RE = re.compile(r"[^\W_]+(?:-[^\W_]+)*", re.UNICODE)
-_SLM_TERMS = {"small language model", *SYNONYMS["small language model"]}
-_EDGE_TERMS = {"resource constrained device", *SYNONYMS["resource constrained device"]}
+_CANONICAL_NAMES = {
+    alias: canonical
+    for canonical in ("small language model", "resource constrained device")
+    for alias in SYNONYMS[canonical]
+}
+_SEARCH_NAMES = {"small language model": "small language models", "resource constrained device": "edge devices"}
 
 
 def normalize_tokens(text: str) -> list[str]:
@@ -309,19 +317,10 @@ def expand_query(research_input: ResearchInput) -> QueryPlan:
     _add_text_concepts(concepts, topic_for_concepts, 3, "topic", limit=12)
     if multilingual_topic:
         concepts.pop("de", None)
-    slm_topic = any(term in _SLM_TERMS for term in concepts)
-    edge_topic = any(term in _EDGE_TERMS for term in concepts)
-    if slm_topic:
-        for alias in _SLM_TERMS:
-            concepts.pop(alias, None)
-        _add_concept(concepts, "small language model", 3, "topic")
-    if edge_topic:
-        for alias in _EDGE_TERMS:
-            concepts.pop(alias, None)
-        _add_concept(concepts, "resource constrained device", 3, "topic")
-    if slm_topic and edge_topic:
-        for term in ("ai", "lightweight", "models", "model", "efficiency", "performance", "evaluation", "evaluating"):
-            concepts.pop(term, None)
+    for term in list(concepts):
+        if canonical := _CANONICAL_NAMES.get(term):
+            concepts.pop(term)
+            _add_concept(concepts, canonical, 3, "topic")
     for keyword in keywords:
         key = keyword.lower()
         if key in SYNONYMS and " " in key:
@@ -375,12 +374,6 @@ def expand_query(research_input: ResearchInput) -> QueryPlan:
             "Original research topic preserved verbatim.",
         )
     ]
-    if slm_topic and edge_topic:
-        candidates.append((
-            "small language models edge devices",
-            "focused_topic",
-            "Searches for the model family and its deployment setting.",
-        ))
     translated = {
         "arbres urbains": "urban trees", "chaleur": "heat exposure",
         "sécheresse": "drought", "sequía": "drought", "sequia": "drought",
@@ -388,6 +381,7 @@ def expand_query(research_input: ResearchInput) -> QueryPlan:
         "rendimiento": "yield", "rendimiento de grano": "grain yield", "maíz": "maize", "maiz": "maize",
     }
     topic_terms = [concept.term for concept in concept_list if concept.source == "topic"]
+    facets, notes = research_facets(research_input, topic_terms)
     if any(term in translated for term in topic_terms):
         candidates.append((
             " ".join(translated.get(term, term) for term in topic_terms),
@@ -415,8 +409,12 @@ def expand_query(research_input: ResearchInput) -> QueryPlan:
             )
         )
 
-    compact = " ".join(topic_terms)
-    if compact and len(normalize_tokens(topic)) > len(normalize_tokens(compact)) + 1:
+    named_terms = [term for term in topic_terms if " " in term]
+    compact_terms = topic_terms
+    if len(named_terms) >= 2:
+        compact_terms = [term for term in topic_terms if term not in INTENT_FRAMING]
+    compact = " ".join(_SEARCH_NAMES.get(term, term) for term in compact_terms)
+    if compact and compact.casefold() != " ".join(normalize_tokens(topic)):
         candidates.append((
             compact,
             "focused_topic",
@@ -494,5 +492,7 @@ def expand_query(research_input: ResearchInput) -> QueryPlan:
         concepts=concept_list,
         synonyms=synonyms_used,
         queries=queries,
+        facets=facets,
+        interpretation_notes=notes,
         generated_at=utc_now_iso(),
     )

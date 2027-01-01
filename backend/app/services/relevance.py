@@ -9,6 +9,7 @@ from app.schemas.literature import (
     RelevanceBreakdown,
     RelevanceCategory,
 )
+from app.services.research_intent import INTENT_FRAMING
 
 _CATEGORY_LABELS: dict[RelevanceCategory, str] = {
     "highly_relevant": "Highly Relevant",
@@ -163,6 +164,8 @@ def score_relevance(
 
     core_terms = {concept.term for concept in plan.concepts if concept.source == "topic"}
     core_terms = core_terms or {concept.term for concept in plan.concepts}
+    if sum(" " in term for term in core_terms) >= 2:
+        core_terms -= INTENT_FRAMING
     title_terms = core_terms.intersection(field_matches["title"])
     abstract_terms = core_terms.intersection(field_matches["abstract"])
     text_terms = title_terms | abstract_terms
@@ -171,26 +174,22 @@ def score_relevance(
     text_matches = set(field_matches["title"]) | set(field_matches["abstract"])
     missing_context = context_terms - (text_matches | set(field_matches["keywords"]) | set(field_matches["concepts"]))
     topic_match = topic_coverage >= 0.8 and (bool(title_terms) or topic_coverage == 1) and not missing_context
-    if "small language model" in core_terms:
-        topic_match = topic_match and "small language model" in text_terms
-    required_facets = {"blind students", "online exams", "accessible online exams", "wheelchair users", "public library"}
-    topic_match = topic_match and (core_terms & required_facets) <= text_terms
-    device_evaluation = {"small language model", "resource constrained device"} <= core_terms and re.search(
-        r"\b(?:performance|efficiency|benchmark\w*|latency|energy)\b", plan.original_topic, re.I
-    )
+    if len(core_terms) <= 4:
+        topic_match = topic_match and core_terms <= text_terms
     metadata_score = sum(
         _FIELD_WEIGHTS[field_name] * coverages[field_name] for field_name in fields
     )
     score = 100.0 * (0.64 * topic_coverage + 0.36 * metadata_score)
-    if device_evaluation and topic_match:
-        metrics = r"\b(?:latency|throughput|tokens per second|memory (?:use|usage|footprint)|energy|power consumption|inference (?:time|performance)|dvfs)\b"
-        # Reserve room for the requested measurement. Adding a boost before
-        # clamping otherwise ties excellent matches with incidental mentions.
-        score *= 0.84
-        if re.search(metrics, fields["title"]):
-            score += 16
-        elif re.search(metrics, fields["abstract"]):
-            score += 10
+    scoped_roles = {"population", "setting", "method", "data"}
+    scope = [facet for facet in plan.facets if facet.role in scoped_roles and facet.origin == "topic"]
+    scoped_text = f" {fields['title']} {fields['abstract']} "
+    aligned_scope = [facet for facet in scope if _contains_phrase(scoped_text, normalize_for_match(facet.text))]
+    if topic_match:
+        # Phrase co-location helps separate direct investigation from a mention in background.
+        directness = len(title_terms) / len(core_terms)
+        score = 0.92 * score + 8 * directness
+        if scope:
+            score = 0.94 * score + 6 * len(aligned_scope) / len(scope)
     if not topic_match:
         score = min(score, 54.0)
     score = round(min(100.0, max(0.0, score)), 1)
@@ -232,6 +231,10 @@ def score_relevance(
         ),
         f"Matched concepts: {concept_preview}.",
     ]
+    if aligned_scope:
+        explanation_parts.append("Explicit study context found: " + "; ".join(facet.text for facet in aligned_scope) + ".")
+    if len(aligned_scope) < len(scope):
+        explanation_parts.append("Check the stated population, setting, method or data requirements against the full source.")
     if not abstract:
         explanation_parts.append("No abstract was available for scoring.")
     if unique_queries:

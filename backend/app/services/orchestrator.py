@@ -26,6 +26,7 @@ from app.schemas.literature import (
     ProviderRecord,
     ProviderRunStatus,
     ProviderStatus,
+    QueryPlan,
     ResearchCorpus,
     ResearchInput,
     utc_now_iso,
@@ -33,6 +34,7 @@ from app.schemas.literature import (
 from app.services.dedup import PROVIDER_PRIORITY, build_papers
 from app.services.normalization import normalize_doi
 from app.services.query_expansion import expand_query
+from app.services.relevance import score_relevance
 
 
 def _select_queries_for_adapter(
@@ -42,14 +44,7 @@ def _select_queries_for_adapter(
     if max_queries <= 0 or not plan_queries:
         return []
     if max_queries == 1:
-        if any(query.source == "gap_review" for query in plan_queries):
-            return [plan_queries[0].text]
-        # Single-query providers use the enriched query when one exists so that
-        # optional keywords/domain/objective fields still improve recall.
-        for query in plan_queries[1:]:
-            if query.source != "topic":
-                return [query.text]
-        return [plan_queries[0].text]
+        return [next((query.text for query in plan_queries if query.source == "topic"), plan_queries[0].text)]
     return [query.text for query in plan_queries[:max_queries]]
 
 
@@ -93,6 +88,7 @@ async def _run_search_provider(
     adapter: ProviderAdapter,
     *,
     queries: list[str],
+    plan: QueryPlan,
     exact_doi: str | None = None,
     limit: int,
     records_shared: list[ProviderRecord],
@@ -122,6 +118,7 @@ async def _run_search_provider(
         )
 
     last_error: ProviderError | None = None
+    completed = 0
     try:
         for query in queries:
             queries_executed_shared.append(query)
@@ -132,6 +129,7 @@ async def _run_search_provider(
                         records_shared.append(record)
                 else:
                     records_shared.extend(await adapter.search(query, limit=limit))
+                completed += 1
             except ProviderError as error:
                 last_error = error
                 if exact_doi or error.code in {"rate_limited", "timeout", "upstream_unavailable"}:
@@ -144,12 +142,26 @@ async def _run_search_provider(
                     f"{adapter.label} returned an unexpected response that could not be processed.",
                 )
                 break
+        if not exact_doi and adapter.supports_pagination and queries and limit <= 25 and len(records_shared) >= limit and last_error is None:
+            evidence = {
+                record.doi or record.title
+                for record in records_shared if record.abstract and record.title and score_relevance(
+                    plan, title=record.title, abstract=record.abstract, keywords=record.keywords,
+                    concepts=record.concepts, venue=record.venue, retrieval_queries=[],
+                ).topic_match
+            }
+            if len(evidence) < min(4, max(1, limit // 2)):
+                queries_executed_shared.append(f"{queries[0]} (page 2)")
+                try:
+                    records_shared.extend(await adapter.search(queries[0], limit=limit, page=2))
+                except ProviderError as error:
+                    last_error = error
     except asyncio.CancelledError:
         raise
 
     stats = _stats_snapshot(adapter)
     if last_error is not None:
-        if records_shared:
+        if records_shared or completed:
             status: ProviderRunStatus = "partial"
             message = (
                 f"{last_error.message} Partial results from earlier queries were preserved."
@@ -380,14 +392,17 @@ async def run_literature_search(
         selected_terms = " ".join(re.findall(r"[^\W_]+", request.evidence_terms or "")[:10])
         focused = next((query for query in plan.queries if query.source == "focused_topic"), None)
         base_query = focused or plan.queries[0]
-        if (base_query.text == "small language models edge devices" and
-                re.search(r"\b(?:performance|efficiency|benchmark\w*|latency|energy)\b", research_input.topic, re.I)):
-            review_terms = "inference latency evaluation"
-        plan.queries = [base_query, GeneratedQuery(
+        original = plan.queries[0]
+        review = GeneratedQuery(
             id="gap-review", text=f"{base_query.text} {selected_terms or review_terms}",
             source="gap_review", reason=("Check the selected gap against additional studies." if selected_terms
                                          else "Look for reviews that compare evidence and describe unresolved questions."),
-        ), *[query for query in plan.queries if query != base_query][:4]]
+        )
+        alternatives = [query for query in plan.queries if query != original]
+        if focused and not selected_terms and re.search(r"[?¿]|\b(?:among|using|between|across)\b", original.text, re.I):
+            plan.queries = [original, focused, review, *[query for query in alternatives if query != focused][:3]]
+        else:
+            plan.queries = [original, review, *alternatives[:4]]
     limit = min(
         settings.per_provider_limit,
         max(1, request.per_provider_limit or settings.per_provider_limit),
@@ -431,6 +446,7 @@ async def run_literature_search(
             return await _run_search_provider(
                 adapter,
                 queries=queries,
+                plan=plan,
                 exact_doi=exact_doi,
                 limit=limit,
                 records_shared=records_by_provider[adapter.provider],
@@ -561,10 +577,8 @@ async def run_literature_search(
         elif status.status == "not_configured":
             warnings.append(f"{status.label}: {status.message}")
     if not papers:
-        warnings.append(
-            "No records were returned by the configured providers for this topic. "
-            "No placeholder papers were created."
-        )
+        completed = any(status.role == "search" and status.status in {"ok", "partial"} for status in provider_statuses)
+        warnings.append("The responding providers returned no records." if completed else "No search provider completed. Retry to check for records.")
 
     now = utc_now_iso()
     corpus = ResearchCorpus(
