@@ -5,7 +5,7 @@
 | 0 | Repository and baseline audit | PASS |
 | 1 | Provider reliability | PASS WITH LIMITATIONS |
 | 2 | Research topic understanding | PASS WITH LIMITATIONS |
-| 3 | Literature retrieval | Pending authorization |
+| 3 | Literature retrieval | Authorized after Stage 2 closure |
 | 4 | Evidence infrastructure | Pending Stage 3 |
 | 5 | Research Gap Explorer | Pending Stage 4 |
 | 6 | Paper comparison | Pending Stage 5 |
@@ -47,7 +47,7 @@
 - **Audit and correction** Added deterministic regression coverage for eleven questions plus one structured-context case and a corpus API case. Each case checks verbatim grounding for explicit facets. The time facet retains boundary words such as `after`, and population extraction retains qualifying phrases such as `with eczema`. Ambiguous alternatives stay visible in the original wording and carry a note. The supported role set is additive for saved sessions.
 - **Verification** All 112 backend tests, 78 frontend tests, and the production build passed. A live Crossref smoke test used `Effects of winter road salt on freshwater mussels in southern Ontario after 2010`. The app returned HTTP 200 in 4.61 seconds with the unchanged original query and exact subject, exposure, outcome, geography and time phrases in the corpus response. Crossref returned two records from two requests. The smoke test verified intent propagation and did not score paper relevance.
 - **Limitations** The parser is deliberately deterministic and supports a bounded set of phrasing cues. It does not infer disciplines, disambiguate terms without context, or infer causal direction from correlations. Named geographic detection uses capitalization cues. An unrecognized construction can still have sparse optional facets. Independent cross-language validation and retrieval-quality evaluation remain outside this Stage 2 check.
-- **Commit** The commit introducing this Stage 2 entry. It is local. The verified Stage 1 commit is the GitHub release point for this request.
+- **Commit and push** GitHub `main` was verified at `b093c3647c89ef1b3827b41896e4c815b2426af1`, whose parent is the verified Stage 1 commit `19b0c82`. The working tree was clean when the remote reference was checked. The remote closure rerun passed 112 backend tests, 78 frontend tests, the production build, and a live Crossref corpus context check. Both CI jobs passed. [GitHub Actions run](https://github.com/bhartshukla/awork_research_project/actions/runs/53162104621)
 - **Final status** PASS WITH LIMITATIONS for topic interpretation. Stage 3 has not started.
 
 ## Open issue register
