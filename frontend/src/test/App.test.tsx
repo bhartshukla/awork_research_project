@@ -337,8 +337,13 @@ describe('topic intake and workspace workflow', () => {
     await user.click(await screen.findByRole('button', { name: 'Analyze sources' }));
     const result = await screen.findByRole('list', { name: 'Research gap results' });
     const question = within(result).getByText('AI-suggested study question').closest('li')!;
-    expect(new Set(within(question).getAllByRole('link').map((link) => link.getAttribute('href'))).size).toBe(2);
-    expect((await getStoredSession(session.id))?.gaps.some(({ id }) => id.startsWith('model-question:'))).toBe(true);
+    const links = within(question).getAllByRole('link').map((link) => link.getAttribute('href'));
+    expect(new Set(links.filter((href) => href?.startsWith('https://'))).size).toBe(2);
+    const savedGap = (await getStoredSession(session.id))?.gaps.find(({ id }) => id.startsWith('model-question:'));
+    expect(savedGap).toBeDefined();
+    await user.click(within(question).getByText('See more evidence'));
+    await user.click(within(question).getByRole('link', { name: 'Find data for this gap' }));
+    expect(await screen.findByRole('combobox', { name: 'Gap to investigate' })).toHaveValue(savedGap?.id);
   });
 
   it('allows canceling the homepage search before history-off deletion', async () => {

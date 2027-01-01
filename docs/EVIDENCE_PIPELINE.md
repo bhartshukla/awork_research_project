@@ -22,4 +22,10 @@ The same process is available through **Find research gaps** in the assistant. B
 
 The review uses scoped, source-linked evidence as described in the [Campbell guidance for evidence and gap maps](https://doi.org/10.1002/cl2.1125). Ollama submissions follow its [structured output guide](https://docs.ollama.com/capabilities/structured-outputs). Citation validation verifies where the excerpts came from. Novelty and full interpretation require reviewing the original studies and checking current coverage.
 
+Gap confidence describes the review's support. Multiple linked author reports with at least one licensed full-text excerpt have stronger support. Single-study and inferred questions remain preliminary unless additional supporting text is available. The estimate of effort describes the kind of follow-up the cited work calls for. **Find data for this gap** opens the dataset search with the chosen gap as context.
+
+The comparison starts with distinct papers that have citable methods, findings or limitations. A paper with evidence in the same fields gets preference when relevance is similar. Each field points to its retrieved excerpt. When a field is empty, the workspace distinguishes missing publication metadata, unavailable source text and details absent from the text available to the app.
+
+Dataset discovery distinguishes scope, repository-reported access, and licensing. A license alone does not confirm access. The open-access filter uses explicit repository assertions. File links are provider-supplied URLs and their availability may change. For local language-model benchmarks, an explicitly identified model up to 4 billion parameters can support the small-model facet. This is a search heuristic for documented benchmark records.
+
 The local default remains Qwen3 4B Instruct. In a two-case check using SLM deployment excerpts and a synthetic urban canopy fixture, the 4B model chose more specific comparisons and better-matched citations. It took about 12 to 22 seconds per case on the test machine, compared with about 6 to 11 seconds for Qwen3 1.7B. These checks guide the local configuration and do not replace a broader evaluation.

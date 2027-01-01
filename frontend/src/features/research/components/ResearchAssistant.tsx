@@ -75,15 +75,15 @@ export function ResearchAssistant({ session, update }: {
       }
       const prepared = activeTopicResults({ ...session, ...sourcesFor(session) });
       let selectedIds: string[] = [];
-      const useModel = !datasetQuestion && !isChatGreeting(trimmed) && runtime?.available && (runtime.provider === 'ollama' || remoteOptIn);
+      const useModel = !datasetQuestion && !gapQuestion && !isChatGreeting(trimmed) && runtime?.available && (runtime.provider === 'ollama' || remoteOptIn);
       if (useModel) {
         try {
           const grounded = answerFromSession(prepared, trimmed);
           const rejected = new Set(prepared.gaps.filter(({ status }) => status === 'rejected').flatMap(({ evidenceIds }) => evidenceIds));
           const terms = trimmed.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [];
-          const rankedItems = prepared.evidence.filter(({ id, claimType, excerpt, sourceUrl, validationStatus }) =>
+          const rankedItems = prepared.evidence.filter(({ id, excerpt, sourceUrl, validationStatus }) =>
             excerpt && sourceUrl && validationStatus !== 'rejected' && !rejected.has(id) &&
-            (!gapQuestion || claimType.startsWith('Author-reported')))
+            (grounded.sourceIds.includes(id) || terms.some((term) => excerpt.toLowerCase().includes(term))))
             .map((item) => ({
               item, score: Number(grounded.sourceIds.includes(item.id)) * 10 +
                 terms.filter((term) => item.excerpt?.toLowerCase().includes(term)).length,

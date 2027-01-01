@@ -10,11 +10,12 @@ import {
   providerLabel,
   RELEVANCE_TONES,
 } from '../corpusFormat';
-import type { CorpusPaper } from '../session/types';
+import type { CorpusPaper, OpenText } from '../session/types';
 import { externalUrl } from './analysisHelpers';
 
 interface PaperDetailDialogProps {
   paper: CorpusPaper;
+  openText?: OpenText;
   onClose: () => void;
 }
 
@@ -81,10 +82,11 @@ function Fact({
   );
 }
 
-export function PaperDetailDialog({ paper, onClose }: PaperDetailDialogProps) {
+export function PaperDetailDialog({ paper, openText, onClose }: PaperDetailDialogProps) {
   const titleId = useId();
 
   const access = paper.access;
+  const hasSections = Boolean(openText?.sections.length);
   const relevance = paper.relevance;
   const conflicts = paper.metadataConflicts;
 
@@ -285,7 +287,8 @@ export function PaperDetailDialog({ paper, onClose }: PaperDetailDialogProps) {
               Access and full text
             </h3>
             <div className="mt-2 flex flex-wrap gap-2">
-              {accessFacts(paper).map((fact) => (
+              {hasSections && <Chip>Licensed full-text excerpts</Chip>}
+              {accessFacts(paper).filter((fact) => !hasSections || !/metadata only|abstract only|full text/i.test(fact.label)).map((fact) => (
                 <Chip key={fact.label} tone={fact.tone}>
                   {fact.label}
                 </Chip>
@@ -314,19 +317,27 @@ export function PaperDetailDialog({ paper, onClose }: PaperDetailDialogProps) {
                 {access.license ? ` · License: ${access.license}` : ''}
               </Fact>
               <Fact label="Actual full text retrieved">
-                {access.fullTextRetrieved
-                  ? 'Yes'
-                  : 'No — full text was not retrieved in this phase'}
+                {hasSections ? `${openText?.sections.length} licensed sections retrieved` :
+                  access.fullTextRetrieved ? 'Yes' : 'No full-text excerpts available in this view'}
               </Fact>
               <Fact label="Access level used for this record">
-                {access.accessLevel === 'abstract'
+                {hasSections ? 'Selected licensed sections and available metadata' : access.accessLevel === 'abstract'
                   ? 'Abstract and metadata only'
                   : 'Metadata only'}
               </Fact>
             </dl>
-            <p className="mt-3 rounded-md bg-canvas p-3 text-xs leading-5 text-muted">
-              {access.fullTextNote}
-            </p>
+            {hasSections && openText ? <details className="see-more mt-3">
+              <summary>Read retrieved sections</summary>
+              <div className="mt-2 space-y-3 text-sm">
+                <div className="flex flex-wrap gap-4">
+                  {externalUrl(openText.sourceUrl) && <a href={openText.sourceUrl} target="_blank" rel="noreferrer">Open full-text source</a>}
+                  {externalUrl(openText.licenseUrl) && <a href={openText.licenseUrl} target="_blank" rel="noreferrer">View license</a>}
+                </div>
+                {openText.sections.map(({ title, text }, index) => <details className="see-more" key={`${title}-${index}`}>
+                  <summary>{title}</summary><p className="mt-1 whitespace-pre-line">{text}</p>
+                </details>)}
+              </div>
+            </details> : <p className="mt-3 rounded-md bg-canvas p-3 text-xs leading-5 text-muted">{access.fullTextNote}</p>}
             {access.openAccessClaims.length > 0 && (
               <div className="mt-3 overflow-x-auto">
                 <table className="provider-record-table w-full min-w-[520px] border-collapse text-left text-xs">

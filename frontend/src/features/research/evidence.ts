@@ -1,12 +1,13 @@
 import { topicPapers } from './session/topicResults';
+import { externalUrl } from './components/analysisHelpers';
 import type {
-  EvidenceRecord, OpenText, PaperIntelligenceRecord, QueryPlan, ResearchCorpus, ResearchGapRecord,
+  CorpusPaper, EvidenceRecord, OpenText, PaperIntelligenceRecord, QueryPlan, ResearchCorpus, ResearchGapRecord,
 } from './session/types';
 
 export const COMPARISON_FIELDS = [
   'Research objective', 'Research question', 'Methodology', 'Study design',
   'Dataset', 'Population', 'Sample size', 'Geography', 'Variables', 'Tools',
-  'Findings', 'Conclusion', 'Limitations', 'Future work', 'Year', 'Venue',
+  'Findings', 'Conclusion', 'Research contributions', 'Limitations', 'Future work', 'Year', 'Venue',
 ] as const;
 
 const patterns: Record<string, RegExp> = {
@@ -27,9 +28,18 @@ const patterns: Record<string, RegExp> = {
   'Analysis techniques': /\b(?:regression analysis|statistical analysis|thematic analysis|variance analysis)\b/i,
   'Findings': /\b(?:we found|our findings|(?:the |our )?results? (?:show(?:ed|s)?|indicat(?:e|ed|es)|suggest(?:ed|s)?|demonstrat(?:e|ed|es))|(?:was|were) (?:not )?associated with|(?:achiev(?:es|ed)|reduc(?:es|ed)|improv(?:es|ed)) (?:a |an |up to )?\d+(?:\.\d+)?\s*(?:%|ms|seconds?|fold|×))(?=\W|$)/i,
   'Conclusion': /\b(?:in conclusion|conclusions?\s*:|we conclude)\b/i,
+  'Research contributions': /\b(?:our (?:main |primary )?contributions? (?:is|are|include)|we (?:introduce|release|present) (?:a |an |the )?(?:new |novel |open[- ]source )?(?:benchmarks?|datasets?|methods?|frameworks?|tools?))\b/i,
   'Limitations': /\b(?:(?:this|our|the present) (?:study|review|analysis|work) (?:has|had|was subject to) (?:[\w-]+ ){0,4}limitations?|(?:our|this|the present) (?:study|review|analysis|work) (?:is|was) limited|limitations? (?:of (?:our|this|the present) (?:study|review|analysis)|include)|(?:a|one|the main) limitation (?:of (?:our|this) study )?(?:is|was))\b/i,
   'Future work': /\b(?:(?:future|further|additional|more) (?:research|testing|work|evaluation|validation|studies|investigations?) (?:should|could|may|is needed|are needed|is required|are required|is warranted|are warranted)|(?:future|further) (?:research|work|studies) (?:will|must) (?:investigate|examine|evaluate|address)|(?:a )?(?:more detailed|better) understanding of [^.!?]{12,110} (?:is|are) (?:needed|required))\b/i,
   'Open question': /\b(?:little is known about|remains? (?:largely |relatively )?(?:unknown|unclear|unexplored|understudied|uncertain|unresolved)|(?:there is|there remains) (?:a )?(?:lack|shortage) of (?:(?:direct|empirical|robust|consistent) )?(?:evidence|research|studies)|(?:has|have) yet to be (?:evaluated|examined|investigated|established)|(?:evidence|data) (?:is|are|remains?) (?:limited|scarce|inconclusive|mixed) (?:on|for|regarding|about)|(?:whether|how) [^.!?]{8,125} remains? (?:an open question|to be determined))\b/i,
+};
+
+const multilingualSignals: Record<string, RegExp> = {
+  'Research objective': /(?:el objetivo de (?:este|nuestro) estudio|l’objectif de cette étude|l'objectif de cette étude)/iu,
+  'Methodology': /(?:se (?:utilizó|utilizaron|realizó|realizaron|analizaron)|nous avons (?:utilisé|mené|comparé|évalué|mesuré))/iu,
+  'Findings': /(?:los resultados (?:muestran|mostraron|indican)|les résultats (?:montrent|indiquent|suggèrent))/iu,
+  'Limitations': /(?:las limitaciones de (?:este|nuestro) estudio incluyen|una limitación (?:es|fue)|une limite de cette étude (?:est|était))/iu,
+  'Future work': /(?:se necesitan más (?:estudios|investigaciones)|des études supplémentaires sont nécessaires)/iu,
 };
 
 const gapCategories: [string, RegExp][] = [
@@ -87,13 +97,41 @@ export function isDeviceEfficiencyTopic(plan: QueryPlan | undefined) {
     /\b(?:performance|efficiency|benchmark\w*|latency|energy)\b/i.test(plan?.originalTopic ?? '');
 }
 
+export function selectComparisonPapers(papers: CorpusPaper[], evidence: EvidenceRecord[], plan?: QueryPlan, limit = 2) {
+  const claimTypes = ['Methodology', 'Findings', 'Author-reported limitation'];
+  const deviceEfficiency = isDeviceEfficiencyTopic(plan);
+  const fields = new Map<string, Set<string>>();
+  for (const item of evidence) {
+    if (!externalUrl(item.sourceUrl) || !item.excerpt || item.validationStatus === 'rejected' ||
+      !claimTypes.includes(item.claimType) || (deviceEfficiency && !mentionsDeviceMetric(item.excerpt))) continue;
+    const reported = fields.get(item.paperId) ?? new Set<string>();
+    reported.add(item.claimType);
+    fields.set(item.paperId, reported);
+  }
+  const titles = new Set<string>();
+  const ranked = papers.map((paper) => ({
+    paper, reported: fields.get(paper.id) ?? new Set<string>(),
+    score: paper.relevance.score + 5 * (fields.get(paper.id)?.size ?? 0),
+  })).sort((a, b) => b.score - a.score).filter(({ paper }) => {
+    const title = paper.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    if (titles.has(title)) return false;
+    titles.add(title);
+    return true;
+  });
+  const [first, ...others] = ranked;
+  if (!first) return [];
+  const shared = (item: typeof first) => claimTypes.filter((field) => first.reported.has(field) && item.reported.has(field)).length;
+  others.sort((a, b) => b.score + 4 * shared(b) - a.score - 4 * shared(a));
+  return [first, ...others].slice(0, limit).map(({ paper }) => paper);
+}
+
 export function isHeadingFragment(excerpt: string | null): boolean {
   return /^(?:abstract\s+\d|\d+(?:\.\d+)*[.\s]+(?:abstract|results|findings|methods|discussion|introduction|conclusions?)\b)/i
     .test(excerpt?.trim() ?? '');
 }
 
 function abstractSentences(abstract: string) {
-  const sections = /\b(Background|Introduction|Objective|Aims|Methods|Materials and Methods|Results|Findings|Conclusions?|Limitations?|Future Work|Future Research)\s*:\s*/gi;
+  const sections = /\b(Background|Introduction|Objective|Aims|Methods|Materials and Methods|Results|Findings|Conclusions?|Limitations?|Future Work|Future Research|Objectifs?|Objetivos?|M[ée]thodes|M[ée]todos|R[ée]sultats|Resultados|Conclusiones)\s*:\s*/giu;
   const markers = [...abstract.matchAll(sections)];
   const regions = markers.map((marker, index) => ({
     label: marker[1],
@@ -119,7 +157,7 @@ export function selectTopicExcerpt(abstract: string, plan: QueryPlan | undefined
     const normalized = ` ${normalize(excerpt)} `;
     const matched = variants.filter((values) => values.some((value) =>
       normalized.includes(` ${value} `) || normalized.includes(` ${value}s `))).length;
-    const relevantSection = /^(results|findings|conclusions?)$/i.test(label) ? 1 : 0;
+    const relevantSection = sectionMatches('Findings', label) || sectionMatches('Conclusion', label) ? 1 : 0;
     const score = matched * 3 + relevantSection;
     if (score > bestScore) {
       best = excerpt;
@@ -130,7 +168,7 @@ export function selectTopicExcerpt(abstract: string, plan: QueryPlan | undefined
 }
 
 function sectionMatches(field: string, label: string): boolean {
-  const name = label.toLowerCase();
+  const name = label.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
   if (!name) return false;
   if (field === 'Limitations' && /\b(?:limitations?|caveats?)\b/.test(name) && !/\b(?:strengths?|discussion|future)\b/.test(name)) return true;
   if (field === 'Future work' && /^(?:(?:directions?|recommendations?) for (?:future|further) research|(?:future|further) (?:work|studies|research|directions))\b/.test(name)) return true;
@@ -139,6 +177,8 @@ function sectionMatches(field: string, label: string): boolean {
     methods: 'Methodology', 'materials and methods': 'Methodology',
     limitation: 'Limitations', 'future research': 'Future work',
     conclusions: 'Conclusion', introduction: 'Background',
+    objetivo: 'Research objective', objetivos: 'Research objective', objectif: 'Research objective', objectifs: 'Research objective',
+    metodos: 'Methodology', methodes: 'Methodology', resultados: 'Findings', resultats: 'Findings', conclusiones: 'Conclusion',
   };
   return (fieldBySection[name] ?? name).toLowerCase() === field.toLowerCase();
 }
@@ -178,10 +218,11 @@ export function analyzeCorpus(corpus: ResearchCorpus, openTexts: Record<string, 
     const sentences = sources.flatMap((source) =>
       abstractSentences(source.text).map((item) => ({ ...source, ...item }))
     );
+    const gapExcerpts = new Set<string>();
     for (const [field, pattern] of Object.entries(patterns)) {
       const maximum = field === 'Limitations' || field === 'Future work' ? 4 : 2;
       const matching = sentences.filter(({ excerpt, label, title }) => {
-        if (pattern.test(excerpt)) return true;
+        if (pattern.test(excerpt) || multilingualSignals[field]?.test(excerpt)) return true;
         if (explicitGap[field as keyof typeof explicitGap]?.test(excerpt)) return true;
         return (sectionMatches(field, label) || sectionMatches(field, title)) &&
           (gapSectionSignals[field]?.test(excerpt) ?? true);
@@ -208,6 +249,9 @@ export function analyzeCorpus(corpus: ResearchCorpus, openTexts: Record<string, 
         if (/^(?:this study has (?:several|some) limitations|several limitations should be considered)\b/i.test(excerpt) &&
           !/[:;]/.test(excerpt)) continue;
         if (deviceEfficiency && !mentionsDeviceMetric(excerpt)) continue;
+        const excerptKey = excerpt.toLowerCase().replace(/\s+/g, ' ').trim();
+        if (gapExcerpts.has(excerptKey)) continue;
+        gapExcerpts.add(excerptKey);
         // Leave established keys intact for previously saved gaps.
         const corroboration = corroborationThemes.find(([, expression]) => expression.test(excerpt))?.[0];
         const theme = corroboration ?? topicGroups.find(([, expression]) => expression.test(excerpt))?.[0];

@@ -659,7 +659,7 @@ describe('shared corpus explorer', () => {
 
     expect(within(dialog).getAllByText('Verified open access').length).toBeGreaterThan(0);
     expect(
-      within(dialog).getByText('No — full text was not retrieved in this phase')
+      within(dialog).getByText('No full-text excerpts available in this view')
     ).toBeInTheDocument();
     expect(
       within(dialog).getByText(/Provider open-access claims/)

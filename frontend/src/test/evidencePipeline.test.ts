@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { analyzeCorpus, selectTopicExcerpt } from '../features/research/evidence';
+import { analyzeCorpus, selectComparisonPapers, selectTopicExcerpt } from '../features/research/evidence';
 import { answerFromSession } from '../features/research/assistant';
 import { describeGap } from '../features/research/gapPresentation';
 import { applyLiteratureResponse } from '../features/research/session/corpusSession';
@@ -19,6 +19,33 @@ function abstractPaper(paper: CorpusPaper, abstract: string): CorpusPaper {
 }
 
 describe('evidence pipeline', () => {
+  it('keeps original Spanish evidence and qualifies an abstract-only gap', () => {
+    const base = makeCorpus();
+    const method = 'Medimos la temperatura con sensores en 36 calles de la ciudad.';
+    const limitation = 'Una limitación fue la falta de mediciones durante la noche.';
+    const paper = abstractPaper(base.papers[0], `Métodos: ${method} ${limitation}`);
+    const { evidence, gaps } = analyzeCorpus({ ...base, papers: [paper] });
+    expect(evidence).toEqual(expect.arrayContaining([
+      expect.objectContaining({ claimType: 'Methodology', excerpt: method }),
+      expect.objectContaining({ claimType: 'Author-reported limitation', excerpt: limitation, accessLevel: 'abstract' }),
+    ]));
+    expect(describeGap(gaps[0], evidence)).toMatchObject({
+      confidence: 'Preliminary', linkedFullText: false, authorReported: true, main: false,
+    });
+  });
+
+  it('prefers a distinct paper with a comparable linked method when relevance is similar', () => {
+    const base = makeCorpus();
+    const [first, second] = base.papers;
+    const papers = [
+      abstractPaper({ ...first, relevance: { ...first.relevance, score: 90 } }, 'We used thermal sensors to record temperatures.'),
+      abstractPaper({ ...second, relevance: { ...second.relevance, score: 81 } }, 'Results showed higher recorded surface temperatures.'),
+      abstractPaper({ ...second, id: 'independent', title: 'A second measurement study', relevance: { ...second.relevance, score: 80 } },
+        'We used thermal cameras to record surface temperatures.'),
+    ];
+    const { evidence } = analyzeCorpus({ ...base, papers });
+    expect(selectComparisonPapers(papers, evidence, base.queryPlan).map(({ id }) => id)).toEqual([first.id, 'independent']);
+  });
   it('extracts benchmark methods, measured outcomes and stated limits for on-device evaluation', () => {
     const base = makeCorpus();
     const limitation = 'We did not measure energy consumption on battery-powered hardware.';

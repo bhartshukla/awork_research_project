@@ -17,6 +17,7 @@ import type {
   ProviderId,
   RelevanceCategory,
   ResearchCorpus,
+  ResearchSession,
 } from '../session/types';
 import { PaperDetailDialog } from './PaperDetailDialog';
 
@@ -102,7 +103,7 @@ function sortPapers(papers: CorpusPaper[], sort: SortOption): CorpusPaper[] {
   }
 }
 
-export function CorpusExplorer({ corpus }: { corpus: ResearchCorpus }) {
+export function CorpusExplorer({ corpus, openTexts }: { corpus: ResearchCorpus; openTexts?: ResearchSession['openTexts'] }) {
   const [query, setQuery] = useState('');
   const [provider, setProvider] = useState<'all' | ProviderId>('all');
   const [category, setCategory] = useState<'all' | RelevanceCategory>('all');
@@ -511,6 +512,7 @@ export function CorpusExplorer({ corpus }: { corpus: ResearchCorpus }) {
       {selectedPaper && (
         <PaperDetailDialog
           paper={selectedPaper}
+          openText={openTexts?.[selectedPaper.id]}
           onClose={() => setSelectedId(null)}
         />
       )}

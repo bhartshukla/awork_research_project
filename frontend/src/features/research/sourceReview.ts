@@ -37,7 +37,10 @@ export async function reviewStudyQuestions(session: ResearchSession, signal: Abo
   const existing = session.gaps.filter(({ title }) => title.endsWith('?')).slice(-5).map(({ title }) => title.slice(0, 190));
   const questions = await draftStudyQuestions(session.input.topic, focus.slice(0, 160), citations, existing, signal).catch(() => []);
   signal.throwIfAborted();
-  return questions.map(({ question, ids }) => ({
+  const inScope = questions.filter(({ question }) => !deviceEfficiency || (
+    /\b(?:(?:small|lightweight|compact)[ -]+language models?|slms?)\b/i.test(question) && mentionsDeviceMetric(question)
+  ));
+  return inScope.map(({ question, ids }) => ({
     id: `model-question:${JSON.stringify([...ids].sort())}`,
     title: question,
     category: 'Research question',
@@ -99,28 +102,39 @@ export function analyzeCorpusForReview(session: ResearchSession) {
 const paperKeys = (paper: CorpusPaper) => [
   paper.doi && `doi:${paper.doi.toLowerCase()}`,
   paper.pmcid && `pmc:${paper.pmcid}`,
+  paper.pmid && `pmid:${paper.pmid}`,
+  paper.arxivId && `arxiv:${paper.arxivId}`,
   `title:${paper.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()}`,
 ].filter((key): key is string => Boolean(key));
+
+const providerKey = ({ provider, providerId, recordUrl, abstract }: CorpusPaper['providerRecords'][number]) =>
+  JSON.stringify([provider, providerId ?? recordUrl, abstract]);
 
 function mergePapers(corpus: ResearchCorpus | null | undefined, supplement: ResearchCorpus | undefined) {
   const papers = [...(corpus?.papers ?? [])];
   const indexes = new Map(papers.flatMap((paper, index) => paperKeys(paper).map((key) => [key, index] as const)));
   let added = 0;
   for (const paper of supplement?.papers ?? []) {
-    const found = paperKeys(paper).map((key) => indexes.get(key)).find((index) => index !== undefined);
+    const found = paperKeys(paper).map((key) => indexes.get(key)).find((index) => {
+      if (index === undefined) return false;
+      const savedDoi = papers[index].doi;
+      return !savedDoi || !paper.doi || savedDoi.toLowerCase() === paper.doi.toLowerCase();
+    });
     const index = found ?? papers.length;
     const saved = papers[index];
-    if (saved?.doi && paper.doi && saved.doi !== paper.doi) continue;
     if (!saved && paper.relevance.topicMatch !== true) continue;
     if (saved) {
+      const knownRecords = new Set(saved.providerRecords.map(providerKey));
+      const incomingRecords = paper.providerRecords.filter((record) => !knownRecords.has(providerKey(record)));
       const improveAbstract = paper.abstract && paper.providerRecords.some((record) => record.abstract === paper.abstract) &&
         (!saved.abstract || !saved.providerRecords.some((record) => record.abstract === saved.abstract));
-      if (improveAbstract || (!saved.pmcid && paper.pmcid) || (paper.relevance.topicMatch !== undefined &&
-          (saved.relevance.topicMatch !== paper.relevance.topicMatch || saved.relevance.score !== paper.relevance.score))) {
-        papers[index] = { ...saved, pmcid: saved.pmcid ?? paper.pmcid,
+      const promote = paper.relevance.topicMatch === true &&
+        (saved.relevance.topicMatch !== true || paper.relevance.score > saved.relevance.score);
+      if (incomingRecords.length || improveAbstract || (!saved.pmcid && paper.pmcid) || (!saved.doi && paper.doi) || promote) {
+        papers[index] = { ...saved, pmcid: saved.pmcid ?? paper.pmcid, doi: saved.doi ?? paper.doi,
           abstract: improveAbstract ? paper.abstract : saved.abstract,
-          providerRecords: improveAbstract ? [...paper.providerRecords, ...saved.providerRecords] : saved.providerRecords,
-          relevance: paper.relevance.topicMatch === undefined ? saved.relevance : paper.relevance };
+          providerRecords: [...saved.providerRecords, ...incomingRecords],
+          relevance: promote ? paper.relevance : saved.relevance };
       }
     } else {
       if (added >= 48) continue;
@@ -172,7 +186,8 @@ export async function retrieveReviewSources(session: ResearchSession, signal: Ab
         merged.papers.some((paper, index) => paper !== current.corpus?.papers[index]);
       const queryPlan = providers ? response?.corpus?.queryPlan ?? base.queryPlan : base.queryPlan;
       const corpus = refreshed || queryPlan !== base.queryPlan
-        ? { ...base, queryPlan, papers: merged.papers, totalPapers: merged.papers.length } : base;
+        ? { ...base, queryPlan, papers: merged.papers, totalPapers: merged.papers.length,
+          updatedAt: response?.corpus.updatedAt ?? base.updatedAt } : base;
       const documents = { ...current.openTexts, ...openTexts };
       return { ...(corpus !== base ? { corpus, papers: projectCorpusPapers(corpus) } : {}), openTexts: documents,
         ...analyzeCorpusForReview({ ...current, corpus, openTexts: documents }) };

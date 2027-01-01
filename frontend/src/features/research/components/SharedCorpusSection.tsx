@@ -66,7 +66,7 @@ export function SharedCorpusSection() {
             <Icon name="refresh-line" /> Run search again
           </button>
         </div>
-        {exploreAll && <section aria-label="All retrieved papers"><CorpusExplorer key={corpus.corpusId} corpus={corpus} /></section>}
+        {exploreAll && <section aria-label="All retrieved papers"><CorpusExplorer key={corpus.corpusId} corpus={corpus} openTexts={session.openTexts} /></section>}
       </div>
     </details>
     <ConfirmDialog open={confirm} onCancel={() => setConfirm(false)}
