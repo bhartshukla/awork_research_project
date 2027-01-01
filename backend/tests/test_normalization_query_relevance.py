@@ -15,6 +15,18 @@ from app.services.query_expansion import expand_query, parse_keywords, salient_t
 from app.services.relevance import normalize_for_match, score_relevance
 
 
+@pytest.mark.parametrize(("topic", "focused"), [
+    ("Comment les arbres urbains réduisent-ils la chaleur ?", {"urban trees", "heat exposure"}),
+    ("Rendimiento de grano de maíz bajo déficit hídrico", {"grain yield", "maize", "water deficit"}),
+])
+def test_multilingual_focused_query_preserves_topic_concepts(topic, focused):
+    plan = expand_query(ResearchInput(topic=topic))
+    assert plan.original_topic == topic
+    query = next(query.text for query in plan.queries if query.source == "focused_topic")
+    assert all(phrase in query for phrase in focused)
+    assert not {"la", "de", "bajo", "comment"}.intersection(query.split())
+
+
 # --- normalization ---------------------------------------------------------
 
 

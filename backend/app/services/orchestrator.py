@@ -42,6 +42,8 @@ def _select_queries_for_adapter(
     if max_queries <= 0 or not plan_queries:
         return []
     if max_queries == 1:
+        if any(query.source == "gap_review" for query in plan_queries):
+            return [plan_queries[0].text]
         # Single-query providers use the enriched query when one exists so that
         # optional keywords/domain/objective fields still improve recall.
         for query in plan_queries[1:]:
@@ -132,7 +134,10 @@ async def _run_search_provider(
                     records_shared.extend(await adapter.search(query, limit=limit))
             except ProviderError as error:
                 last_error = error
-                break
+                if exact_doi or error.code in {"rate_limited", "timeout", "upstream_unavailable"}:
+                    break
+                # A provider can reject one spelling or syntax while accepting the next query.
+                continue
             except Exception:
                 last_error = ProviderError(
                     "internal_error",

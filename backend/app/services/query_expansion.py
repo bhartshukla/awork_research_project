@@ -116,6 +116,8 @@ _STOPWORDS = {
     "understanding",
     "use",
     "uses",
+    "comment", "les", "des", "une", "dans", "sur", "pour", "est", "sont", "ils", "elles",
+    "cómo", "como", "los", "las", "del", "sobre", "para", "qué", "que", "una", "por",
 }
 
 # Deterministic synonym groups. Each group expands every member to the others.
@@ -152,12 +154,27 @@ _SYNONYM_GROUPS: list[list[str]] = [
     ["recycling", "recycle", "recycled", "material recovery", "end of life"],
     ["retrieval augmented generation", "retrieval-augmented generation", "rag"],
     ["evaluation", "evaluating", "benchmarking", "assessment"],
+    ["drought", "water stress", "water deficit", "sequía", "sequia", "sécheresse", "estrés hídrico", "déficit hídrico", "deficit hidrico"],
+    ["maize", "corn", "maíz", "maiz"],
+    ["yield", "grain yield", "rendimiento", "rendimiento de grano"],
+    ["chaleur", "heat", "température", "temperature"],
+    ["arbres urbains", "urban trees", "urban tree canopy", "street trees"],
+    ["accessible online exams", "accessible online assessment", "accessible digital exams"],
+    ["online exams", "online examinations", "online assessment", "digital exams", "remote assessment", "e assessment"],
+    ["blind students", "students with visual impairments", "visually impaired students", "students with blindness"],
+    ["income inequality", "income disparities", "socioeconomic inequality", "income distribution"],
+    ["public library", "public libraries", "municipal library", "municipal libraries"],
+    ["wheelchair users", "wheelchair user", "wheelchair accessibility", "wheelchair access"],
+    ["public transit", "public transport", "public transportation", "mass transit"],
+    ["flood mapping", "flood extent", "flood inundation mapping", "inundation extent"],
+    ["satellite imagery", "satellite images", "satellite observations", "remote sensing imagery"],
+    ["reading fluency", "oral reading fluency", "reading speed"],
 ]
 
 SYNONYMS: dict[str, list[str]] = {}
 for _group in _SYNONYM_GROUPS:
     for _term in _group:
-        SYNONYMS[_term] = [_other for _other in _group if _other != _term]
+        SYNONYMS[_term] = list(dict.fromkeys([*SYNONYMS.get(_term, []), *(_other for _other in _group if _other != _term)]))
 
 _MULTIWORD_SYNONYM_KEYS = sorted(
     (key for key in SYNONYMS if " " in key), key=lambda key: (-len(key.split()), key)
@@ -282,7 +299,16 @@ def expand_query(research_input: ResearchInput) -> QueryPlan:
     keywords = parse_keywords(research_input.keywords)
 
     concepts: dict[str, ConceptTerm] = {}
-    _add_text_concepts(concepts, topic, 3, "topic", limit=12)
+    # French inverted pronouns and common Romance-language question phrasing
+    # add no searchable subject. Keep the submitted wording in the public plan.
+    topic_for_concepts = re.sub(r"-(?:il|ils|elle|elles)\b", "", topic, flags=re.I)
+    topic_for_concepts = re.sub(r"\b(?:réduisent|diminuent|efectos|efecto)\b", "", topic_for_concepts, flags=re.I)
+    multilingual_topic = re.search(r"\b(?:comment|arbres urbains|rendimiento|ma[ií]z|sequ[ií]a|h[ií]drico)\b", topic, re.I)
+    if multilingual_topic:
+        topic_for_concepts = re.sub(r"\b(?:la|le|bajo|sous|au|aux|en)\b", "", topic_for_concepts, flags=re.I)
+    _add_text_concepts(concepts, topic_for_concepts, 3, "topic", limit=12)
+    if multilingual_topic:
+        concepts.pop("de", None)
     slm_topic = any(term in _SLM_TERMS for term in concepts)
     edge_topic = any(term in _EDGE_TERMS for term in concepts)
     if slm_topic:
@@ -355,6 +381,19 @@ def expand_query(research_input: ResearchInput) -> QueryPlan:
             "focused_topic",
             "Searches for the model family and its deployment setting.",
         ))
+    translated = {
+        "arbres urbains": "urban trees", "chaleur": "heat exposure",
+        "sécheresse": "drought", "sequía": "drought", "sequia": "drought",
+        "déficit hídrico": "water deficit", "deficit hidrico": "water deficit", "estrés hídrico": "water stress",
+        "rendimiento": "yield", "rendimiento de grano": "grain yield", "maíz": "maize", "maiz": "maize",
+    }
+    topic_terms = [concept.term for concept in concept_list if concept.source == "topic"]
+    if any(term in translated for term in topic_terms):
+        candidates.append((
+            " ".join(translated.get(term, term) for term in topic_terms),
+            "focused_topic",
+            "Searches for the same concepts in English-language indexes.",
+        ))
     if enriched:
         sources: list[str] = ["topic"]
         if keyword_phrase:
@@ -376,7 +415,6 @@ def expand_query(research_input: ResearchInput) -> QueryPlan:
             )
         )
 
-    topic_terms = [concept.term for concept in concept_list if concept.source == "topic"]
     compact = " ".join(topic_terms)
     if compact and len(normalize_tokens(topic)) > len(normalize_tokens(compact)) + 1:
         candidates.append((

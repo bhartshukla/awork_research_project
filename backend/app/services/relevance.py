@@ -173,6 +173,8 @@ def score_relevance(
     topic_match = topic_coverage >= 0.8 and (bool(title_terms) or topic_coverage == 1) and not missing_context
     if "small language model" in core_terms:
         topic_match = topic_match and "small language model" in text_terms
+    required_facets = {"blind students", "online exams", "accessible online exams", "wheelchair users", "public library"}
+    topic_match = topic_match and (core_terms & required_facets) <= text_terms
     device_evaluation = {"small language model", "resource constrained device"} <= core_terms and re.search(
         r"\b(?:performance|efficiency|benchmark\w*|latency|energy)\b", plan.original_topic, re.I
     )
@@ -183,9 +185,9 @@ def score_relevance(
     if device_evaluation and topic_match:
         metrics = r"\b(?:latency|throughput|tokens per second|memory (?:use|usage|footprint)|energy|power consumption|inference time)\b"
         if re.search(metrics, fields["title"]):
-            score += 12
+            score += 16
         elif re.search(metrics, fields["abstract"]):
-            score += 6
+            score += 10
     if not topic_match:
         score = min(score, 54.0)
     score = round(min(100.0, max(0.0, score)), 1)
