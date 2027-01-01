@@ -5,7 +5,7 @@ import { Icon } from '../../../components/ui/Icon';
 import { VirtualList } from '../../../components/ui/VirtualList';
 import { RetryNotice } from '../../../components/feedback/RetryNotice';
 import type { CorpusPaper, EvidenceRecord, ResearchGapRecord, ResearchSession } from '../session/types';
-import { analyzeCorpus, COMPARISON_FIELDS, isDeviceEfficiencyTopic, isHeadingFragment, selectComparisonPapers, selectTopicExcerpt } from '../evidence';
+import { analyzeCorpus, COMPARISON_FIELDS, isHeadingFragment, selectComparisonPapers, selectTopicExcerpt } from '../evidence';
 import { fetchOpenText } from '../api/openTextApi';
 import { mergeStudyQuestions, retrieveReviewSources, reviewStudyQuestions } from '../sourceReview';
 import { createLocalId } from '../session/sessionFactory';
@@ -162,9 +162,6 @@ export function GapExplorer({ session, update }: { session: ResearchSession; upd
         <p className="workspace-description">{papers.length
           ? 'Review the closest papers below, or narrow the search to a specific population, setting, or method.'
           : 'Analyze sources to look for reviews and limitations, or refine your topic from the Papers tab.'}</p>
-        {isDeviceEfficiencyTopic(session.corpus?.queryPlan) && <p className="workspace-description">
-          <strong>Question to test</strong> How do the same models trade off answer quality, latency, peak memory, and energy per task across target devices?
-        </p>}
         <ul className="mt-3 space-y-2 text-sm">
           {defaultComparisonPapers(session, papers, 3).map((paper) => <li key={paper.id}>
             <SourceLink url={paperUrl(paper)}>{paper.title}</SourceLink>

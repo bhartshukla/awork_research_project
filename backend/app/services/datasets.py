@@ -86,6 +86,7 @@ class Dataset(CamelModel):
     topic_match: bool | None = None
     publisher: str | None = None
     missing_topic_terms: list[str] = Field(default_factory=list)
+    documented_topic_terms: list[str] = Field(default_factory=list)
     documented_fields: dict[str, str] = Field(default_factory=dict)
 
 
@@ -298,45 +299,49 @@ class DatasetCatalog:
     def __init__(self, settings: Settings, transport: httpx.AsyncBaseTransport | None = None) -> None:
         self.settings = settings
         self.semaphore = asyncio.Semaphore(settings.search_concurrency)
-        self.client = ProviderHttpClient("dataset_catalog", settings, transport=transport)
         self.repositories = (
             ("Zenodo", zenodo), ("Figshare", figshare), ("Harvard Dataverse", dataverse),
             ("Hugging Face", hugging_face), ("DataCite", datacite), ("Kaggle", kaggle),
         )
+        self.clients = {
+            name: ProviderHttpClient(name, settings, transport=transport)
+            for name, _ in self.repositories
+        }
 
     async def aclose(self) -> None:
-        await self.client.aclose()
+        await asyncio.gather(*(client.aclose() for client in self.clients.values()))
 
     async def fetch(self, repository: Repository, query: str, page: int) -> list[dict[str, Any]]:
+        client = self.clients[repository]
         if repository == "Zenodo":
-            body = await self.client.get_json("https://zenodo.org/api/records", params={
+            body = await client.get_json("https://zenodo.org/api/records", params={
                 "q": f'{query} AND resource_type.type:dataset', "size": PAGE_SIZE, "page": page,
             })
             return catalog_rows(obj(obj(body).get("hits")).get("hits"))
         if repository == "Figshare":
-            response = await self.client.request(
+            response = await client.request(
                 "POST", "https://api.figshare.com/v2/articles/search",
                 json={"search_for": query, "page_size": PAGE_SIZE, "page": page, "item_type": 3},
             )
             return catalog_rows(response.json())
         if repository == "Harvard Dataverse":
-            body = await self.client.get_json("https://dataverse.harvard.edu/api/search", params={
+            body = await client.get_json("https://dataverse.harvard.edu/api/search", params={
                 "q": query, "type": "dataset", "per_page": PAGE_SIZE, "start": (page - 1) * PAGE_SIZE,
                 "show_relevance": "true",
             })
             return catalog_rows(obj(obj(body).get("data")).get("items"))
         if repository == "Hugging Face":
-            body = await self.client.get_json("https://huggingface.co/api/datasets", params={
+            body = await client.get_json("https://huggingface.co/api/datasets", params={
                 "search": query, "limit": page * PAGE_SIZE, "full": "true",
             })
             return catalog_rows(body)[(page - 1) * PAGE_SIZE:page * PAGE_SIZE]
         if repository == "DataCite":
-            body = await self.client.get_json("https://api.datacite.org/dois", params={
+            body = await client.get_json("https://api.datacite.org/dois", params={
                 "query": f"({query}) AND types.resourceTypeGeneral:Dataset",
                 "page[size]": PAGE_SIZE, "page[number]": page,
             })
             return catalog_rows(obj(body).get("data"))
-        body = await self.client.get_json("https://www.kaggle.com/api/v1/datasets/list", params={
+        body = await client.get_json("https://www.kaggle.com/api/v1/datasets/list", params={
             "search": query, "page": page, "pageSize": PAGE_SIZE,
         }, headers={"Authorization": f"Bearer {self.settings.kaggle_api_token}"})
         return catalog_rows(body)
@@ -350,7 +355,7 @@ class DatasetCatalog:
                         }})
         if not query:
             return DatasetResults(query="", page=request.page, datasets=[], statuses=[], retrieved_at=utc_now_iso())
-        plan = expand_query(ResearchInput(topic=query))
+        plan = expand_query(ResearchInput(topic=request.topic))
         topic_terms = [concept.term for concept in plan.concepts if concept.source == "topic"]
         synonyms = dict(plan.synonyms)
         normalized_query = f" {normalize_for_match(query)} "
@@ -387,12 +392,15 @@ class DatasetCatalog:
             "(" + " OR ".join(f'"{variant}"' for variant in [term, *synonyms.get(term, [])][:4]) + ")"
             for term in subject_terms
         )
+        minimum_related_facets = max(1, min(2, len(subject_terms)))
 
-        def assess(dataset: Dataset) -> tuple[int, int, int]:
+        def assess(dataset: Dataset) -> tuple[int, int, int, int, int]:
             title = normalize_for_match(dataset.name)
             summary = normalize_for_match(dataset.description)
             tags = normalize_for_match(" ".join(dataset.subjects))
+            documentation = f" {summary} {normalize_for_match(' '.join(dataset.documented_fields.values()))} "
             title_count = 0
+            named_phrase = False
             named_subject = False
             actual_matches = []
             benchmark_text = " ".join(filter(None, [dataset.name, dataset.description, " ".join(dataset.subjects)]))
@@ -401,13 +409,17 @@ class DatasetCatalog:
                 variants = [candidate for variant in variants for candidate in (
                     variant, variant + "s" if not variant.endswith("s") else variant.rstrip("s"),
                 ) if candidate]
+                documented = any(f" {variant} " in documentation for variant in variants)
+                if documented:
+                    dataset.documented_topic_terms.append(term)
                 if any(f" {variant} " in f" {title} " for variant in variants):
                     title_count += 1
+                    named_phrase = named_phrase or " " in term
                     actual_matches.append(term)
                 elif any(f" {variant} " in f" {tags} " for variant in variants):
                     named_subject = True
                     actual_matches.append(term)
-                elif any(f" {variant} " in f" {summary} " for variant in variants):
+                elif documented:
                     actual_matches.append(term)
                 elif term == "small language model" and all(pattern.search(benchmark_text) for pattern in (
                     LIGHTWEIGHT_BENCHMARK, LANGUAGE_MODEL, SMALL_MODEL_SIZE,
@@ -425,7 +437,12 @@ class DatasetCatalog:
             })
             focus = sum(1 for term in request.terms
                         if (normalized := normalize_for_match(term)) and f" {normalized} " in all_text)
-            return int(dataset.topic_match), title_count, len(actual_matches) * 5 + min(focus, 4)
+            practical = int(dataset.access_status == "open") + min(len(dataset.documented_fields), 3)
+            return (int(dataset.topic_match), len(actual_matches),
+                    len(dataset.documented_topic_terms) * 3 + title_count + min(focus, 4), practical, int(named_phrase))
+
+        def related(rank: tuple[int, int, int, int, int]) -> bool:
+            return rank[1] >= minimum_related_facets or bool(rank[4])
 
         async def run(repository, normalize):
             if repository == "Kaggle" and not self.settings.kaggle_api_token:
@@ -436,7 +453,7 @@ class DatasetCatalog:
                     async with self.semaphore:
                         raw = await self.fetch(repository, primary, request.page)
                 datasets = [dataset for item in raw if (dataset := normalize(item)) is not None]
-                ranked = [(assess(dataset), dataset) for dataset in datasets]
+                ranked = [(rank, dataset) for dataset in datasets if related(rank := assess(dataset))]
                 alternatives = (compact_query, compact_focus, synonym_query, query)
                 if repository == "Hugging Face":
                     alternatives = (next(iter(synonyms.get(hub_query, [])), ""), compact_query, synonym_query)
@@ -451,7 +468,7 @@ class DatasetCatalog:
                         for item in supplemental:
                             if (dataset := normalize(item)) is not None:
                                 rank = assess(dataset)
-                                if rank[0] or (rank[1] > 0 and len(dataset.missing_topic_terms) < len(subject_terms)):
+                                if related(rank):
                                     ranked.append((rank, dataset))
                     except (ProviderError, TimeoutError, TypeError, ValueError):
                         # Preserve the repository's primary response when the supplemental query fails.
@@ -468,7 +485,7 @@ class DatasetCatalog:
             return [], DatasetStatus(repository=repository, status=status, message=message)
 
         results = await asyncio.gather(*(run(repository, normalize) for repository, normalize in self.repositories))
-        best: dict[str, tuple[tuple[int, int, int], Dataset]] = {}
+        best: dict[str, tuple[tuple[int, int, int, int, int], Dataset]] = {}
         for datasets, _ in results:
             for ranking, dataset in datasets:
                 identity = dataset.version_family or dataset.doi or dataset.id
@@ -481,7 +498,7 @@ class DatasetCatalog:
                 ):
                     best[identity] = (ranking, dataset)
         ranked = [dataset for _, dataset in sorted(best.values(), key=lambda item: (
-            -item[0][0], -item[0][1], -item[0][2], item[1].name.casefold(), item[1].id
+            *(-value for value in item[0]), item[1].name.casefold(), item[1].id
         ))]
         return DatasetResults(query=query, page=request.page, datasets=ranked,
                               statuses=[status for _, status in results], retrieved_at=utc_now_iso())

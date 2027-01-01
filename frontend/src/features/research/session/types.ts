@@ -112,6 +112,8 @@ export interface QueryPlan {
   concepts: ConceptTerm[];
   synonyms: Record<string, string[]>;
   queries: GeneratedQuery[];
+  facets?: { role: string; text: string; origin: string }[];
+  interpretationNotes?: string[];
   generatedAt: string;
 }
 
@@ -435,6 +437,7 @@ export interface DatasetRecord {
   citation?: string | null;
   subjects?: string[];
   matchedTerms?: string[];
+  documentedTopicTerms?: string[];
   topicMatch?: boolean;
   documentedFields?: Record<string, string>;
   publisher?: string | null;

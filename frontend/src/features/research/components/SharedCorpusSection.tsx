@@ -27,6 +27,8 @@ export function SharedCorpusSection() {
   </div>;
 
   const partial = corpus.partial || session.status === 'partial';
+  const responded = corpus.providerStatuses.filter(({ role, status }) =>
+    role === 'search' && (status === 'ok' || status === 'partial')).length;
   return <>
     {interrupted && <div className="research-inline-status">
       <p role="status">{session.status === 'failed' ? 'The search failed.' : 'The search stopped.'} Your previous results are still available.</p>
@@ -36,7 +38,12 @@ export function SharedCorpusSection() {
       <summary><Icon name="information-line" /> Search details{partial ? ' · Some sources unavailable' : ''} <Icon name="arrow-down-s-line" /></summary>
       <div className="space-y-4 pt-2 text-sm">
         <p className="text-muted">{corpus.totalPapers} unique papers retrieved. Search results are screened against the topic in study titles and abstracts.</p>
-        {partial && <p className="font-medium text-primary-dark">Results are available from the sources that responded.</p>}
+        {!responded && corpus.providerStatuses.length > 0 && <p className="font-medium text-primary-dark">No academic provider completed the search. Try again to check for results.</p>}
+        {partial && responded > 0 && <p className="font-medium text-primary-dark">{responded} academic sources returned a response. Some others were unavailable.</p>}
+        {responded > 0 && corpus.totalPapers === 0 && <p className="text-muted">The responding sources returned no records for these queries.</p>}
+        {Boolean(corpus.queryPlan.interpretationNotes?.length) && <ul className="space-y-1 text-muted">
+          {corpus.queryPlan.interpretationNotes?.map((note) => <li key={note}>{note}</li>)}
+        </ul>}
         <dl className="search-source-list">
           {corpus.providerStatuses.map((source) => <div key={source.provider}>
             <dt>{source.label}</dt>
@@ -48,8 +55,13 @@ export function SharedCorpusSection() {
           <div className="mt-2 space-y-3 text-muted">
             <ul className="space-y-1">{corpus.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>
             {interrupted && <p>{session.statusMessage}</p>}
-            <div><h3 className="font-bold text-ink">Queries searched</h3>
-              <ul className="mt-1 list-disc pl-5">{corpus.queryPlan.queries.map((query) => <li key={query.id}>{query.text}</li>)}</ul>
+            {Boolean(corpus.queryPlan.facets?.length) && <div><h3 className="font-bold text-ink">Research context used for search</h3>
+              <dl className="mt-1">{corpus.queryPlan.facets?.map((facet) => <div key={`${facet.role}:${facet.text}`}>
+                <dt className="inline font-medium capitalize">{facet.role}</dt>{' '}<dd className="inline">{facet.text} · {facet.origin.replace('_', ' ')}</dd>
+              </div>)}</dl>
+            </div>}
+            <div><h3 className="font-bold text-ink">Planned queries</h3>
+              <ul className="mt-1 list-disc pl-5">{corpus.queryPlan.queries.map((query) => <li key={query.id}>{query.text}<span className="block text-xs">{query.reason}</span></li>)}</ul>
             </div>
             <button className="btn-secondary" type="button" onClick={() => void refreshProviderInfo()}>Check provider configuration</button>
             {retrieval.providerInfosError && <p role="status">{retrieval.providerInfosError}</p>}

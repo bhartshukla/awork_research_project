@@ -18,11 +18,6 @@ const accessLabels = {
   unknown: 'Access unconfirmed',
 };
 
-const languageModelBenchmarks = [
-  ['MLPerf Client', 'On-device latency and throughput. Check hardware requirements and power-measurement support.', 'https://mlcommons.org/benchmarks/client/'],
-  ['MMLU', 'Multiple-choice questions for evaluating answer quality across subjects.', 'https://huggingface.co/datasets/cais/mmlu'],
-  ['GSM8K', 'Math word problems for evaluating reasoning accuracy.', 'https://huggingface.co/datasets/openai/gsm8k'],
-];
 
 function DatasetCard({ dataset, saved, onSave }: { dataset: DatasetRecord; saved: boolean; onSave: () => void }) {
   return <article className="result-row">
@@ -65,6 +60,8 @@ function DatasetCard({ dataset, saved, onSave }: { dataset: DatasetRecord; saved
           <div key={key} className="min-w-0 break-words"><dt className="font-medium">{key}</dt><dd className="text-muted">{value}</dd></div>)}
       </dl>
       {Boolean(dataset.matchedTerms?.length) && <p><strong>Topic terms found</strong> {dataset.matchedTerms?.join(', ')}.</p>}
+      {dataset.documentedTopicTerms?.length ? <p><strong>Documented in the catalog description</strong> {dataset.documentedTopicTerms.join(', ')}.</p>
+        : <p className="text-muted">Check the original documentation for variables, sampling and coverage.</p>}
       {Boolean(dataset.missingTopicTerms?.length) && <p><strong>Terms to check in the full record</strong> {dataset.missingTopicTerms?.join(', ')}.</p>}
       <SourceLink url={dataset.sourceUrl}>Official dataset and documentation <Icon name="external-link-line" /></SourceLink>
       {dataset.accessStatus === 'open' && dataset.downloadUrls?.filter((url) => externalUrl(url)).map((url, index) =>
@@ -134,9 +131,6 @@ export function DatasetDiscovery({ session, update }: { session: ResearchSession
   const datasets = openOnly ? matching.filter(({ accessStatus }) => accessStatus === 'open') : matching;
   const reviewedCount = searchResults.filter((dataset) => dataset.topicMatch === false).length;
   const closeCount = searchResults.length - reviewedCount;
-  const showBenchmarks = state && !state.gapId && !shortlistOnly && closeCount === 0 &&
-    /\b(?:small|lightweight|compact)[ -]+language[ -]+models?\b/i.test(state.topic ?? session.input.topic) &&
-    /\b(?:edge|on[- ]device|resource[- ]constrained|mobile|embedded)\b/i.test(state.topic ?? session.input.topic);
   return <div className="space-y-3">
     <p className="text-sm leading-6 text-muted">Search for datasets related to your topic. Open the source to check licensing and what the data covers.</p>
     <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => {
@@ -182,15 +176,6 @@ export function DatasetDiscovery({ session, update }: { session: ResearchSession
       {!shortlistOnly && reviewedCount > 0 && !includeBroader && <button type="button" className="see-more-link"
         onClick={() => setIncludeBroader(true)}>Review broader records <Icon name="arrow-down-s-line" /></button>}
     </div>}
-    {showBenchmarks && <section className="result-rule" aria-labelledby="evaluation-resources">
-      <h3 id="evaluation-resources" className="font-bold">Evaluation resources</h3>
-      <p className="workspace-description">Use task datasets to compare answer quality and measure latency, memory, and energy on your target hardware.</p>
-      <ul className="mt-3 space-y-2 text-sm">
-        {languageModelBenchmarks.map(([name, purpose, url]) => <li key={name}>
-          <SourceLink url={url}>{name}</SourceLink><span className="block text-muted">{purpose}</span>
-        </li>)}
-      </ul>
-    </section>}
     <VirtualList items={datasets.slice(0, limit)} itemKey={(dataset) => dataset.id} estimate={170} label="Dataset results">
     {(dataset) => <DatasetCard dataset={dataset}
       saved={session.datasetShortlist?.includes(dataset.id) ?? false}

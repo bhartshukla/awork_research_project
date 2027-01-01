@@ -155,6 +155,8 @@ def test_close_dataset_match_requires_every_subject_facet():
              "url_public_html": "https://figshare.com/articles/dataset/transit/10"},
             {"id": 11, "title": "Public transit accessibility for wheelchair users", "defined_type_name": "dataset",
              "url_public_html": "https://figshare.com/articles/dataset/accessibility/11"},
+            {"id": 12, "title": "Wheelchair material fatigue", "defined_type_name": "dataset",
+             "url_public_html": "https://figshare.com/articles/dataset/fatigue/12"},
         ])
 
     with TestClient(create_app(settings(), transport=httpx.MockTransport(upstream))) as client:

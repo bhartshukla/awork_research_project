@@ -1,4 +1,5 @@
-import { analyzeCorpus, isDeviceEfficiencyTopic, mentionsDeviceMetric } from './evidence';
+import { analyzeCorpus } from './evidence';
+import { evidenceTerms } from './evidenceRelationships';
 import { draftStudyQuestions } from './api/assistantApi';
 import { searchLiterature } from './api/literatureApi';
 import { fetchOpenText } from './api/openTextApi';
@@ -9,13 +10,12 @@ import type { CorpusPaper, EvidenceRecord, LiteratureSearchResponse, OpenText, R
 export async function reviewStudyQuestions(session: ResearchSession, signal: AbortSignal, focus = ''): Promise<ResearchGapRecord[]> {
   const papers = new Map(session.corpus?.papers.filter(({ relevance }) => relevance.topicMatch !== false)
     .map((paper) => [paper.id, paper]));
-  const deviceEfficiency = isDeviceEfficiencyTopic(session.corpus?.queryPlan);
   const gapSignals = /^(?:Author-reported |Methodology$|Findings$|Study design$)/;
   const focusTerms = [...new Set(focus.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [])];
   const ranked = session.evidence.flatMap((item) => {
     const paper = papers.get(item.paperId);
     if (!paper || !item.excerpt || item.validationStatus === 'rejected' || !externalUrl(item.sourceUrl) ||
-        !gapSignals.test(item.claimType) || (deviceEfficiency && !mentionsDeviceMetric(item.excerpt))) return [];
+        !gapSignals.test(item.claimType)) return [];
     const excerpt = item.excerpt.toLowerCase();
     const score = paper.relevance.score + 18 * Number(item.claimType.startsWith('Author-reported ')) +
       5 * Number(item.accessLevel === 'partial') + 7 * focusTerms.filter((term) => excerpt.includes(term)).length;
@@ -37,9 +37,14 @@ export async function reviewStudyQuestions(session: ResearchSession, signal: Abo
   const existing = session.gaps.filter(({ title }) => title.endsWith('?')).slice(-5).map(({ title }) => title.slice(0, 190));
   const questions = await draftStudyQuestions(session.input.topic, focus.slice(0, 160), citations, existing, signal).catch(() => []);
   signal.throwIfAborted();
-  const inScope = questions.filter(({ question }) => !deviceEfficiency || (
-    /\b(?:(?:small|lightweight|compact)[ -]+language models?|slms?)\b/i.test(question) && mentionsDeviceMetric(question)
-  ));
+  const plan = session.corpus?.queryPlan;
+  const anchors = new Set(evidenceTerms([
+    session.input.topic,
+    ...(plan?.concepts.filter(({ source }) => source === 'topic')
+      .flatMap(({ term }) => plan.synonyms[term] ?? []) ?? []),
+  ].join(' ')));
+  const inScope = questions.filter(({ question }) =>
+    !anchors.size || evidenceTerms(question).some((term) => anchors.has(term)));
   return inScope.map(({ question, ids }) => ({
     id: `model-question:${JSON.stringify([...ids].sort())}`,
     title: question,

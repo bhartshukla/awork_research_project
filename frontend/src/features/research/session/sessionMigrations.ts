@@ -516,6 +516,10 @@ export function readQueryPlan(value: unknown, input: ResearchInput): QueryPlan {
         })
       : [],
     synonyms,
+    facets: Array.isArray(record.facets) ? record.facets.filter(isRecord).flatMap((facet) =>
+      typeof facet.role === 'string' && typeof facet.text === 'string' && typeof facet.origin === 'string'
+        ? [{ role: facet.role, text: facet.text, origin: facet.origin }] : []) : undefined,
+    interpretationNotes: stringArray(record.interpretationNotes),
     queries: Array.isArray(record.queries)
       ? record.queries.flatMap((item) => {
           const query = readGeneratedQuery(item);
@@ -771,6 +775,7 @@ export function readDatasets(value: unknown): DatasetRecord[] {
         citation: nullableText(item.citation),
         subjects: stringArray(item.subjects),
         matchedTerms: stringArray(item.matchedTerms),
+        documentedTopicTerms: stringArray(item.documentedTopicTerms),
         topicMatch: typeof item.topicMatch === 'boolean' ? item.topicMatch : undefined,
         documentedFields: isRecord(item.documentedFields) ? Object.fromEntries(
           Object.entries(item.documentedFields).filter((entry): entry is [string, string] => typeof entry[1] === 'string')

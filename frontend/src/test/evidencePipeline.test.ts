@@ -72,7 +72,9 @@ describe('evidence pipeline', () => {
       limitation,
     ].join(' '));
     const unrelatedLimitation = 'We did not include speech recognition in this study.';
-    const unrelatedPaper = abstractPaper(base.papers[1], unrelatedLimitation);
+    const unrelatedPaper = abstractPaper({
+      ...base.papers[1], relevance: { ...base.papers[1].relevance, topicMatch: false },
+    }, unrelatedLimitation);
     const result = analyzeCorpus({ ...base, papers: [paper, unrelatedPaper], queryPlan: {
       ...base.queryPlan,
       originalTopic: 'Small language model efficiency on edge devices',
@@ -90,23 +92,22 @@ describe('evidence pipeline', () => {
     expect(result.gaps).toHaveLength(1);
   });
 
-  it('links a reproducibility question to two independent on-device benchmark methods', () => {
+  it('links recurring limitations in independent studies with unfamiliar terminology', () => {
     const base = makeCorpus();
-    const excerpts = ['We measured energy consumption on a mobile CPU.',
-      'This study evaluates power efficiency on three embedded boards.'];
+    const excerpts = ['We did not measure capillary hysteresis in the material.',
+      'Further studies should evaluate capillary hysteresis across humidity cycles.'];
     const papers = base.papers.slice(0, 2).map((paper, index) => abstractPaper(paper, excerpts[index]));
     const result = analyzeCorpus({ ...base, papers, queryPlan: {
       ...base.queryPlan,
-      originalTopic: 'Small language model efficiency on edge devices',
+      originalTopic: 'Humidity cycles in porous mineral samples',
       concepts: [
-        { term: 'small language model', weight: 3, source: 'topic' },
-        { term: 'resource constrained device', weight: 3, source: 'topic' },
+        { term: 'humidity cycles', weight: 3, source: 'topic' },
       ],
     } });
     const question = result.gaps[0];
-    expect(question.id).toBe('measurement-check:device-energy');
+    expect(question.id).toBe('recurring-limitation:capillary hysteresis');
     const detail = describeGap(question, result.evidence);
-    expect(detail).toMatchObject({ question: true, main: false });
+    expect(detail).toMatchObject({ question: false, main: true });
     expect(detail.studies.map(({ excerpt }) => excerpt)).toEqual(excerpts);
   });
 

@@ -23,6 +23,13 @@ export const RELEVANCE_TONES: Record<RelevanceCategory, string> = {
   weakly_relevant: 'bg-canvas text-muted',
 };
 
+export const RESEARCH_RELEVANCE_LABELS: Record<RelevanceCategory, string> = {
+  highly_relevant: 'Directly relevant research',
+  relevant: 'Closely related research',
+  partially_relevant: 'Supporting background research',
+  weakly_relevant: 'Potentially relevant research',
+};
+
 export const PROVIDER_STATUS_COPY: Record<
   ProviderRunStatus,
   { label: string; tone: string }

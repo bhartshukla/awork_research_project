@@ -162,7 +162,7 @@ describe('Literature retrieval workflow', () => {
     await user.click(screen.getByText(/^Search details/, { selector: 'summary' }));
     expect(screen.getByText(/8 unique papers retrieved/)).toBeVisible();
     await user.click(screen.getByText(/See more search diagnostics/));
-    expect(screen.getByText('Queries searched')).toBeVisible();
+    expect(screen.getByText('Planned queries')).toBeVisible();
 
     const stored = await getStoredSession(activeId);
     expect(stored?.schemaVersion).toBe(2);
@@ -242,7 +242,7 @@ describe('Literature retrieval workflow', () => {
     await userEvent.click(run);
 
     await userEvent.click(await screen.findByText(/Search details.*Some sources unavailable/));
-    expect(screen.getByText('Results are available from the sources that responded.')).toBeVisible();
+    expect(screen.getByText(/academic sources returned a response\. Some others were unavailable\./)).toBeVisible();
     await userEvent.click(screen.getByText(/See more search diagnostics/));
     expect(screen.getByText(/OpenAlex timed out before completing the request/)).toBeVisible();
     expect(screen.getByText(/Crossref was rate limited/)).toBeVisible();

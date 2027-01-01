@@ -9,6 +9,7 @@ import {
   formatScore,
   providerLabel,
   PROVIDER_LABELS,
+  RESEARCH_RELEVANCE_LABELS,
   RELEVANCE_TONES,
   truncateText,
 } from '../corpusFormat';
@@ -29,12 +30,8 @@ type SortOption =
   | 'title_asc'
   | 'citations_desc';
 
-const CATEGORY_OPTIONS: Array<{ value: RelevanceCategory; label: string }> = [
-  { value: 'highly_relevant', label: 'Highly Relevant' },
-  { value: 'relevant', label: 'Relevant' },
-  { value: 'partially_relevant', label: 'Partially Relevant' },
-  { value: 'weakly_relevant', label: 'Weakly Relevant' },
-];
+const CATEGORY_OPTIONS = (Object.keys(RESEARCH_RELEVANCE_LABELS) as RelevanceCategory[])
+  .map((value) => ({ value, label: RESEARCH_RELEVANCE_LABELS[value] }));
 
 const PROVIDER_ORDER = Object.keys(PROVIDER_LABELS) as ProviderId[];
 
@@ -380,7 +377,7 @@ export function CorpusExplorer({ corpus, openTexts }: { corpus: ResearchCorpus; 
                     <span
                       className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${RELEVANCE_TONES[paper.relevance.category]}`}
                     >
-                      {paper.relevance.label} ·{' '}
+                      {RESEARCH_RELEVANCE_LABELS[paper.relevance.category]} ·{' '}
                       {formatScore(paper.relevance.score)}
                     </span>
                     {paper.isPreprint && (

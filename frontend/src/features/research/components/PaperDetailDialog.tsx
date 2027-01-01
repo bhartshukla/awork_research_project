@@ -8,6 +8,7 @@ import {
   formatAuthorList,
   formatScore,
   providerLabel,
+  RESEARCH_RELEVANCE_LABELS,
   RELEVANCE_TONES,
 } from '../corpusFormat';
 import type { CorpusPaper, OpenText } from '../session/types';
@@ -103,7 +104,7 @@ export function PaperDetailDialog({ paper, openText, onClose }: PaperDetailDialo
             </h2>
             <div className="mt-2 flex flex-wrap gap-2">
               <Chip tone={RELEVANCE_TONES[relevance.category]}>
-                {relevance.label} · {formatScore(relevance.score)}
+                {RESEARCH_RELEVANCE_LABELS[relevance.category]} · {formatScore(relevance.score)}
               </Chip>
               {paper.isPreprint && (
                 <Chip tone="bg-warning-soft text-warning">
@@ -391,7 +392,7 @@ export function PaperDetailDialog({ paper, openText, onClose }: PaperDetailDialo
             </h3>
             <p className="mt-2 text-sm leading-6 text-ink">
               <span className="font-bold">
-                {relevance.label} · {formatScore(relevance.score)} / 100.
+                {RESEARCH_RELEVANCE_LABELS[relevance.category]} · {formatScore(relevance.score)} / 100.
               </span>{' '}
               {relevance.explanation}
             </p>

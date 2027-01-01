@@ -1,5 +1,6 @@
 import { topicPapers } from './session/topicResults';
 import { externalUrl } from './components/analysisHelpers';
+import { evidenceTerms, recurringLimitations } from './evidenceRelationships';
 import type {
   CorpusPaper, EvidenceRecord, OpenText, PaperIntelligenceRecord, QueryPlan, ResearchCorpus, ResearchGapRecord,
 } from './session/types';
@@ -84,29 +85,21 @@ const gapSectionSignals: Record<string, RegExp> = {
   'Future work': /\b(?:should|could|recommend\w*|needed|required|warrant\w*|remain\w*|would benefit)\b/i,
 };
 
-const energyMetrics = /\b(?:energy|power consumption|power efficiency|battery)\b/i;
-const deviceMetrics = /\b(?:latency|throughput|tokens per second|memory (?:use|usage|footprint|constraints?)|inference time|speedup)\b/i;
-
-export function mentionsDeviceMetric(excerpt: string | null) {
-  return deviceMetrics.test(excerpt ?? '') || energyMetrics.test(excerpt ?? '');
-}
-
-export function isDeviceEfficiencyTopic(plan: QueryPlan | undefined) {
-  const terms = new Set(plan?.concepts.filter(({ source }) => source === 'topic').map(({ term }) => term));
-  return terms.has('small language model') && terms.has('resource constrained device') &&
-    /\b(?:performance|efficiency|benchmark\w*|latency|energy)\b/i.test(plan?.originalTopic ?? '');
-}
-
-export function selectComparisonPapers(papers: CorpusPaper[], evidence: EvidenceRecord[], plan?: QueryPlan, limit = 2) {
+export function selectComparisonPapers(papers: CorpusPaper[], evidence: EvidenceRecord[], _plan?: QueryPlan, limit = 2) {
   const claimTypes = ['Methodology', 'Findings', 'Author-reported limitation'];
-  const deviceEfficiency = isDeviceEfficiencyTopic(plan);
   const fields = new Map<string, Set<string>>();
+  const comparableFields = new Map<string, Map<string, Set<string>>>();
   for (const item of evidence) {
-    if (!externalUrl(item.sourceUrl) || !item.excerpt || item.validationStatus === 'rejected' ||
-      !claimTypes.includes(item.claimType) || (deviceEfficiency && !mentionsDeviceMetric(item.excerpt))) continue;
-    const reported = fields.get(item.paperId) ?? new Set<string>();
-    reported.add(item.claimType);
-    fields.set(item.paperId, reported);
+    if (!externalUrl(item.sourceUrl) || !item.excerpt || item.validationStatus === 'rejected') continue;
+    if (claimTypes.includes(item.claimType)) {
+      const reported = fields.get(item.paperId) ?? new Set<string>();
+      reported.add(item.claimType);
+      fields.set(item.paperId, reported);
+    }
+    if (!['Research objective', 'Study design', 'Methodology', 'Population', 'Dataset'].includes(item.claimType)) continue;
+    const scope = comparableFields.get(item.paperId) ?? new Map<string, Set<string>>();
+    scope.set(item.claimType, new Set([...(scope.get(item.claimType) ?? []), ...evidenceTerms(item.excerpt)]));
+    comparableFields.set(item.paperId, scope);
   }
   const titles = new Set<string>();
   const ranked = papers.map((paper) => ({
@@ -121,7 +114,17 @@ export function selectComparisonPapers(papers: CorpusPaper[], evidence: Evidence
   const linked = ranked.filter(({ reported }) => reported.size > 0);
   const [first, ...others] = linked.length >= limit ? linked : ranked;
   if (!first) return [];
-  const shared = (item: typeof first) => claimTypes.filter((field) => first.reported.has(field) && item.reported.has(field)).length;
+  const shared = (item: typeof first) => {
+    const fieldCoverage = claimTypes.filter((field) => first.reported.has(field) && item.reported.has(field)).length;
+    const scope = comparableFields.get(item.paper.id);
+    const firstScope = comparableFields.get(first.paper.id);
+    let sharedScope = 0;
+    for (const [field, terms] of firstScope ?? []) {
+      const alternatives = scope?.get(field);
+      if (alternatives && [...terms].filter((term) => alternatives.has(term)).length >= 2) sharedScope++;
+    }
+    return fieldCoverage + sharedScope * 2;
+  };
   others.sort((a, b) => b.score + 4 * shared(b) - a.score - 4 * shared(a));
   return [first, ...others].slice(0, limit).map(({ paper }) => paper);
 }
@@ -188,7 +191,6 @@ export function analyzeCorpus(corpus: ResearchCorpus, openTexts: Record<string, 
   const evidence: EvidenceRecord[] = [];
   const paperIntelligence: PaperIntelligenceRecord[] = [];
   const candidates = new Map<string, ResearchGapRecord>();
-  const deviceEfficiency = isDeviceEfficiencyTopic(corpus.queryPlan);
   for (const paper of topicPapers(corpus)) {
     const profile: PaperIntelligenceRecord = { paperId: paper.id, fields: {}, evidenceIds: [] };
     paperIntelligence.push(profile);
@@ -249,7 +251,6 @@ export function analyzeCorpus(corpus: ResearchCorpus, openTexts: Record<string, 
         if (field !== 'Limitations' && field !== 'Future work' && field !== 'Open question') continue;
         if (/^(?:this study has (?:several|some) limitations|several limitations should be considered)\b/i.test(excerpt) &&
           !/[:;]/.test(excerpt)) continue;
-        if (deviceEfficiency && !mentionsDeviceMetric(excerpt)) continue;
         const excerptKey = excerpt.toLowerCase().replace(/\s+/g, ' ').trim();
         if (gapExcerpts.has(excerptKey)) continue;
         gapExcerpts.add(excerptKey);
@@ -277,7 +278,6 @@ export function analyzeCorpus(corpus: ResearchCorpus, openTexts: Record<string, 
     if (item.claimType !== 'Findings' || !item.excerpt || !item.sourceUrl) continue;
     const match = association.exec(item.excerpt);
     if (!match) continue;
-    if (deviceEfficiency && !mentionsDeviceMetric(item.excerpt)) continue;
     const subject = variableName(match[1]);
     const outcome = variableName(match[3]);
     if (['we', 'it', 'this', 'that', 'they', 'these', 'those'].some((word) => subject === word || outcome === word)
@@ -302,7 +302,7 @@ export function analyzeCorpus(corpus: ResearchCorpus, openTexts: Record<string, 
     'randomised controlled trial', 'longitudinal study', 'systematic review', 'meta-analysis'];
   const designEvidence = evidence.filter(({ claimType, sourceUrl }) => claimType === 'Study design' && sourceUrl);
   const designCoverage = new Set(designEvidence.map(({ paperId }) => paperId)).size;
-  if (!deviceEfficiency && designCoverage >= 6) {
+  if (designCoverage >= 6) {
     for (const design of designs) {
       const supporting = designEvidence.filter(({ excerpt }) => excerpt?.toLowerCase().includes(design));
       if (new Set(supporting.map(({ paperId }) => paperId)).size !== 1) continue;
@@ -316,21 +316,10 @@ export function analyzeCorpus(corpus: ResearchCorpus, openTexts: Record<string, 
   }
 
   const evidenceById = new Map(evidence.map((item) => [item.id, item]));
-  if (deviceEfficiency) {
-    const paperTitles = new Map(corpus.papers.map(({ id, title }) => [id, title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()]));
-    const energyStudies = new Map<string, string>();
-    for (const item of evidence) {
-      const paperTitle = paperTitles.get(item.paperId);
-      if (paperTitle && item.sourceUrl && item.claimType === 'Methodology' && energyMetrics.test(item.excerpt ?? '') &&
-          !energyStudies.has(paperTitle)) energyStudies.set(paperTitle, item.id);
-    }
-    if (energyStudies.size >= 2) {
-      const id = 'measurement-check:device-energy';
-      candidates.set(id, {
-        id, title: 'How reproducible are on-device energy measurements?', category: 'Methodological Gap',
-        description: 'The linked studies describe on-device energy or power evaluation. Check whether their hardware, workloads, power boundaries, and accuracy targets are comparable before pooling their results.',
-        status: 'source_linked', evidenceIds: [...energyStudies.values()].slice(0, 4),
-      });
+  for (const recurring of recurringLimitations(corpus.papers, evidence)) {
+    const ids = new Set(recurring.evidenceIds);
+    if (![...candidates.values()].some((gap) => [...ids].every((id) => gap.evidenceIds.includes(id)))) {
+      candidates.set(recurring.id, recurring);
     }
   }
   const countPapers = (gap: ResearchGapRecord) => new Set([...gap.evidenceIds, ...(gap.counterEvidenceIds ?? [])].map((id) => evidenceById.get(id)?.paperId)).size;
