@@ -316,7 +316,7 @@ export function analyzeCorpus(corpus: ResearchCorpus, openTexts: Record<string, 
   }
 
   const evidenceById = new Map(evidence.map((item) => [item.id, item]));
-  for (const recurring of recurringLimitations(corpus.papers, evidence)) {
+  for (const recurring of recurringLimitations(corpus.papers, evidence, corpus.queryPlan.originalTopic)) {
     const ids = new Set(recurring.evidenceIds);
     if (![...candidates.values()].some((gap) => [...ids].every((id) => gap.evidenceIds.includes(id)))) {
       candidates.set(recurring.id, recurring);

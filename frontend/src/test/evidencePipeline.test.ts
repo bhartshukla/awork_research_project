@@ -111,6 +111,16 @@ describe('evidence pipeline', () => {
     expect(detail.studies.map(({ excerpt }) => excerpt)).toEqual(excerpts);
   });
 
+  it('does not promote repeated uncertainty wording or the shared topic into a corroborated gap', () => {
+    const base = makeCorpus();
+    const excerpts = ['The limits of capillary transport remain unclear in mineral foams.',
+      'The effects of capillary transport remain unclear in hardwood panels.'];
+    const papers = base.papers.slice(0, 2).map((paper, index) => abstractPaper(paper, excerpts[index]));
+    const result = analyzeCorpus({ ...base, papers, queryPlan: { ...base.queryPlan, originalTopic: 'Capillary transport' } });
+    expect(result.gaps).toHaveLength(2);
+    expect(result.gaps.every(({ evidenceIds }) => evidenceIds.length === 1)).toBe(true);
+  });
+
   it('excludes broader papers from evidence without removing their saved records', () => {
     const base = makeCorpus();
     const excerpt = 'Future work should use external validation.';
