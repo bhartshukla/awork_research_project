@@ -64,12 +64,16 @@ const show = (value) => value.toFixed(1);
 const file = process.argv[2] ?? 'backend/.local-data/senior-qa-100.jsonl';
 function readCapture(path) {
   const rows = readFileSync(path, 'utf8').trim().split('\n').map(JSON.parse).sort((a, b) => a.index - b.index);
-  if (rows.length !== 100 || rows.some(({ index }, offset) => index !== offset + 1)) {
+  const cohort = rows[0]?.cohort ?? 'regression';
+  const expected = { regression: 100, development: 6, unseen: 20, confirmation: 12 }[cohort];
+  if (!expected || rows.length !== expected || rows.some((row, offset) =>
+    row.index !== offset + 1 || (row.cohort ?? 'regression') !== cohort || (row.totalCases ?? 100) !== expected)) {
     throw Error('Expected one record for every topic.');
   }
   return rows;
 }
 const rows = readCapture(file);
+const topicCount = rows.length;
 
 function grade(row) {
   const { facets } = row;
@@ -155,24 +159,24 @@ const links = results.map((row) => {
   ].join(' | ') + ' |';
 });
 const lines = [
-  '# Awork.Re senior QA audit — 100 live topics', '',
+  `# Awork.Re research quality — ${topicCount} ${rows[0].cohort ?? 'regression'} topics`, '',
   '## Results at a glance', '',
-  '- Overall research output: **' + metric('total') + '/10** across 100 topics.',
-  '- Papers: **' + metric('paperScore') + '/10**. ' + count((r) => r.paperCount > 0) + '/100 topics had an app-screened close paper. ' +
+  '- Overall research output: **' + metric('total') + '/10** across ' + topicCount + ' topics.',
+  '- Papers: **' + metric('paperScore') + '/10**. ' + count((r) => r.paperCount > 0) + '/' + topicCount + ' topics had an app-screened close paper. ' +
     allPaperSamples.filter((x) => x === 1).length + '/' + allPaperSamples.length + ' sampled titles and abstracts covered every predeclared facet.',
   '- Gap discovery: **' + metric('gapScore') + '/10**. ' + count((r) => r.gapCount > 0) +
-    '/100 topics surfaced an excerpt-linked candidate or study question from the deterministic abstract pipeline.',
+    '/' + topicCount + ' topics surfaced an excerpt-linked candidate or study question from the deterministic abstract pipeline.',
   '- Comparison: **' + metric('compareScore') + '/10**. ' + count((r) => r.pickedPapers.length >= 2 &&
-    r.pickedPapers.every(({ fields }) => fields.length > 0)) + '/100 topics had two selected papers with at least one linked comparison field each.',
+    r.pickedPapers.every(({ fields }) => fields.length > 0)) + '/' + topicCount + ' topics had two selected papers with at least one linked comparison field each.',
   '- Dataset discovery: **' + metric('datasetScore') + '/10**. ' + count((r) => r.datasetCount > 0) +
-    '/100 topics had an app-screened close dataset. ' + allDatasetSamples.filter((x) => x === 1).length + '/' +
+    '/' + topicCount + ' topics had an app-screened close dataset. ' + allDatasetSamples.filter((x) => x === 1).length + '/' +
     allDatasetSamples.length + ' sampled dataset records covered every predeclared facet.',
-  '- No provider completed successfully in ' + count((r) => !serviceResponded(literatureStatuses(r))) +
+  '- No provider returned a completed or partial response in ' + count((r) => !serviceResponded(literatureStatuses(r))) +
     ' literature cases and ' + count((r) => !serviceResponded(r.datasets.statuses ?? [])) + ' dataset cases.',
   '- ' + (results.length - uninterrupted.length) + ' cases exceeded 60s by audit wall clock. They remain in the ratings. ' +
     'Across the ' + uninterrupted.length + ' cases lasting at most 60s, average overall score was ' +
     show(average(uninterrupted.map(({ total }) => total))) + '/10 and median elapsed time was ' + show(quantile(.5)) +
-    's. The capture contained large host timing interruptions, so a product tail-latency figure is not reported.', '',
+    's. These are audit timings. They do not establish production tail latency.', '',
   '## Evidence and metadata checks', '',
   '| Check | Count |',
   '|---|---:|',
@@ -190,11 +194,11 @@ const lines = [
   '| Sampled dataset records with explicit open-access metadata | ' + ratio(datasetSamples, (item) => item.accessStatus === 'open') + ' |',
   '| Sampled dataset records with a file link | ' + ratio(datasetSamples, (item) => item.downloadUrls?.some(url)) + ' |', '',
   '## Method and limitations', '',
-  'One live run of 100 predeclared topic strings. These span agriculture, climate, engineering, learning, public services, computing, health services, and humanities. The run called the application’s retrieval services, with four topics in flight, no retries, six-second provider timeouts, a 16-second literature deadline, up to ten records per provider, and up to two gap-search variants. Datasets use the first catalog page. The 100 cases ran through service code rather than 100 individual browser interactions.', '',
+  `One live run of ${topicCount} predeclared topic strings through the application’s retrieval services. Four topics were in flight, with retries disabled, six-second provider timeouts, a 16-second literature deadline, and up to ten records per primary provider call. Dataset scoring uses the first catalog page. Browser observations are reported separately.`, '',
   'All scores are out of 10. A missing result occupies an empty sample slot and earns zero for that slot. Results are scored by an independent, predeclared vocabulary checklist, not by the app’s relevance score. Prefix matching and known synonyms reduce exact-word bias but can miss paraphrases, translations and contextual drift. A source URL gets credit for valid format. The scan does not verify every linked page, study quality, statistical conclusion, or whether a gap is novel.', '',
   '- Papers use the first three distinct close results. Each record gets up to 7 points for facet coverage and up to 1.5 each for a source URL and an abstract, with credit scaled by facet coverage.',
   '- Datasets use the first three distinct close results. Each record gets up to 7 points for facet coverage, 2 for a URL, and 1 for declared license metadata, with credit scaled by facet coverage.',
-  '- Gaps use the first three candidates or questions that have a linked excerpt in the app’s abstract analysis. Each gets up to 4 points for topic coverage in the title and supporting excerpt, 2 for links, 2 for multiple sources, and 2 for explicit author support, a linked conflict, or a clearly labelled study question. Licensed full text and live Ollama synthesis are sampled separately in the browser and do not count toward these 100 scores.',
+  '- Gaps use the first three candidates or questions that have a linked excerpt in the app’s abstract analysis. Each gets up to 4 points for topic coverage in the title and supporting excerpt, 2 for links, 2 for multiple sources, and 2 for explicit author support, a linked conflict, or a clearly labelled study question. Licensed full text and live Ollama synthesis are sampled separately in the browser.',
   '- Comparison inspects two distinct close papers, using the app’s evidence-based selection. Each gets up to 8 points for linked Methodology, Findings and Limitations fields and 2 for a paper URL, with credit scaled by facet coverage.',
   '- Overall result weights are 40% papers, 25% gaps, 15% comparison and 20% datasets. Scores are useful as coverage indicators for this case set. They do not establish unbiased retrieval or market readiness.', '',
   '## Topic-by-topic ratings', '',
@@ -245,6 +249,6 @@ if (baseline) {
   }
   lines.push('');
 }
-const output = process.argv[3] ?? 'docs/SENIOR_QA_100_TOPICS.md';
+const output = process.argv[3] ?? 'backend/.local-data/quality-audit-latest.md';
 writeFileSync(output, lines.join('\n'), 'utf8');
 console.log(lines.slice(0, 11).join('\n'));

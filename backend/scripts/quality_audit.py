@@ -16,6 +16,7 @@ from app.services.dedup import normalize_title
 from app.services.orchestrator import run_literature_search
 from app.services.relevance import score_relevance
 from scripts.research_benchmark import CASES
+from scripts.generalization_cases import CONFIRMATION, DEVELOPMENT, UNSEEN
 
 # Each row is a topic followed by required facet groups. Pipes mark alternative wording.
 ADDITIONAL = """
@@ -100,11 +101,14 @@ def result(value):
     return value.model_dump(mode="json", by_alias=True)
 
 
-async def audit(output_path: Path) -> None:
-    topics = CASES + tuple((topic, tuple(facets)) for topic, *facets in (
+async def audit(output_path: Path, cohort: str) -> None:
+    regression = CASES + tuple((topic, tuple(facets)) for topic, *facets in (
         line.split(";") for line in ADDITIONAL.strip().splitlines()
     ))
-    assert len(topics) == len({topic for topic, _ in topics}) == 100
+    cohorts = {"regression": regression, "development": DEVELOPMENT, "unseen": UNSEEN, "confirmation": CONFIRMATION}
+    topics = cohorts[cohort]
+    all_topics = [topic.casefold() for group in cohorts.values() for topic, _ in group]
+    assert len(regression) == 100 and len(all_topics) == len(set(all_topics))
     output_path.parent.mkdir(exist_ok=True)
     settings = replace(get_settings(), frontend_dir=None, provider_max_retries=0,
                        provider_timeout_seconds=6, search_deadline_seconds=16, queries_per_provider=2)
@@ -126,10 +130,11 @@ async def audit(output_path: Path) -> None:
                         return_exceptions=True,
                     )
                 row = {"index": index, "topic": topic, "facets": facets, "seconds": round(monotonic() - start, 2),
+                       "cohort": cohort, "totalCases": len(topics),
                        "literature": result(literature), "datasets": result(datasets)}
                 output.write(json.dumps(row, ensure_ascii=False) + "\n")
                 output.flush()
-                print(f"{index:03}/100 · {row['seconds']:>5.1f}s · {topic}", flush=True)
+                print(f"{index:03}/{len(topics)} · {row['seconds']:>5.1f}s · {topic}", flush=True)
 
         await asyncio.gather(*(run(index, topic, facets) for index, (topic, facets) in enumerate(topics, 1)))
     print(f"Completed {len(topics)} cases in {monotonic() - started:.0f}s: {output_path}", flush=True)
@@ -161,8 +166,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Capture the 100-topic live research benchmark.")
     parser.add_argument("--output", type=Path, default=OUTPUT)
     parser.add_argument("--rerank", type=Path, help="Re-score a captured corpus offline and save a separate file.")
+    parser.add_argument("--cohort", choices=("regression", "development", "unseen", "confirmation"), default="regression")
     args = parser.parse_args()
     if args.rerank:
         rerank_capture(args.rerank, args.output)
     else:
-        asyncio.run(audit(args.output))
+        asyncio.run(audit(args.output, args.cohort))
