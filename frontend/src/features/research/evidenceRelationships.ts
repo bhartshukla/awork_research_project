@@ -1,5 +1,5 @@
-import { externalUrl } from './components/analysisHelpers';
-import type { CorpusPaper, EvidenceRecord, ResearchGapRecord } from './session/types';
+import { classifyAuthorExcerpt, comparableLimitation, gapKey, hasCompatibleReportedContext, hasDirectTopicSupport, measurementClaim, normalizedClaim, publicationIdentity, traceEvidence, uncertainRelationship, type EvidenceContext } from './gapEvidence';
+import type { EvidenceRecord, ResearchGapRecord } from './session/types';
 
 const generic = new Set('about across after also among analysis another authors before between could current data described despite different does each evidence findings further have include including investigate larger limited limitation limitations many may method methods might more must need needed only other paper participants population present remain remains research results same sample samples should studies study tested testing this those through unclear unknown using validation were whether which within work would'.split(' '));
 
@@ -9,45 +9,51 @@ export function evidenceTerms(value: string) {
     .map((term) => term.length > 5 && !/(?:sis|ss|us)$/.test(term) ? term.replace(/s$/, '') : term);
 }
 
-function independentStudy(item: EvidenceRecord, papers: Map<string, CorpusPaper>) {
-  if (item.publicationFamilyId) return item.publicationFamilyId;
-  const paper = papers.get(item.paperId);
-  return paper?.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim() || item.doi || item.paperId;
-}
-
-export function recurringLimitations(papers: CorpusPaper[], evidence: EvidenceRecord[], topic: string): ResearchGapRecord[] {
-  const index = new Map(papers.map((paper) => [paper.id, paper]));
-  const topicTerms = new Set(evidenceTerms(topic));
-  const groups = new Map<string, Map<string, EvidenceRecord>>();
-  for (const item of evidence) {
-    if (!item.claimType.startsWith('Author-reported ') || !item.excerpt || !externalUrl(item.sourceUrl)) continue;
-    const terms = evidenceTerms(item.excerpt);
-    const study = independentStudy(item, index);
-    for (let position = 1; position < terms.length; position++) {
-      if (topicTerms.has(terms[position - 1]) && topicTerms.has(terms[position])) continue;
-      const phrase = `${terms[position - 1]} ${terms[position]}`;
-      const sources = groups.get(phrase) ?? new Map<string, EvidenceRecord>();
-      const sameExcerpt = [...sources.values()].some((prior) =>
-        prior.excerpt?.toLowerCase() === item.excerpt?.toLowerCase() ||
-        (prior.doi && item.doi && prior.doi.toLowerCase() === item.doi.toLowerCase()));
-      if (!sameExcerpt && !sources.has(study)) sources.set(study, item);
-      groups.set(phrase, sources);
+export function recurringLimitations(context: EvidenceContext, evidence: EvidenceRecord[]): ResearchGapRecord[] {
+  const groups = new Map<string, { source: EvidenceRecord; dimensions: Record<string, string> }[]>();
+  const counterExamples = new Map<string, EvidenceRecord[]>();
+  for (const source of evidence) {
+    if (!traceEvidence(source, context) || !hasDirectTopicSupport(source, context)) continue;
+    if (source.claimType === 'Methodology' || source.claimType === 'Findings') {
+      const measurement = measurementClaim(source, false);
+      if (measurement) {
+        const key = JSON.stringify(measurement);
+        counterExamples.set(key, [...(counterExamples.get(key) ?? []), source]);
+      }
     }
+    if (classifyAuthorExcerpt(source) !== 'author_limitation') continue;
+    const dimensions = comparableLimitation(source);
+    if (!dimensions) continue;
+    const key = JSON.stringify(dimensions);
+    const group = groups.get(key) ?? [];
+    group.push({ source, dimensions });
+    groups.set(key, group);
   }
-  const signatures = new Set<string>();
-  return [...groups].filter(([, sources]) => sources.size >= 2)
-    .sort((a, b) => b[1].size - a[1].size)
-    .flatMap(([phrase, sources]) => {
-      const ids = [...sources.values()].map(({ id }) => id);
-      const signature = [...ids].sort().join('|');
-      if (signatures.has(signature)) return [];
-      signatures.add(signature);
-      return [{
-        id: `recurring-limitation:${phrase}`,
-        title: `Recurring concern involving ${phrase}`,
-        category: 'Cross-Study Research Gap',
-        description: 'Distinct study records report limitations or follow-up needs that share this research term. Compare the scope and meaning of the excerpts before treating them as the same gap.',
-        evidenceIds: ids, status: 'source_linked',
-      }];
-    }).slice(0, 12);
+  const results: ResearchGapRecord[] = [];
+  for (const [key, group] of groups) {
+    const selected: EvidenceRecord[] = [];
+    for (const { source } of group) {
+      if (selected.some(previous => {
+        const first = context.papers.get(previous.paperId)!;
+        const second = context.papers.get(source.paperId)!;
+        return publicationIdentity(previous, context) === publicationIdentity(source, context) ||
+          normalizedClaim(previous.excerpt!) === normalizedClaim(source.excerpt!) ||
+          Boolean(uncertainRelationship(first, second)) ||
+          !hasCompatibleReportedContext(first, second, context);
+      })) continue;
+      selected.push(source);
+    }
+    if (selected.length < 2) continue;
+    const { dimensions } = group[0];
+    const compared = (counterExamples.get(key) ?? []).filter(counter => selected.some(source =>
+      hasCompatibleReportedContext(context.papers.get(source.paperId)!, context.papers.get(counter.paperId)!, context)));
+    results.push({
+      id: 'scoped-pattern:' + gapKey(key), title: 'Repeated limitation involving ' + dimensions.target,
+      category: 'Corroborated limitations', origin: 'corpus_pattern', topic: context.corpus?.input.topic,
+      description: 'The excerpts report the same omitted action, target and stated conditions. This is a pattern in the retrieved publications. Study independence still needs verification.',
+      dimensions, evidenceIds: selected.map(({ id }) => id),
+      counterEvidenceIds: [...new Set(compared.map(({ id }) => id))], status: 'source_linked',
+    });
+  }
+  return results.slice(0, 24);
 }

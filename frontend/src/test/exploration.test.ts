@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { answerFromSession, assistantIntent } from '../features/research/assistant';
 
 import { currentDatasets, mergeDatasetResults } from '../features/research/datasetResults';
+import { createEvidenceContext } from '../features/research/gapEvidence';
+import { makeCorpus } from './fixtures/literature';
 import { describeGap } from '../features/research/gapPresentation';
 import { mergeStudyQuestions } from '../features/research/sourceReview';
 import { createSessionFromInput } from '../features/research/session/sessionFactory';
@@ -28,51 +30,71 @@ function dataset(id: string): DatasetRecord {
 }
 
 function evidence(id: string, paperId: string, sourceUrl = 'https://example.org/paper'): EvidenceRecord {
-  return { id, paperId, sourceUrl, provider: 'openalex', doi: null, locator: null, section: 'Abstract',
-    claimType: 'Author-reported limitation',
-    excerpt: 'Future work requires a longitudinal study.', accessLevel: 'abstract', validationStatus: 'source_linked' };
+  return { id, paperId, sourceUrl, provider: 'openalex', doi: null, locator: 'Abstract', section: 'Abstract',
+    claimType: 'Author-reported limitation', excerpt: 'We did not measure pedestrian air temperature in residential streets.',
+    accessLevel: 'abstract', validationStatus: 'source_linked' };
+}
+
+function sourcedCorpus(items: EvidenceRecord[]) {
+  const base = makeCorpus();
+  return { ...base, papers: [...new Map(items.map(item => [item.paperId, item])).values()].map((item, index) => {
+    const paper = base.papers[index];
+    const record = paper.providerRecords[0];
+    return { ...paper, id: item.paperId, doi: item.doi, abstract: item.excerpt,
+      providerRecords: [{ ...record, provider: 'openalex' as const, landingPageUrl: item.sourceUrl, abstract: item.excerpt }] };
+  }) };
 }
 
 describe('gap presentation', () => {
   const gap: ResearchGapRecord = { id: 'gap', evidenceIds: ['one', 'two', 'three', 'invalid'],
     title: 'Repeated measurements', description: 'The authors flag longitudinal coverage.',
-    category: 'Methodological Gap', status: 'source_linked' };
+    category: 'Methodological Gap', status: 'source_linked', origin: 'author_limitation' };
 
-  it('counts distinct linked studies and excludes rejected excerpts and unsafe links', () => {
+  it('counts traceable publication records separately from excerpts and excludes rejected or unsafe sources', () => {
     const first = evidence('one', 'paper-1');
     const duplicate = evidence('two', 'paper-1');
     const second = evidence('three', 'paper-2');
     const invalid = evidence('invalid', 'paper-3', 'javascript:alert(1)');
-    const partial = describeGap(gap, [first, duplicate, { ...second, validationStatus: 'rejected' }, invalid]);
-    expect(partial).toMatchObject({ main: false, difficulty: 'Hard', studies: [first] });
-    expect(describeGap(gap, [first, duplicate, second, invalid])).toMatchObject({ main: true, studies: [first, second] });
+    const context = createEvidenceContext(sourcedCorpus([first, second, invalid]));
+    const partial = describeGap(gap, [first, duplicate, { ...second, validationStatus: 'rejected' }, invalid], context);
+    expect(partial).toMatchObject({ main: false, studies: [first], support: [first, duplicate], publicationCount: 1 });
+    expect(describeGap(gap, [first, duplicate, second, invalid], context)).toMatchObject({
+      main: false, studies: [first, second], publicationCount: 2, independence: expect.stringContaining('unknown'),
+    });
   });
 
-  it('counts multiple copies of a DOI as one study', () => {
+  it('does not count bibliographic copies of a DOI as corroboration', () => {
     const first = { ...evidence('one', 'abstract'), doi: '10.1000/article' };
-    const second = { ...evidence('two', 'repository-record'), doi: 'https://doi.org/10.1000/ARTICLE' };
-    expect(describeGap(gap, [first, second])).toMatchObject({ main: false, studies: [first] });
+    const second = { ...evidence('two', 'repository-record'), doi: '10.1000/ARTICLE' };
+    const context = createEvidenceContext(sourcedCorpus([first, second]));
+    expect(describeGap(gap, [first, second], context)).toMatchObject({ main: false, studies: [first] });
   });
 
-  it('keeps a conflicting claim partial even with two supporters', () => {
-    const counter = evidence('counter', 'paper-3');
-    const detail = describeGap({ ...gap, counterEvidenceIds: [counter.id] }, [
-      evidence('one', 'paper-1'), evidence('two', 'paper-2'), counter,
-    ]);
-    expect(detail).toMatchObject({ main: false, conflicting: true, opposing: [counter] });
-  });
-
-  it('keeps source-linked model questions separate and drops questions with missing or rejected evidence', () => {
+  it('prevents a counter-excerpt from also being used as support', () => {
     const first = evidence('one', 'paper-1');
-    const second = evidence('two', 'paper-2');
-    const session = { ...createSessionFromInput({ topic: 'Tree shade and heat' }, now), evidence: [first, second] };
-    const question = { ...gap, id: 'model-question:one-two', evidenceIds: ['one', 'two'] };
+    const counter = evidence('two', 'paper-2');
+    const context = createEvidenceContext(sourcedCorpus([first, counter]));
+    const detail = describeGap({ ...gap, counterEvidenceIds: [counter.id] }, [first, counter], context);
+    expect(detail).toMatchObject({ main: false, confirmable: false, support: [first], opposing: [counter] });
+  });
+
+  it('keeps sourced model suggestions separate and rejects missing, stale or rejected citations', () => {
+    const first = evidence('one', 'paper-1');
+    const second = { ...evidence('two', 'paper-2'),
+      excerpt: 'We did not measure pedestrian air temperature under tree shade in residential streets.' };
+    const session = { ...createSessionFromInput({ topic: 'Tree shade and heat' }, now),
+      corpus: sourcedCorpus([first, second]), evidence: [first, second] };
+    const question: ResearchGapRecord = { ...gap, id: 'model-question:one-two', evidenceIds: ['one', 'two'],
+      proposedBy: 'model', origin: 'ai_question', topic: session.input.topic,
+      title: 'How does tree shade affect pedestrian air temperature in residential streets?' };
+    const context = createEvidenceContext(session.corpus);
     expect(mergeStudyQuestions(session, [question, question])).toEqual([question]);
-    expect(describeGap(question, session.evidence)).toMatchObject({ question: true, main: false, studies: [first, second] });
+    expect(describeGap(question, session.evidence, context)).toMatchObject({ question: true, main: false, studies: [first, second] });
     const rejected = { ...session, evidence: [first, { ...second, validationStatus: 'rejected' as const }] };
     expect(mergeStudyQuestions(rejected, [question])).toEqual([]);
-    expect(describeGap(question, rejected.evidence).studies).toEqual([]);
+    expect(describeGap(question, rejected.evidence, context).studies).toEqual([]);
     expect(mergeStudyQuestions(session, [{ ...question, evidenceIds: ['one', 'missing'] }])).toEqual([]);
+    expect(mergeStudyQuestions({ ...session, evidence: [first, { ...second, excerpt: 'We did not measure pedestrian air temperature in transit tunnels.' }] }, [question])).toEqual([]);
   });
 });
 

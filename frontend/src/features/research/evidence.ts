@@ -1,9 +1,10 @@
 import { topicPapers } from './session/topicResults';
-import { publicationFamilies } from './session/corpusMerge';
+import { createEvidenceContext, sourceSectionMarkers } from './gapEvidence';
+import { buildResearchGaps } from './gapReasoning';
 import { externalUrl } from './components/analysisHelpers';
-import { evidenceTerms, recurringLimitations } from './evidenceRelationships';
+import { evidenceTerms } from './evidenceRelationships';
 import type {
-  CorpusPaper, EvidenceRecord, OpenText, PaperIntelligenceRecord, QueryPlan, ResearchCorpus, ResearchGapRecord,
+  CorpusPaper, EvidenceRecord, OpenText, PaperIntelligenceRecord, QueryPlan, ResearchCorpus,
 } from './session/types';
 
 export const COMPARISON_FIELDS = [
@@ -44,38 +45,8 @@ const multilingualSignals: Record<string, RegExp> = {
   'Future work': /(?:se necesitan más (?:estudios|investigaciones)|des études supplémentaires sont nécessaires)/iu,
 };
 
-const gapCategories: [string, RegExp][] = [
-  ['Geographical Gap', /\b(?:countr(?:y|ies)|geograph\w*|region(?:al|s)?|location|single cent(?:er|re))\b/i],
-  ['Population Gap', /\b(?:population|participants?|age group|demograph\w*|sample size)\b/i],
-  ['Data Gap', /\b(?:data ?sets?|missing data|data (?:availability|quality|access))\b/i],
-  ['Methodological Gap', /\b(?:methods?|methodolog\w*|design|validation|measurements?|bias|cross-sectional)\b/i],
-  ['Theoretical Gap', /\b(?:theor\w*|conceptual framework)\b/i],
-  ['Contextual Gap', /\b(?:setting|context|environment)\b/i],
-  ['Implementation Gap', /\b(?:scale[- ]?up|industrial scale|pilot scale|economic feasibility|process costs?|edge devices?|on[- ]device|device heterogeneity)\b/i],
-];
-
-const topicGroups: [string, RegExp][] = [
-  ['Sample size', /\b(?:small sample|sample size|larger samples?)\b/i],
-  ['External validation', /\b(?:external validation|external cohorts?|independent validation)\b/i],
-  ['Geographic coverage', /\b(?:single cent(?:er|re)|multi(?:center|centre)|geographic(?:al)? coverage)\b/i],
-  ['Longer follow-up', /\b(?:follow-up|longitudinal)\b/i],
-  ['Dataset availability', /\b(?:data availability|limited data|larger data ?sets?)\b/i],
-];
-
-const corroborationThemes: [string, RegExp][] = [
-  ['Process costs and economic feasibility', /\b(?:recycl\w* costs?|economic feasibility of recycl\w*|high process costs?)\b/i],
-  ['Performance beyond laboratory conditions', /\b(?:laboratory[- ]scale|industrial[- ]scale validation|pilot[- ]scale trials?)\b/i],
-  ['Geographic transferability', /\b(?:limited to (?:a |one |single )?(?:sites?|cit(?:y|ies)|region|country)|single[- ]site studies)\b/i],
-  ['Performance on independent data', /\b(?:validation on independent data|validat\w* on external (?:data|cohorts?)|generaliz\w* (?:across|to) unseen (?:sites|datasets|populations))\b/i],
-  ['Long-term outcomes', /\b(?:long[- ]term effects?|long[- ]term outcomes?)\b/i],
-  ['Causal effects', /\b(?:causal effects?|causal inference|establish causality|determine causality|causal relationships?)\b/i],
-  ['Coverage of underrepresented groups', /\b(?:underrepresented (?:groups|populations)|underrepresentation of|limited representation of|lack of diversity in (?:participants|samples))\b/i],
-  ['On-device energy measurement', /\b(?:power consumption|energy (?:consumption|measurement|use)|battery (?:life|drain))\b/i],
-  ['Performance across devices', /\b(?:device heterogeneity|(?:across|on) (?:different|multiple|diverse|a range of) (?:edge |mobile )?(?:devices|hardware platforms))\b/i],
-];
-
 const explicitGap = {
-  Limitations: /\b(?:this (?:study|analysis|review) (?:is on|used|was conducted at) (?:a )?laboratory scale|(?:we|(?:our|this|the present) (?:study|review|analysis|evaluation|benchmark)) (?:did not|could not|does not) (?:include|examine|evaluate|assess|account for|measure|test))\b/i,
+  Limitations: /\b(?:this (?:study|analysis|review) (?:is on|used|was conducted at) (?:a )?laboratory scale|(?:we|(?:our|this|the present) (?:study|review|analysis|evaluation|benchmark)) (?:did not|could not|does not) (?:include|examine|evaluate|assess|account for|measure|quantify|record|monitor|validate|test))\b/i,
   'Future work': /\b(?:(?:future directions|future perspectives|future research priorities) include|(?:requires?|needs?) (?:additional|further|future) (?:validation|evaluation|testing)|(?:there is a need|we need) to (?:critically )?(?:investigate|validate|examine|quantify|evaluate|assess))\b/i,
   'Open question': /\b(?:uncertaint(?:y|ies) (?:about|persist regarding|remain regarding)|(?:most|previous|existing) studies (?:are |were )?limited to|(?:little|limited) attention (?:has been|was) (?:given|paid) to|(?:has|have) received limited attention|(?:there are|evidence points to) knowledge gaps? (?:on|in|about|regarding)|(?:the review|this study) (?:highlights?|identifies?) (?:key |multifaceted |major )?challenges in)\b/i,
 };
@@ -136,8 +107,7 @@ export function isHeadingFragment(excerpt: string | null): boolean {
 }
 
 function abstractSentences(abstract: string) {
-  const sections = /\b(Background|Introduction|Objective|Aims|Methods|Materials and Methods|Results|Findings|Conclusions?|Limitations?|Future Work|Future Research|Objectifs?|Objetivos?|M[ée]thodes|M[ée]todos|R[ée]sultats|Resultados|Conclusiones)\s*:\s*/giu;
-  const markers = [...abstract.matchAll(sections)];
+  const markers = [...abstract.matchAll(sourceSectionMarkers)];
   const regions = markers.map((marker, index) => ({
     label: marker[1],
     body: abstract.slice(marker.index + marker[0].length, markers[index + 1]?.index ?? abstract.length),
@@ -191,8 +161,8 @@ function sectionMatches(field: string, label: string): boolean {
 export function analyzeCorpus(corpus: ResearchCorpus, openTexts: Record<string, OpenText> = {}) {
   const evidence: EvidenceRecord[] = [];
   const paperIntelligence: PaperIntelligenceRecord[] = [];
-  const candidates = new Map<string, ResearchGapRecord>();
-  const families = publicationFamilies(corpus.papers);
+  const context = createEvidenceContext(corpus, openTexts);
+  const { families } = context;
   for (const paper of topicPapers(corpus)) {
     const profile: PaperIntelligenceRecord = { paperId: paper.id, fields: {}, evidenceIds: [] };
     paperIntelligence.push(profile);
@@ -208,7 +178,7 @@ export function analyzeCorpus(corpus: ResearchCorpus, openTexts: Record<string, 
       attestedPrefix?.slice(0, completeSentence + 1);
     const abstractUrl = [provider?.landingPageUrl, provider?.recordUrl, provider?.doi && `https://doi.org/${provider.doi}`]
       .map(externalUrl).find(Boolean);
-    const openText = openTexts[paper.id];
+    const openText = context.validatedDocuments.get(paper.id);
     const sources = [
       ...(abstract && provider && abstractUrl ? [{
         text: abstract, title: 'Abstract', url: abstractUrl, provider: provider.provider,
@@ -218,14 +188,13 @@ export function analyzeCorpus(corpus: ResearchCorpus, openTexts: Record<string, 
       ...(openText?.sections.map(({ title, text }) => ({
         text, title, url: openText.sourceUrl,
         provider: openText.sourceUrl.startsWith('https://pmc.ncbi.nlm.nih.gov/') ? 'pubmed_central' : 'europe_pmc',
-        sourceId: openText.pmcid, retrievedAt: undefined,
+        sourceId: openText.pmcid, retrievedAt: openText.retrievedAt,
         accessLevel: 'partial' as const, licenseUrl: openText.licenseUrl,
       })) ?? []),
     ];
     const sentences = sources.flatMap((source) =>
       abstractSentences(source.text).map((item) => ({ ...source, ...item }))
     );
-    const gapExcerpts = new Set<string>();
     for (const [field, pattern] of Object.entries(patterns)) {
       const maximum = field === 'Limitations' || field === 'Future work' ? 4 : 2;
       const matching = sentences.filter(({ excerpt, label, title }) => {
@@ -254,84 +223,8 @@ export function analyzeCorpus(corpus: ResearchCorpus, openTexts: Record<string, 
           accessLevel, claimType, validationStatus: url ? 'source_linked' : 'retrieved',
         });
         profile.evidenceIds.push(id);
-        if (field !== 'Limitations' && field !== 'Future work' && field !== 'Open question') continue;
-        if (/^(?:this study has (?:several|some) limitations|several limitations should be considered)\b/i.test(excerpt) &&
-          !/[:;]/.test(excerpt)) continue;
-        const excerptKey = excerpt.toLowerCase().replace(/\s+/g, ' ').trim();
-        if (gapExcerpts.has(excerptKey)) continue;
-        gapExcerpts.add(excerptKey);
-        // Leave established keys intact for previously saved gaps.
-        const corroboration = corroborationThemes.find(([, expression]) => expression.test(excerpt))?.[0];
-        const theme = corroboration ?? topicGroups.find(([, expression]) => expression.test(excerpt))?.[0];
-        const category = gapCategories.find(([, expression]) => expression.test(excerpt))?.[0] ?? 'Empirical Gap';
-        const gapId = corroboration ? `corroboration:${corroboration}` : theme ? `${claimType}:${theme}` : id;
-        const existing = candidates.get(gapId);
-        if (existing) existing.evidenceIds.push(id);
-        else candidates.set(gapId, {
-          id: gapId, title: theme ? `Potential gap in ${theme.toLowerCase()}` : `${claimType} in ${paper.title}`,
-          category, description: theme
-            ? `The cited authors flag ${theme.toLowerCase()} in the accompanying excerpts.`
-            : excerpt,
-          evidenceIds: [id], status: 'source_linked',
-        });
       }
     }
   }
-  const association = /^([a-z][^.,;:]{3,72}?) (?:was|were) (not )?associated with ([a-z][^.,;:]{3,72})[.]?$/i;
-  const associations = new Map<string, { positive: EvidenceRecord[]; negative: EvidenceRecord[] }>();
-  const variableName = (value: string) => value.toLowerCase().trim().replace(/^(?:a|an|the) /, '');
-  for (const item of evidence) {
-    if (item.claimType !== 'Findings' || !item.excerpt || !item.sourceUrl) continue;
-    const match = association.exec(item.excerpt);
-    if (!match) continue;
-    const subject = variableName(match[1]);
-    const outcome = variableName(match[3]);
-    if (['we', 'it', 'this', 'that', 'they', 'these', 'those'].some((word) => subject === word || outcome === word)
-      || /\b(?:our|their|this|these|those|its|it|they|them)\b/.test(`${subject} ${outcome}`)) continue;
-    const key = `${subject} / ${outcome}`;
-    const group = associations.get(key) ?? { positive: [], negative: [] };
-    group[match[2] ? 'negative' : 'positive'].push(item);
-    associations.set(key, group);
-  }
-  for (const [key, { positive, negative }] of associations) {
-    if (!positive.some((item) => negative.some(({ paperId }) => item.paperId !== paperId))) continue;
-    const id = `association:${key}`;
-    candidates.set(id, {
-      id, title: `Potential disagreement on ${key}`, category: 'Research Contradiction',
-      description: 'Abstract or full-text excerpts describe the same named association with opposite wording. Review study populations, designs, adjustments and statistical uncertainty before interpreting the difference.',
-      status: 'source_linked', evidenceIds: positive.map(({ id }) => id),
-      counterEvidenceIds: negative.map(({ id }) => id),
-    });
-  }
-
-  const designs = ['cross-sectional', 'case-control', 'cohort study', 'randomized controlled trial',
-    'randomised controlled trial', 'longitudinal study', 'systematic review', 'meta-analysis'];
-  const designEvidence = evidence.filter(({ claimType, sourceUrl }) => claimType === 'Study design' && sourceUrl);
-  const designCoverage = new Set(designEvidence.map(({ paperId }) => paperId)).size;
-  if (designCoverage >= 6) {
-    for (const design of designs) {
-      const supporting = designEvidence.filter(({ excerpt }) => excerpt?.toLowerCase().includes(design));
-      if (new Set(supporting.map(({ paperId }) => paperId)).size !== 1) continue;
-      const id = `design-coverage:${design}`;
-      candidates.set(id, {
-        id, title: `Limited extracted coverage of ${design} designs`, category: 'Methodological Gap',
-        description: `One of ${designCoverage} papers with linked study-design excerpts explicitly mentioned ${design}. This is an observed pattern in the extracted text. Check the complete articles and broaden the search before treating it as a research gap.`,
-        evidenceIds: supporting.map(({ id }) => id), status: 'source_linked',
-      });
-    }
-  }
-
-  const evidenceById = new Map(evidence.map((item) => [item.id, item]));
-  for (const recurring of recurringLimitations(corpus.papers, evidence, corpus.queryPlan.originalTopic)) {
-    const ids = new Set(recurring.evidenceIds);
-    if (![...candidates.values()].some((gap) => [...ids].every((id) => gap.evidenceIds.includes(id)))) {
-      candidates.set(recurring.id, recurring);
-    }
-  }
-  const countPapers = (gap: ResearchGapRecord) => new Set([...gap.evidenceIds, ...(gap.counterEvidenceIds ?? [])].map((id) => evidenceById.get(id)?.paperId)).size;
-  const gaps = [...candidates.values()].sort((a, b) => countPapers(b) - countPapers(a));
-  for (const gap of gaps) {
-    if (gap.evidenceIds.every((id) => !evidenceById.get(id)?.sourceUrl)) gap.status = 'retrieved';
-  }
-  return { evidence, paperIntelligence, gaps };
+  return { evidence, paperIntelligence, gaps: buildResearchGaps(context, evidence) };
 }

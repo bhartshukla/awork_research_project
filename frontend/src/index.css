@@ -376,4 +376,8 @@ body { background: rgb(var(--color-surface)); }
 .gap-results > li + li { border-top: 1px solid rgb(var(--color-line)); }
 .gap-result-header { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: var(--space-2) var(--space-4); }
 .gap-result-header h3 { font-size: 1.1rem; overflow-wrap: anywhere; }
+.gap-filters .field-input:focus-visible, .gap-results .field-input:focus-visible {
+  outline: 2px solid rgb(var(--color-focus));
+  outline-offset: 2px;
+}
 .gap-coverage meter { accent-color: rgb(var(--color-primary)); }

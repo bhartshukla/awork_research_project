@@ -5,5 +5,5 @@ export async function fetchOpenText(pmcid: string, signal: AbortSignal, timeoutM
   const { body } = await requestJson(`/api/v1/papers/open-text/${encodeURIComponent(pmcid)}`, { method: 'GET', signal, timeoutMs });
   const document = readOpenText(body);
   if (!document || document.pmcid !== pmcid) throw new Error('The open-text record could not be validated.');
-  return document;
+  return { ...document, retrievedAt: new Date().toISOString() };
 }

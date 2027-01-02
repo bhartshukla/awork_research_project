@@ -299,6 +299,7 @@ export interface ProviderStatus {
   queriesExecuted: string[];
   rateLimited: boolean;
   retryAfterSeconds: number | null;
+  errorCode?: string;
   startedAt: string | null;
   finishedAt: string | null;
   durationMs: number | null;
@@ -385,6 +386,7 @@ export interface OpenText {
   pmcid: string;
   sourceUrl: string;
   licenseUrl: string;
+  retrievedAt?: string;
   sections: { title: string; text: string }[];
 }
 
@@ -420,6 +422,31 @@ export interface ResearchGapRecord {
   status: string;
   evidenceIds: string[];
   counterEvidenceIds?: string[];
+  origin?: GapOrigin;
+  topic?: string;
+  dimensions?: Record<string, string>;
+  proposedBy?: 'model' | 'deterministic';
+  review?: GapReview;
+  superseded?: boolean;
+}
+
+export type GapOrigin = 'author_limitation' | 'author_future' | 'corpus_pattern' | 'inferred_opportunity' | 'ai_question';
+export type GapReviewState = 'under_review' | 'confirmed' | 'rejected';
+export interface GapReview {
+  state: GapReviewState;
+  notes: string;
+  updatedAt: string;
+  evidenceKey: string;
+  needsReview?: boolean;
+}
+
+export interface GapSearchCoverage {
+  searchedAt: string;
+  providers: ProviderStatus[];
+  licensedChecks: number;
+  licensedRetrieved: number;
+  unavailable: boolean;
+  warnings: string[];
 }
 
 export interface ComparisonReport {
@@ -503,6 +530,7 @@ export interface ResearchSession {
   paperIntelligence: PaperIntelligenceRecord[];
   openTexts?: Record<string, OpenText>;
   gaps: ResearchGapRecord[];
+  gapSearchCoverage?: GapSearchCoverage;
   comparisons: ComparisonReport[];
   datasets: DatasetRecord[];
   datasetSearch?: DatasetSearchState;

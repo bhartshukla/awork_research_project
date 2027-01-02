@@ -14,6 +14,7 @@ import {
   type DedupSummary,
   type EvidenceRecord,
   type GeneratedQuery,
+  type GapSearchCoverage,
   type MetadataConflict,
   type OpenAccessClaim,
   type OpenText,
@@ -577,6 +578,7 @@ export function readProviderStatus(value: unknown): ProviderStatus | null {
     queriesExecuted: stringArray(value.queriesExecuted),
     rateLimited: value.rateLimited === true,
     retryAfterSeconds: numberOrNull(value.retryAfterSeconds),
+    errorCode: typeof value.errorCode === 'string' ? value.errorCode : undefined,
     startedAt: nullableText(value.startedAt),
     finishedAt: nullableText(value.finishedAt),
     durationMs: numberOrNull(value.durationMs),
@@ -746,6 +748,8 @@ function readGaps(value: unknown): ResearchGapRecord[] {
   if (!Array.isArray(value)) return [];
   return value.filter(isRecord).flatMap((item) => {
     if (typeof item.id !== 'string' || typeof item.title !== 'string') return [];
+    const { origin, review, proposedBy } = item;
+    const state = isRecord(review) ? review.state : undefined;
     return [
       {
         id: item.id,
@@ -755,9 +759,31 @@ function readGaps(value: unknown): ResearchGapRecord[] {
         status: text(item.status, 'unknown'),
         evidenceIds: stringArray(item.evidenceIds),
         counterEvidenceIds: Array.isArray(item.counterEvidenceIds) ? stringArray(item.counterEvidenceIds) : undefined,
+        origin: origin === 'author_limitation' || origin === 'author_future' || origin === 'corpus_pattern' ||
+          origin === 'inferred_opportunity' || origin === 'ai_question' ? origin : undefined,
+        topic: typeof item.topic === 'string' ? item.topic : undefined,
+        dimensions: isRecord(item.dimensions) ? Object.fromEntries(Object.entries(item.dimensions)
+          .flatMap(([key, val]) => typeof val === 'string' ? [[key, val]] : [])) : undefined,
+        proposedBy: proposedBy === 'model' || proposedBy === 'deterministic' ? proposedBy : undefined,
+        superseded: item.superseded === true || undefined,
+        review: isRecord(review) && (state === 'confirmed' || state === 'under_review' || state === 'rejected')
+          ? { state, notes: text(review.notes).slice(0, 2000), updatedAt: text(review.updatedAt),
+            evidenceKey: text(review.evidenceKey), needsReview: typeof review.needsReview === 'boolean' ? review.needsReview : undefined }
+          : undefined,
       },
     ];
   });
+}
+
+function readGapCoverage(value: unknown): GapSearchCoverage | undefined {
+  if (!isRecord(value) || typeof value.searchedAt !== 'string') return undefined;
+  const providers = Array.isArray(value.providers) ? value.providers.flatMap(item => readProviderStatus(item) ?? []) : [];
+  return {
+    searchedAt: value.searchedAt, providers,
+    licensedChecks: numberOrNull(value.licensedChecks) ?? 0,
+    licensedRetrieved: numberOrNull(value.licensedRetrieved) ?? 0,
+    unavailable: value.unavailable === true, warnings: stringArray(value.warnings),
+  };
 }
 
 function readComparisons(value: unknown): ComparisonReport[] {
@@ -850,7 +876,8 @@ export function readOpenText(value: unknown): OpenText | undefined {
     isRecord(section) && typeof section.title === 'string' && typeof section.text === 'string'
       ? [{ title: section.title.slice(0, 150), text: section.text.slice(0, 4000) }] : []
   );
-  return sections.length ? { pmcid: value.pmcid, sourceUrl: value.sourceUrl, licenseUrl: value.licenseUrl, sections } : undefined;
+  return sections.length ? { pmcid: value.pmcid, sourceUrl: value.sourceUrl, licenseUrl: value.licenseUrl, sections,
+    ...(typeof value.retrievedAt === 'string' ? { retrievedAt: value.retrievedAt } : {}) } : undefined;
 }
 
 function readChat(value: unknown): ChatMessage[] {
@@ -923,6 +950,7 @@ export function migrateSession(raw: unknown): ResearchSession | null {
       return document && document.pmcid === paper.pmcid ? [[paper.id, document]] : [];
     })) : undefined,
     gaps: readGaps(raw.gaps),
+    gapSearchCoverage: readGapCoverage(raw.gapSearchCoverage),
     comparisons: readComparisons(raw.comparisons),
     datasets: readDatasets(raw.datasets),
     datasetSearch: readDatasetSearch(raw.datasetSearch),

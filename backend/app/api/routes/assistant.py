@@ -161,7 +161,7 @@ class OllamaEvidenceRanker:
                 return EvidenceSelection(status="unavailable")
 
     async def study_questions(self, query: StudyQuestionQuery) -> StudyQuestionResult:
-        if len({item.study for item in query.citations}) < 2:
+        if len({item.study for item in query.citations}) < 2 or len({item.id for item in query.citations}) != len(query.citations):
             return StudyQuestionResult(status="no_match")
         if self.slot.locked():
             return StudyQuestionResult(status="busy")
@@ -196,23 +196,27 @@ class OllamaEvidenceRanker:
 
         questions: list[StudyQuestion] = []
         seen: set[str] = set()
+        existing = {" ".join(value.split()).casefold() for value in query.existing_questions}
         latin_topic = all(not char.isalpha() or "LATIN" in unicodedata.name(char, "") for char in query.topic)
         for draft in parsed.questions:
             question = " ".join(draft.question.split())
             if (len(question) > 160 or not question.endswith("?") or question.count("?") != 1
                     or re.search(r"https?://|www\.|\bdoi\s*:|[<>]", question, re.I)
                     or re.search(r"\band (?:how|what|which|why|where|whether)\b", question, re.I)
+                    or re.search(r"\b(?:novel|unprecedented|for the first time|has been proven|nobody|no one|prove that)\b", question, re.I)
                     or (latin_topic and any(char.isalpha() and "LATIN" not in unicodedata.name(char, "") for char in question))
-                    or question.casefold() in seen):
+                    or question.casefold() in seen | existing):
                 continue
             if any(index < 1 or index > len(query.citations) for index in draft.indexes):
                 continue
             selected = {query.citations[index - 1].study: query.citations[index - 1].id for index in draft.indexes}
-            if len(selected) < 2 or len(set(selected.values())) < 2:
+            source_text = " ".join(query.citations[index - 1].excerpt for index in draft.indexes)
+            numbers = set(re.findall(r"\b\d+(?:\.\d+)?\b", f"{query.topic} {source_text}"))
+            if len(selected) != len(draft.indexes) or not set(re.findall(r"\b\d+(?:\.\d+)?\b", question)) <= numbers:
                 continue
             seen.add(question.casefold())
             questions.append(StudyQuestion(question=question, citation_ids=list(selected.values())))
-        return StudyQuestionResult(status="reviewed" if questions else "no_match", questions=questions)
+        return StudyQuestionResult(status="suggested" if questions else "no_match", questions=questions)
 
 
 @router.get("/assistant/status", response_model=AssistantStatus)
