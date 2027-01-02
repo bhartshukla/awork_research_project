@@ -48,4 +48,4 @@ $env:OLLAMA_NO_CLOUD = '1'
 
 The portable runtime and model stay in the project's ignored local data directory. Ollama initializes its own configuration in the Windows user profile.
 
-Run `python -m scripts.research_benchmark --focused --output .local-data/release-research-benchmark.md` from `backend` to check the 24 predeclared topics using the configured gap-search settings. Create `backend/.local-data` first if it does not exist. The [sample research benchmark](RESEARCH_BENCHMARK.md) shows how the report records provider coverage and ranked source links.
+For an optional release diagnostic, run `python -m scripts.research_benchmark --focused --output .local-data/release-research-benchmark.md` from `backend`. Use a fresh output name for each run. The script creates the output directory as needed. The [historical sample](../archive/RESEARCH_BENCHMARK.md) shows how this report records provider coverage and ranked source links.

@@ -108,6 +108,8 @@ def status(entries: list[dict], key: str) -> str:
 
 
 async def main(focused: bool, target: Path) -> None:
+    if target.exists():
+        raise FileExistsError(f"Choose a new report path: {target}")
     gate = asyncio.Semaphore(2)
     results = await asyncio.gather(*(run(topic, terms, gate, focused) for topic, terms in CASES))
     title_hits = sum(result[8] for result in results)
@@ -152,13 +154,19 @@ async def main(focused: bool, target: Path) -> None:
         if not close and datasets:
             blocks.append(f"- Leading broader dataset, excluded from the close set: {safe(datasets[0]['name'])}.")
         blocks.append("")
-    target.write_text("\n".join(blocks), encoding="utf-8")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with target.open("x", encoding="utf-8") as report:
+        report.write("\n".join(blocks))
     print(f"Report: {target}", flush=True)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--focused", action="store_true", help="Use the configured gap-search limits.")
-    parser.add_argument("--output", type=Path, default=Path(__file__).resolve().parents[2] / "docs" / "RESEARCH_BENCHMARK.md")
+    parser.add_argument(
+        "--output", type=Path,
+        default=Path(__file__).resolve().parents[1] / ".local-data" / "research-benchmark.md",
+        help="New report path. Defaults to backend/.local-data/research-benchmark.md.",
+    )
     options = parser.parse_args()
     asyncio.run(main(options.focused, options.output))

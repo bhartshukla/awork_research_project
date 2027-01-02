@@ -1,5 +1,3 @@
-import { useState } from 'react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Route, Routes, useLocation } from 'react-router-dom';
 
 import { ErrorBoundary } from './components/feedback/ErrorBoundary';
@@ -40,26 +38,12 @@ export function AppRoutes() {
 }
 
 export default function App() {
-  const [queryClient] = useState(
-    () =>
-      new QueryClient({
-        defaultOptions: {
-          queries: {
-            refetchOnWindowFocus: false,
-            retry: 1,
-          },
-        },
-      })
-  );
-
   return (
     <ErrorBoundary>
-      <QueryClientProvider client={queryClient}>
-        <SessionProvider>
-          <AppRoutes />
-          <ErrorBoundary region="Research assistant"><AssistantLauncher /></ErrorBoundary>
-        </SessionProvider>
-      </QueryClientProvider>
+      <SessionProvider>
+        <AppRoutes />
+        <ErrorBoundary region="Research assistant"><AssistantLauncher /></ErrorBoundary>
+      </SessionProvider>
     </ErrorBoundary>
   );
 }
