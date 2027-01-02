@@ -590,6 +590,20 @@ export function PaperDetailDialog({ paper, openText, onClose }: PaperDetailDialo
                 References: {paper.metrics.referenceCount ?? 'Not reported'}
               </Fact>
             </dl>
+            {!!paper.relationships?.length && <details className="see-more mt-3">
+              <summary>Publication and study links ({paper.relationships.length})</summary>
+              <ul className="mt-2 space-y-2 text-sm">
+                {paper.relationships.map((link, index) => <li key={index}>
+                  <p>{link.kind === 'publication_version' ? 'Provider-reported publication version'
+                    : link.kind === 'possible_publication_version' ? 'Possible publication version'
+                    : 'Possible shared study'}
+                  {link.relatedDoi && <> · <ExtLink href={doiUrl(link.relatedDoi)}>{link.relatedDoi}</ExtLink></>}</p>
+                  {link.sources.map((source, sourceIndex) => <p key={sourceIndex} className="text-muted">
+                    <ExtLink href={source.sourceUrl}>{providerLabel(source.provider)}</ExtLink> · {source.signal}
+                  </p>)}
+                </li>)}
+              </ul>
+            </details>}
             {conflicts.length > 0 ? (
               <div className="mt-3 space-y-2">
                 <p className="text-xs font-bold uppercase tracking-[0.08em] text-muted">

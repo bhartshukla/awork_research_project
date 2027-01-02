@@ -22,6 +22,7 @@ export type PersistenceErrorCode =
   | 'quota_exceeded'
   | 'storage_unavailable'
   | 'write_failed'
+  | 'write_conflict'
   | 'read_failed';
 
 export class PersistenceError extends Error {
@@ -43,35 +44,14 @@ function getDatabase(): Promise<IDBPDatabase<AworkSessionDatabase>> {
         SESSION_DB_NAME,
         SESSION_DB_VERSION,
         {
-          upgrade(database, oldVersion, _newVersion, transaction) {
+          upgrade(database, oldVersion) {
             if (oldVersion < 1) {
               const store = database.createObjectStore(SESSION_STORE_NAME, {
                 keyPath: 'id',
               });
               store.createIndex('by-updated-at', 'updatedAt');
             }
-            if (oldVersion >= 1 && oldVersion < 2) {
-              // v1 -> v2: add `corpus: null` and schemaVersion 2 in place so
-              // existing sessions stay restorable without rerunning searches.
-              const store = transaction.objectStore(SESSION_STORE_NAME);
-              void (async () => {
-                try {
-                  let cursor = await store.openCursor();
-                  while (cursor) {
-                    const migrated = migrateSession(cursor.value);
-                    if (migrated) {
-                      await cursor.update(migrated);
-                    } else {
-                      await cursor.delete();
-                    }
-                    cursor = await cursor.continue();
-                  }
-                } catch {
-                  // Individual records are still normalized by migrateSession on
-                  // read; a failed in-place pass must not corrupt stored data.
-                }
-              })();
-            }
+            // Decode legacy rows on read so future or unrecognized formats stay intact.
           },
         }
       ).catch((error: unknown) => {
@@ -118,10 +98,22 @@ export async function getStoredSession(
   }
 }
 
-export async function putStoredSession(session: ResearchSession): Promise<void> {
+export async function putStoredSession(session: ResearchSession, expected?: ResearchSession): Promise<void> {
   try {
     const database = await getDatabase();
-    await database.put(SESSION_STORE_NAME, session);
+    if (!expected) {
+      await database.put(SESSION_STORE_NAME, session);
+      return;
+    }
+    const transaction = database.transaction(SESSION_STORE_NAME, 'readwrite');
+    const stored = migrateSession(await transaction.store.get(session.id));
+    if (!stored || stored.updatedAt !== expected.updatedAt ||
+      JSON.stringify(stored) !== JSON.stringify(migrateSession(expected))) {
+      await transaction.done;
+      throw new PersistenceError('This research session changed in another tab. Reopen it from Saved research before continuing.', 'write_conflict');
+    }
+    await transaction.store.put(session);
+    await transaction.done;
   } catch (error) {
     throw translatePersistenceError(
       error,

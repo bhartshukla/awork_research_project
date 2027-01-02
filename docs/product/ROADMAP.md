@@ -5,7 +5,7 @@ This tracker covers the next product development pass. Existing capabilities are
 | Milestone | Status | Starting point and next verification |
 | --- | --- | --- |
 | 1. Application foundation | Verified | Exact topic intake, session-aware navigation, visible source coverage, recovery and saved-session workflows passed automated and live browser checks. |
-| 2. Shared research corpus | Not started | Provider adapters preserve provenance, normalize and deduplicate results, and report failures. Verify targeted retrieval and controlled corpus updates through the workspace. |
+| 2. Shared research corpus | Verified in controlled workflows | Publication identity, version links, conservative study candidates, provenance and additive session updates passed the controlled integration checks. [Results and limitations](../architecture/SHARED_RESEARCH_CORPUS.md). Independent relevance and study-family evaluation remain open. |
 | 3. Research Gap Explorer | Not started | Source-linked extraction and candidate review exist. Verify that evidence, inferred opportunities and suggested questions remain distinguishable through source inspection and saving. |
 | 4. Cross-Paper Comparison | Not started | Selection, evidence fields and CSV export exist. Verify comparable measurements, source links, unknown fields and report recovery. |
 | 5. Research Paper Intelligence | Not started | Bibliographic metadata, abstracts, excerpts and original links exist. Verify source identity and licensed excerpt handling through the detail view. |

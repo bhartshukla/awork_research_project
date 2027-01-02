@@ -227,6 +227,7 @@ export interface RelevanceAssessment {
   label: string;
   topicMatch?: boolean;
   missingTopicTerms?: string[];
+  evidenceLevel?: 'identifier' | 'direct_text' | 'context_only' | 'insufficient';
   matchedConcepts: string[];
   matchedKeywords: string[];
   matchedFields: string[];
@@ -242,6 +243,14 @@ export interface ProcessingInfo {
   deduplicatedAt: string;
   rankedAt: string;
   corpusVersion: string;
+}
+
+export interface PaperRelationship {
+  kind: 'publication_version' | 'possible_publication_version' | 'possible_shared_study';
+  confidence: 'provider_asserted' | 'candidate';
+  relatedPaperId: string | null;
+  relatedDoi: string | null;
+  sources: { provider: ProviderId; providerId: string | null; sourceUrl: string; signal: string }[];
 }
 
 export interface CorpusPaper {
@@ -275,6 +284,7 @@ export interface CorpusPaper {
   retrievalQueries: RetrievalQueryHit[];
   dedup: DedupInfo;
   processing: ProcessingInfo;
+  relationships?: PaperRelationship[];
 }
 
 export interface ProviderStatus {
@@ -381,7 +391,10 @@ export interface OpenText {
 export interface EvidenceRecord {
   id: string;
   paperId: string;
+  publicationFamilyId?: string;
   provider: string | null;
+  providerRecordId?: string;
+  retrievedAt?: string;
   doi: string | null;
   sourceUrl: string | null;
   licenseUrl?: string;

@@ -294,11 +294,13 @@ describe('Literature retrieval workflow', () => {
     expect(stored?.corpus?.totalPapers).toBe(8);
   });
 
-  it('keeps an existing corpus on failed re-retrieval and replaces it only after an explicit successful retry', async () => {
+  it('keeps the existing corpus across a failed re-retrieval and adds a new paper after retry', async () => {
     const user = userEvent.setup();
     const original = await seedCompletedSession();
     const papers = makeSamplePapers();
-    const retryPaper = papers[6];
+    const retryPaper = { ...papers[6], id: 'newly-retrieved-paper', title: 'New evidence from healthcare in India',
+      doi: '10.5555/corpus-retry-fixture', pmid: null, pmcid: null, arxivId: null, openalexId: null,
+      semanticScholarId: null, providerRecords: [], relevance: { ...papers[6].relevance, score: 100, topicMatch: true } };
     let attempt = 0;
     const fetchMock = stubApi({
       search: async () => {
@@ -366,16 +368,16 @@ describe('Literature retrieval workflow', () => {
       })
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole('heading', {
+      screen.getByRole('heading', {
         level: 4,
         name: 'Artificial intelligence in healthcare: evidence from India',
       })
-    ).not.toBeInTheDocument();
+    ).toBeInTheDocument();
     const retried = await getStoredSession(original.id);
     expect(retried?.status).toBe('completed');
-    expect(retried?.corpus?.corpusId).toBe('corpus_test_retry_0001');
-    expect(retried?.corpus?.totalPapers).toBe(1);
-    expect(retried?.papers).toHaveLength(1);
+    expect(retried?.corpus?.corpusId).toBe(original.corpus?.corpusId);
+    expect(retried?.corpus?.totalPapers).toBe(9);
+    expect(retried?.papers).toHaveLength(9);
     expect(searchCalls(fetchMock)).toHaveLength(2);
   });
 

@@ -1,4 +1,5 @@
 import { topicPapers } from './session/topicResults';
+import { publicationFamilies } from './session/corpusMerge';
 import { externalUrl } from './components/analysisHelpers';
 import { evidenceTerms, recurringLimitations } from './evidenceRelationships';
 import type {
@@ -191,6 +192,7 @@ export function analyzeCorpus(corpus: ResearchCorpus, openTexts: Record<string, 
   const evidence: EvidenceRecord[] = [];
   const paperIntelligence: PaperIntelligenceRecord[] = [];
   const candidates = new Map<string, ResearchGapRecord>();
+  const families = publicationFamilies(corpus.papers);
   for (const paper of topicPapers(corpus)) {
     const profile: PaperIntelligenceRecord = { paperId: paper.id, fields: {}, evidenceIds: [] };
     paperIntelligence.push(profile);
@@ -204,17 +206,19 @@ export function analyzeCorpus(corpus: ResearchCorpus, openTexts: Record<string, 
     const completeSentence = sentenceBoundaries[sentenceBoundaries.length - 1]?.index;
     const abstract = exactProvider ? paper.abstract : completeSentence === undefined ? null :
       attestedPrefix?.slice(0, completeSentence + 1);
-    const abstractUrl = provider?.landingPageUrl || (paper.doi ? `https://doi.org/${paper.doi}` :
-      paper.access.landingPageUrl || provider?.recordUrl || null);
+    const abstractUrl = [provider?.landingPageUrl, provider?.recordUrl, provider?.doi && `https://doi.org/${provider.doi}`]
+      .map(externalUrl).find(Boolean);
     const openText = openTexts[paper.id];
     const sources = [
-      ...(abstract && provider ? [{
+      ...(abstract && provider && abstractUrl ? [{
         text: abstract, title: 'Abstract', url: abstractUrl, provider: provider.provider,
+        sourceId: provider.providerId ?? provider.doi ?? undefined, retrievedAt: provider.retrievedAt,
         accessLevel: 'abstract' as const, licenseUrl: undefined,
       }] : []),
       ...(openText?.sections.map(({ title, text }) => ({
         text, title, url: openText.sourceUrl,
         provider: openText.sourceUrl.startsWith('https://pmc.ncbi.nlm.nih.gov/') ? 'pubmed_central' : 'europe_pmc',
+        sourceId: openText.pmcid, retrievedAt: undefined,
         accessLevel: 'partial' as const, licenseUrl: openText.licenseUrl,
       })) ?? []),
     ];
@@ -237,13 +241,15 @@ export function analyzeCorpus(corpus: ResearchCorpus, openTexts: Record<string, 
       if (!hits.length) continue;
       profile.fields[field] = hits.map(({ excerpt }) => excerpt).join(' ');
       for (const [index, hit] of hits.entries()) {
-        const { excerpt, label, provider, url, title, accessLevel, licenseUrl } = hit;
+        const { excerpt, label, provider, sourceId, retrievedAt, url, title, accessLevel, licenseUrl } = hit;
         const claimType = field === 'Limitations' ? 'Author-reported limitation'
           : field === 'Future work' ? 'Author-reported future direction'
           : field === 'Open question' ? 'Author-reported uncertainty' : field;
         const id = `${paper.id}:${field}:${index}`;
         evidence.push({
           id, paperId: paper.id, provider, doi: paper.doi,
+          publicationFamilyId: families.get(paper.id),
+          providerRecordId: sourceId, retrievedAt,
           sourceUrl: url, section: title, locator: label || title, excerpt, licenseUrl,
           accessLevel, claimType, validationStatus: url ? 'source_linked' : 'retrieved',
         });
