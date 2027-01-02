@@ -586,7 +586,13 @@ def test_read_only_post_coalesces_identical_bodies_without_merging_distinct_page
     run(asyncio.wait_for(scenario(), 5))
 
 
-def test_transient_circuit_limits_recovery_to_one_probe_and_releases_it_on_cancellation():
+def test_transient_circuit_limits_recovery_to_one_probe_and_releases_it_on_cancellation(monkeypatch):
+    from app.providers import base
+
+    # Distinct recovery requests should remain independent even if a hash-based
+    # lock stripe would assign both keys to the same lock.
+    monkeypatch.setattr(base, "hash", lambda _key: 0, raising=False)
+
     async def scenario():
         entered = asyncio.Event()
         recover = asyncio.Event()
@@ -626,6 +632,7 @@ def test_transient_circuit_limits_recovery_to_one_probe_and_releases_it_on_cance
             assert await client.get_json("/works") == {"results": []}
             assert await client.get_json("/other") == {"results": []}
             assert calls == 6
+            assert not client._cache_locks
         finally:
             await client.aclose()
 

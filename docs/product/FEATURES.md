@@ -1,0 +1,16 @@
+# Research workspace features
+
+One research question starts one browser-local session and one shared scholarly corpus. The four modules use the session's topic, corpus and saved work. Explicit actions such as analyzing sources and searching datasets can contact additional providers. Dataset records attach to the research session and are distinct from scholarly papers.
+
+| Priority | Module | User workflow |
+| --- | --- | --- |
+| 1 | Research Gap Explorer | Review source-linked author limitations, future work and unresolved questions. Inspect excerpts, save or reject candidates, and search for data relevant to a gap. |
+| 2 | Cross-Paper Comparison | Select studies from the corpus. Compare reported methods, populations, measurements, findings and limitations, and export the comparison. Missing fields stay marked as unknown. |
+| 3 | Research Paper Intelligence | Open a paper's metadata, abstract and structured excerpts. Follow the DOI or publisher link. Request eligible full-text excerpts when article identity and license permit it. |
+| 4 | Dataset Discovery | Search repositories using the session topic or a chosen gap. Review documented coverage, licensing and access, follow the official record, and shortlist datasets. |
+
+Research opportunities reflect the accessible evidence in the current session. An assistant suggestion is a proposed question. Check the cited studies and source coverage before making a novelty claim or deciding that a study design or dataset is suitable. [Evidence pipeline](../architecture/EVIDENCE_PIPELINE.md)
+
+The assistant asks for a topic and offers paper, gap and dataset paths. Results can link into the corresponding workspace view. Follow-up answers use session evidence and citations, with a local evidence-based fallback when the optional model is unavailable.
+
+Saved research is managed in the browser. Reopening a saved analysis restores its results. Use New Analysis to begin another topic and exports to keep backups. [System architecture](../architecture/SYSTEM_ARCHITECTURE.md)

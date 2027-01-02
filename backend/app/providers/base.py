@@ -7,9 +7,10 @@ import re
 import time
 from abc import ABC, abstractmethod
 from collections import OrderedDict
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from typing import Any, Literal
@@ -76,6 +77,12 @@ class ProviderRunStats:
     cache_hits: int = 0
 
 
+@dataclass
+class CacheRequestLock:
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    users: int = 0
+
+
 class ProviderHttpClient:
     """Bounded HTTP client with per-provider spacing and exponential retries."""
 
@@ -117,7 +124,7 @@ class ProviderHttpClient:
         self._circuit_until = 0.0
         self._recovery_in_flight = False
         self._slots = asyncio.Semaphore(max_concurrent_requests)
-        self._cache_locks = [asyncio.Lock() for _ in range(16)]
+        self._cache_locks: dict[tuple, CacheRequestLock] = {}
         self._cache: OrderedDict[tuple, tuple[float, httpx.Response]] = OrderedDict()
 
     @property
@@ -141,6 +148,20 @@ class ProviderHttpClient:
                 await asyncio.sleep(wait_for)
             self._last_request_started = time.monotonic()
 
+    @asynccontextmanager
+    async def _coalesce_cached_read(self, key: tuple) -> AsyncIterator[None]:
+        state = self._cache_locks.get(key)
+        if state is None:
+            state = self._cache_locks[key] = CacheRequestLock()
+        state.users += 1
+        try:
+            async with state.lock:
+                yield
+        finally:
+            state.users -= 1
+            if state.users == 0:
+                del self._cache_locks[key]
+
     async def request(
         self,
         method: str,
@@ -156,7 +177,7 @@ class ProviderHttpClient:
             return await self._request(method, url, params=params, headers=headers, json=json)
         request = self._client.build_request(method, url, params=params, headers=headers, json=json)
         key = (request.method, str(request.url), tuple(sorted(request.headers.multi_items())), request.content)
-        async with self._cache_locks[hash(key) % len(self._cache_locks)]:
+        async with self._coalesce_cached_read(key):
             cached = self._cache.get(key)
             if cached and cached[0] > time.monotonic():
                 self._cache.move_to_end(key)

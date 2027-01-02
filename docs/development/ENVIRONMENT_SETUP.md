@@ -1,8 +1,10 @@
 # Environment Setup
 
-Use Node.js 22.12+ or 24 LTS, npm and Python 3.11+. The frontend uses IndexedDB and LocalStorage in a modern browser. Install dependencies and run the two services using the commands in the [README](../README.md).
+Use Node.js 24 LTS (24.15 or later within the 24 release line), npm and Python 3.11 or later. CI runs on Node.js 24 and Python 3.12. The frontend uses IndexedDB and LocalStorage in a modern browser. Install dependencies and run the two services using the commands in the [README](../../README.md).
 
 Backend variables are read from the process environment. Set them in the terminal or through the deployment service manager. The example file lists available settings. Configure secrets on the backend only.
+
+For local development, you can also copy [the backend template](../../backend/.env.example) to `backend/.env`, enter your values and add `--env-file .env` to the Uvicorn command when launching it from `backend`. For public build settings, copy [the frontend template](../../frontend/.env.example) to `frontend/.env.local` and restart Vite. Git ignores these local configuration files.
 
 | Variable | Purpose |
 | --- | --- |
@@ -20,9 +22,8 @@ Backend variables are read from the process environment. Set them in the termina
 | `AWORK_ASSISTANT_URL`, `AWORK_ASSISTANT_MODEL` | Optional fully qualified compatible chat-completions endpoint and its model |
 | `AWORK_ASSISTANT_TOKEN` | Optional bearer token for the model endpoint |
 | `VITE_API_BASE_URL` | Public backend origin for a split deployment, without an `/api` suffix |
-| `VITE_CONTACT_EMAIL` | Public contact address for the Contact page |
 
-Provider-specific timeouts, retries, deadlines and concurrency are listed in [backend/.env.example](../backend/.env.example). Leave `VITE_API_BASE_URL` unset for same-origin deployment or the default Vite proxy. Check `GET /api/health` if the UI reports a connection error.
+Provider-specific timeouts, retries, deadlines and concurrency are listed in [backend/.env.example](../../backend/.env.example). Leave `VITE_API_BASE_URL` unset for same-origin deployment or the default Vite proxy. Check `GET /api/health` if the UI reports a connection error.
 
 ### Configure a provider on Windows
 

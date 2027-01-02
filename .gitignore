@@ -7,18 +7,17 @@ __pycache__/
 htmlcov/
 backend/.venv/
 backend/venv/
-backend/.env
-backend/.env.local
-backend/.env.*.local
+
+# Runtime environment files, except public documentation templates
+.env
+.env.*
+!.env.example
 
 # Node / frontend
 frontend/node_modules/
 frontend/dist/
 frontend/.vite/
 frontend/coverage/
-frontend/.env
-frontend/.env.local
-frontend/.env.*.local
 *.tsbuildinfo
 
 # Editors and OS
