@@ -20,7 +20,7 @@ import {
 const FIXED_TIME = '2026-01-15T10:00:00.000Z';
 
 describe('research session factory', () => {
-  it('normalizes user input and trims optional fields', () => {
+  it('preserves the submitted topic and trims optional fields', () => {
     expect(
       normalizeResearchInput({
         topic: '  AI in Indian healthcare  ',
@@ -30,7 +30,7 @@ describe('research session factory', () => {
         context: '   ',
       })
     ).toEqual({
-      topic: 'AI in Indian healthcare',
+      topic: '  AI in Indian healthcare  ',
       domain: 'Health Informatics',
       objective: '',
       keywords: 'AI, healthcare',
@@ -94,7 +94,7 @@ describe('research session factory', () => {
     expect(updated.createdAt).toBe(FIXED_TIME);
     expect(updated.updatedAt).toBe(later);
     expect(updated.status).toBe('ready_for_retrieval');
-    expect(updated.input.topic).toBe('Explainable AI');
+    expect(updated.input.topic).toBe('  Explainable AI  ');
   });
 });
 

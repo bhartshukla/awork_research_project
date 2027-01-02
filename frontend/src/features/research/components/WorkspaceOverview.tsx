@@ -4,14 +4,15 @@ import { Link } from 'react-router-dom';
 import { Icon } from '../../../components/ui/Icon';
 import { describeGap } from '../gapPresentation';
 import type { ResearchSession } from '../session/types';
+import { workspacePath } from '../workspacePath';
 
-function WorkspaceLink({ view, children }: { view: string; children: string }) {
-  return <Link className="see-more-link" to={`?view=${view}`}>{children} <Icon name="arrow-right-line" /></Link>;
+function WorkspaceLink({ sessionId, view, children }: { sessionId: string; view: string; children: string }) {
+  return <Link className="see-more-link" to={workspacePath(sessionId, { view })}>{children} <Icon name="arrow-right-line" /></Link>;
 }
 
 export function WorkspaceOverview({ session, retrievedCount }: { session: ResearchSession; retrievedCount: number }) {
   const corpus = session.corpus;
-  if (!corpus) return <p className="app-empty">Your overview will appear as soon as papers are available.</p>;
+  if (!corpus) return null;
 
   const papers = corpus.papers;
   const legacySearch = papers.length > 0 && papers.every(({ relevance }) => relevance.topicMatch === undefined);
@@ -22,7 +23,7 @@ export function WorkspaceOverview({ session, retrievedCount }: { session: Resear
     .map(({ paperId }) => paperId)).size;
   const withFindings = new Set(session.evidence.filter(({ claimType, validationStatus }) =>
     validationStatus !== 'rejected' && claimType === 'Findings').map(({ paperId }) => paperId)).size;
-  const dataMatches = !session.datasetSearch?.topic || session.datasetSearch.topic === session.input.topic
+  const dataMatches = !session.datasetSearch?.topic || session.datasetSearch.topic.trim() === session.input.topic.trim()
     ? currentDatasets(session).filter(({ topicMatch }) => topicMatch !== false).length : 0;
   const years = new Map<number, number>();
   for (const { year } of papers) {
@@ -35,7 +36,8 @@ export function WorkspaceOverview({ session, retrievedCount }: { session: Resear
     <p className="workspace-description">
       {legacySearch ? 'This saved analysis used an earlier relevance check. Run the search again under Search details to apply close-topic screening.' : papers.length
         ? `We found ${papers.length} of ${retrievedCount} retrieved papers with a close topic match.`
-        : 'The search returned no close matches. Try a more specific phrase or another name for the topic.'}
+        : corpus.partial ? 'The available search results contained no close matches.'
+          : 'The search returned no close matches. Try a more specific phrase or another name for the topic.'}
     </p>
     <dl className="metric-strip metric-strip-expanded">
       <div><dt>{legacySearch ? 'Saved papers' : 'Matching papers'}</dt><dd>{papers.length}</dd></div>
@@ -57,10 +59,10 @@ export function WorkspaceOverview({ session, retrievedCount }: { session: Resear
       <div>
         <h3 className="text-lg font-bold">Continue your research</h3>
         <ul className="mt-2 space-y-1">
-          <li><WorkspaceLink view="gaps">Review unanswered questions</WorkspaceLink></li>
-          <li><WorkspaceLink view="compare">Compare how papers studied the question</WorkspaceLink></li>
-          <li><WorkspaceLink view="datasets">Find datasets for this topic</WorkspaceLink></li>
-          <li><WorkspaceLink view="assistant">Ask the research assistant</WorkspaceLink></li>
+          <li><WorkspaceLink sessionId={session.id} view="gaps">Review unanswered questions</WorkspaceLink></li>
+          <li><WorkspaceLink sessionId={session.id} view="compare">Compare how papers studied the question</WorkspaceLink></li>
+          <li><WorkspaceLink sessionId={session.id} view="datasets">Find datasets for this topic</WorkspaceLink></li>
+          <li><WorkspaceLink sessionId={session.id} view="assistant">Ask the research assistant</WorkspaceLink></li>
         </ul>
       </div>
     </section>}
@@ -68,11 +70,11 @@ export function WorkspaceOverview({ session, retrievedCount }: { session: Resear
     {papers.length > 0 && <section className="result-rule" aria-labelledby="top-papers-heading">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="text-lg font-bold" id="top-papers-heading">Papers to start with</h3>
-        <WorkspaceLink view="papers">See all matching papers</WorkspaceLink>
+        <WorkspaceLink sessionId={session.id} view="papers">See all matching papers</WorkspaceLink>
       </div>
       <ol className="result-list">
         {papers.slice(0, 3).map((paper) => <li className="result-row" key={paper.id}>
-          <h4><Link to={`?view=papers&paper=${encodeURIComponent(paper.id)}`} className="hover:underline">{paper.title}</Link></h4>
+          <h4><Link to={workspacePath(session.id, { view: 'papers', paper: paper.id })} className="hover:underline">{paper.title}</Link></h4>
           <p className="result-meta">{[paper.authors[0]?.name, paper.year, paper.venue].filter(Boolean).join(' · ') || 'Publication details unavailable'}</p>
           {paper.relevance.matchedConcepts.length > 0 && <p className="text-sm text-muted">
             <strong className="font-medium text-ink">Topic matches</strong> {paper.relevance.matchedConcepts.slice(0, 4).join(', ')}
@@ -86,7 +88,7 @@ export function WorkspaceOverview({ session, retrievedCount }: { session: Resear
         <h3 className="text-lg font-bold">Gaps worth checking</h3>
         {gaps.length ? <>
           <p className="workspace-description">Open the gap candidates and study questions to check their evidence.</p>
-          <WorkspaceLink view="gaps">Review the evidence</WorkspaceLink>
+          <WorkspaceLink sessionId={session.id} view="gaps">Review the evidence</WorkspaceLink>
         </> : <p className="app-empty">The available text did not support a gap candidate for this search.</p>}
       </div>
       {recentYears.length > 0 && <figure>

@@ -180,6 +180,8 @@ input[type='checkbox'], input[type='radio'] { accent-color: rgb(var(--color-prim
 .workspace-topic { padding-block: clamp(1.2rem, 3vw, 2rem); background: rgb(var(--color-tint)); }
 .workspace-topic h1 { max-width: 65rem; margin-top: .4rem; color: rgb(var(--color-ink)); font-weight: 700; font-size: clamp(1.35rem, 2.5vw, 2.35rem); line-height: 1.2; letter-spacing: -.035em; overflow-wrap: anywhere; }
 .workspace-topic p { color: rgb(var(--color-muted)); margin-top: .7rem; font-size: .88rem; }
+.workspace-context dd, .workspace-topic p { overflow-wrap: anywhere; }
+.workspace-context dd { white-space: pre-wrap; }
 .workspace-nav { position: sticky; top: var(--header-height); z-index: 10; display: flex; flex-wrap: wrap; gap: var(--space-2); padding-block: var(--space-3); background: rgb(var(--color-surface)); }
 .workspace-nav a { display: flex; align-items: center; gap: .5rem; min-height: var(--target-size); padding-inline: .75rem; color: rgb(var(--color-muted)); white-space: nowrap; border-radius: var(--radius-sm); font-size: .89rem; }
 .workspace-nav a:hover { color: rgb(var(--color-accent)); background: rgb(var(--color-tint)); }

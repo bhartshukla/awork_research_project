@@ -42,8 +42,10 @@ export function applyLiteratureResponse(
     (status) =>
       status.resultCount > 0 || status.status === 'ok' || status.status === 'partial'
   );
-  const status = partial ? 'partial' : 'completed';
-  const statusMessage = partial
+  const unavailable = !corpus.papers.length
+    && !successfulProviders.some(({ role }) => role === 'search');
+  const status = unavailable ? 'failed' : partial ? 'partial' : 'completed';
+  const statusMessage = unavailable ? 'No academic sources returned results. Check search details and try again.' : partial
     ? `Shared corpus partially retrieved: ${corpus.totalPapers} unique papers preserved from the providers that responded. Review provider status before relying on coverage.`
     : `Shared corpus retrieved: ${corpus.totalPapers} unique papers.`;
   return {

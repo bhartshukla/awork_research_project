@@ -25,7 +25,7 @@ export function normalizeResearchInput(
   input: Partial<ResearchInput> | ResearchInput
 ): ResearchInput {
   return {
-    topic: (input.topic ?? '').trim(),
+    topic: input.topic ?? '',
     domain: (input.domain ?? '').trim(),
     objective: (input.objective ?? '').trim(),
     keywords: (input.keywords ?? '').trim(),

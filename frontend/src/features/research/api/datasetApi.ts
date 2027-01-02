@@ -15,7 +15,7 @@ export async function getFigshareDataset(id: string, signal: AbortSignal) {
 
 export async function searchDatasets(session: ResearchSession, page: number, signal: AbortSignal, gapId?: string, topic = session.input.topic) {
   const gap = session.gaps.find((candidate) => candidate.id === gapId);
-  const terms = topic === session.input.topic ? [
+  const terms = topic.trim() === session.input.topic.trim() ? [
     ...(session.corpus?.queryPlan.keywords ?? []),
     ...(session.input.objective.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []).slice(0, 6),
     ...(gap?.title.toLowerCase().match(/[a-z]{4,}/g) ?? [])

@@ -9,6 +9,7 @@ import { explorationOptions, exploreTopic, type ExplorationView } from '../explo
 import { useSession } from '../session/SessionProvider';
 import { activeTopicResults } from '../session/topicResults';
 import type { ResearchSession } from '../session/types';
+import { workspacePath } from '../workspacePath';
 import { paperUrl } from './analysisHelpers';
 import { shortExtract, SourceLink } from './CoreAnalysis';
 import { ResearchAssistant } from './ResearchAssistant';
@@ -66,6 +67,7 @@ export function TopicExplorer({ view, onNavigate }: { view?: ExplorationView; on
   const optionHeading = useRef<HTMLSpanElement>(null);
   const focusStep = useRef(false);
   const request = useRef<AbortController | null>(null);
+  const openingResult = useRef(false);
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => {
     if (!focusStep.current) return;
@@ -79,24 +81,27 @@ export function TopicExplorer({ view, onNavigate }: { view?: ExplorationView; on
   }
 
   async function show(session: ResearchSession, selected: ExplorationView) {
+    if (openingResult.current) return;
+    openingResult.current = true;
     setOpening(selected);
     setFailedOpen(null);
     setError('');
     try {
       await saveExploration(session);
-      navigate(`/research/workspace?view=${selected}`);
+      navigate(workspacePath(session.id, { view: selected }));
       onNavigate?.();
     } catch (failure) {
       setFailedOpen(selected);
       setError(failure instanceof Error ? failure.message : 'Could not open these results.');
     } finally {
+      openingResult.current = false;
       setOpening(null);
     }
   }
 
   async function search(retry?: ExplorationView) {
     const selected = retry ? [retry] : choices;
-    const previous = retry && result?.session.input.topic === topic.trim() ? result : null;
+    const previous = retry && result?.session.input.topic === topic ? result : null;
     if (request.current || opening || topic.trim().length < 2 || !selected.length) return;
     const controller = new AbortController();
     request.current = controller;
@@ -185,7 +190,7 @@ export function TopicExplorer({ view, onNavigate }: { view?: ExplorationView; on
         ? <section key={selected} className="pt-2">
           {!view && <h3 className="text-sm font-bold">{selected === 'papers' ? 'Research papers'
             : explorationOptions.find(({ id }) => id === selected)?.label}</h3>}
-          <RetryNotice message={result.warnings[selected]!} disabled={busy || Boolean(opening) || result.session.input.topic !== topic.trim()} onRetry={() => void search(selected)} />
+          <RetryNotice message={result.warnings[selected]!} disabled={busy || Boolean(opening) || result.session.input.topic !== topic} onRetry={() => void search(selected)} />
         </section>
         : <div key={selected}>
           {!view && <ResultSummary session={available} view={selected} />}

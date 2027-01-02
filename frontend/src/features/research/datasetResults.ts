@@ -21,7 +21,7 @@ export function mergeDatasetResults(session: ResearchSession, results: Awaited<R
   const { state, datasets } = results;
   const retainedIds = new Set([...(session.datasetShortlist ?? []), ...session.chat.flatMap(({ sourceIds }) => sourceIds)]);
   const previous = new Map(session.datasets.map((dataset) => [dataset.doi ?? dataset.id, dataset]));
-  const matchingPage = state.page > 1 && state.topic === (session.datasetSearch?.topic ?? session.input.topic)
+  const matchingPage = state.page > 1 && state.topic?.trim() === (session.datasetSearch?.topic ?? session.input.topic).trim()
     && gapId === session.datasetSearch?.gapId;
   const resultIds = new Set(matchingPage ? currentDatasets(session).map(({ id }) => id) : []);
   const merged = new Map([...previous].filter(([, { id }]) => retainedIds.has(id) || resultIds.has(id)));

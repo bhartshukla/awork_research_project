@@ -4,7 +4,7 @@ This tracker covers the next product development pass. Existing capabilities are
 
 | Milestone | Status | Starting point and next verification |
 | --- | --- | --- |
-| 1. Application foundation | Not started | Landing, navigation, topic intake and workspace exist. Verify a complete workflow across screen sizes, including retry, partial and empty states. |
+| 1. Application foundation | Verified | Exact topic intake, session-aware navigation, visible source coverage, recovery and saved-session workflows passed automated and live browser checks. |
 | 2. Shared research corpus | Not started | Provider adapters preserve provenance, normalize and deduplicate results, and report failures. Verify targeted retrieval and controlled corpus updates through the workspace. |
 | 3. Research Gap Explorer | Not started | Source-linked extraction and candidate review exist. Verify that evidence, inferred opportunities and suggested questions remain distinguishable through source inspection and saving. |
 | 4. Cross-Paper Comparison | Not started | Selection, evidence fields and CSV export exist. Verify comparable measurements, source links, unknown fields and report recovery. |
@@ -14,4 +14,12 @@ This tracker covers the next product development pass. Existing capabilities are
 | 8. Session and persistence | Not started | IndexedDB sessions and export/import exist. Verify migrations, reload, returning to saved research and new-topic behavior. |
 | 9. UI, performance and reliability | Not started | Responsive layout and accessibility primitives exist. Verify keyboard and mobile workflows, rendering cost, request budgets and deployment behavior. |
 
-Start Milestone 1 after the cleanup pull request merges. Each milestone gets its own branch, tests and review. Schedule formal alpha and research-quality evaluation once the core user workflows are complete. The earlier research verification record remains available in the [evaluation tracker](../IMPLEMENTATION_EXECUTION_TRACKER.md).
+Each milestone gets its own branch, tests and review. Begin the shared corpus milestone after the Application Foundation acceptance checks pass. Schedule formal alpha and research-quality evaluation once the core user workflows are complete. The earlier research verification record remains available in the [evaluation tracker](../IMPLEMENTATION_EXECUTION_TRACKER.md).
+
+## Application Foundation verification
+
+- A clean npm install, frontend type checking, 83 frontend tests, the production build, and 112 backend tests passed. The backend emitted the existing Starlette TestClient deprecation warning.
+- Chrome served the production build through local FastAPI. The homepage and workspace passed overflow checks at 1440, 1280, 1024, 768, 390 and 360 CSS pixels. The mobile menu returned focus after Escape. Citation details fit at 390 and 360 pixels.
+- A live topic submission preserved the entered wording, opened a single workspace and reported the partial provider response. The browser saved a source-linked gap, preserved comparison choices, opened a paper citation, restored a dataset shortlist, and opened the assistant's results in the matching module.
+- Saved research reopened without a new retrieval. Back navigation restored the previous analysis after New Analysis created a clean draft. A real session export reimported successfully, and a browser-offline search retried in the same session when connectivity returned.
+- The local API returned HTTP 200 for health, assistant status, DOI details and a licensed PMC excerpt. The contact form showed receipt after its test message was stored in the isolated inbox. Provider coverage varies and the browser run used the optional model's fallback path with Ollama disabled.

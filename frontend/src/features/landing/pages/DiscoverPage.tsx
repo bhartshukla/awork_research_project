@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
@@ -7,6 +7,7 @@ import { VirtualList } from '../../../components/ui/VirtualList';
 import { downloadText } from '../../research/components/analysisHelpers';
 import { useSession } from '../../research/session/SessionProvider';
 import { formatDateTime } from '../../../utils/format';
+import { workspacePath } from '../../research/workspacePath';
 
 export function DiscoverPage() {
   const navigate = useNavigate();
@@ -29,6 +30,8 @@ export function DiscoverPage() {
   const [clearing, setClearing] = useState(false);
   const [importStatus, setImportStatus] = useState('');
   const [importing, setImporting] = useState(false);
+  const [exportError, setExportError] = useState('');
+  const opening = useRef(false);
 
   async function restoreFile(file: File) {
     setImporting(true);
@@ -44,14 +47,26 @@ export function DiscoverPage() {
   }
 
   async function handleOpen(sessionId: string) {
+    if (opening.current) return;
+    opening.current = true;
     setOpeningId(sessionId);
     try {
       const session = await openSession(sessionId);
-      if (session) navigate('/research/workspace');
+      if (session) navigate(workspacePath(session.id));
     } catch {
       // The provider surfaces a safe, user-facing error banner.
     } finally {
+      opening.current = false;
       setOpeningId(null);
+    }
+  }
+
+  function exportSession(session: NonNullable<typeof activeSession>) {
+    setExportError('');
+    try {
+      downloadText('awork-session.json', JSON.stringify(session, null, 2), 'application/json');
+    } catch {
+      setExportError('The browser could not download this session. Try Export again.');
     }
   }
 
@@ -95,14 +110,14 @@ export function DiscoverPage() {
           {(session) => <div className="result-row flex flex-wrap items-center justify-between gap-3">
             <div>
               <button className="block text-left font-bold text-primary hover:underline" type="button"
-                disabled={openingId === session.id} onClick={() => void handleOpen(session.id)}>{session.input.topic}</button>
+                disabled={Boolean(openingId)} onClick={() => void handleOpen(session.id)}>{session.input.topic}</button>
               <p className="result-meta mt-1">{session.id === current?.id ? 'Current session · ' : ''}{session.papers.length} papers · {formatDateTime(session.updatedAt)}</p>
             </div>
             <div className="flex gap-3">
-              <button className="see-more-link" type="button" disabled={openingId === session.id} onClick={() => void handleOpen(session.id)}
-                aria-label={`Open ${session.input.topic}`}><Icon name="arrow-right-up-line" /> Open</button>
+              <button className="see-more-link" type="button" disabled={Boolean(openingId)} onClick={() => void handleOpen(session.id)}
+                aria-label={`Open ${session.input.topic}`}><Icon name="arrow-right-up-line" /> {openingId === session.id ? 'Opening…' : 'Open'}</button>
               <button type="button" className="see-more-link" aria-label={`Export ${session.input.topic}`}
-                onClick={() => downloadText('awork-session.json', JSON.stringify(session, null, 2), 'application/json')}>
+                onClick={() => exportSession(session)}>
                 <Icon name="download-2-line" /> Export
               </button>
               {session.id !== current?.id && <button className="see-more-link" type="button" onClick={() => setRemoveId(session.id)}
@@ -110,6 +125,7 @@ export function DiscoverPage() {
             </div>
           </div>}
         </VirtualList>}
+      {exportError && <p className="text-sm text-danger" role="alert">{exportError}</p>}
       <details className="see-more mt-4">
         <summary><Icon name="settings-3-line" /> See more storage options <Icon name="arrow-down-s-line" /></summary>
         <div className="mt-3 space-y-4 text-sm">

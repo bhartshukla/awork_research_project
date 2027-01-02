@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   fetchProviderStatuses,
   LiteratureApiError,
+  requestJson,
   searchLiterature,
 } from '../features/research/api/literatureApi';
 import {
@@ -19,6 +20,15 @@ afterEach(() => {
 });
 
 describe('literature API client', () => {
+  it('times out even when response headers arrive before a stalled body', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => ({
+      json: () => new Promise((_resolve, reject) => init?.signal?.addEventListener('abort',
+        () => reject(init.signal?.reason), { once: true })),
+    })));
+
+    await expect(requestJson('/api/v1/literature/search', { method: 'POST', timeoutMs: 10 }))
+      .rejects.toMatchObject({ code: 'client_timeout' });
+  });
   it('posts camelCase input with a request id and parses the normalized response', async () => {
     const calls: Array<{ url: string; init: RequestInit }> = [];
     vi.stubGlobal(

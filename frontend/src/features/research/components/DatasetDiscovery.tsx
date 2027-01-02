@@ -116,7 +116,7 @@ export function DatasetDiscovery({ session, update }: { session: ResearchSession
   const [error, setError] = useState('');
   const [failedAttempt, setFailedAttempt] = useState<DatasetSearchState | null>(null);
   const [topic, setTopic] = useState(session.datasetSearch?.topic ?? session.input.topic);
-  const sameTopic = topic.trim() === session.input.topic;
+  const sameTopic = topic.trim() === session.input.topic.trim();
   const [gapId, setGapId] = useState(session.datasetSearch?.gapId ?? '');
   const [shortlistOnly, setShortlistOnly] = useState(false);
   const [includeBroader, setIncludeBroader] = useState(false);
@@ -225,7 +225,7 @@ export function DatasetDiscovery({ session, update }: { session: ResearchSession
       })} />}
     </VirtualList>
     {datasets.length > limit && <button className="btn-secondary" type="button" onClick={() => setLimit(limit + 8)}>See more datasets</button>}
-    {datasets.length <= limit && state && state.page < 5 && state.statuses.some(({ hasMore }) => hasMore) && (state.gapId ?? '') === (sameTopic ? gapId : '') && (state.topic ?? session.input.topic) === topic.trim() &&
+    {datasets.length <= limit && state && state.page < 5 && state.statuses.some(({ hasMore }) => hasMore) && (state.gapId ?? '') === (sameTopic ? gapId : '') && (state.topic ?? session.input.topic).trim() === topic.trim() &&
       <button className="btn-secondary" type="button" disabled={busy || session.status === 'retrieving'}
         onClick={() => void search(state.page + 1)}>Load more datasets</button>}
   </div>;

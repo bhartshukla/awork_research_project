@@ -1,6 +1,6 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useNavigate } from 'react-router-dom';
 import axe from 'axe-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -18,6 +18,7 @@ import {
   setActiveSessionId,
 } from '../features/research/session/localStorage';
 import { createSessionFromInput } from '../features/research/session/sessionFactory';
+import { workspacePath } from '../features/research/workspacePath';
 import {
   getAllStoredSessions,
   getStoredSession,
@@ -375,6 +376,65 @@ it('starts the homepage search directly and keeps the previous analysis in histo
 });
 
 describe('topic intake and workspace workflow', () => {
+  it('submits an exact topic once when the form is triggered twice before rendering', async () => {
+    renderApp(['/research/new']);
+    const submit = screen.getByRole('button', { name: 'Start Research Analysis' });
+    await waitFor(() => expect(submit).toBeEnabled());
+    const topic = '  Urban trees and\n pedestrian heat  ';
+    fireEvent.change(screen.getByLabelText('Research topic'), { target: { value: topic } });
+    const form = submit.closest('form')!;
+    act(() => {
+      fireEvent.submit(form);
+      fireEvent.submit(form);
+    });
+    await screen.findByRole('heading', { name: 'Papers to start with' });
+    expect(searchCallCount()).toBe(1);
+    const request = fetchMock.mock.calls.find(([input]) => String(input).includes('/literature/search'));
+    expect(JSON.parse(String(request?.[1]?.body)).topic).toBe(topic);
+    expect(await getAllStoredSessions()).toMatchObject([{ input: { topic } }]);
+    expect(await getAllStoredSessions()).toHaveLength(1);
+  });
+
+  it('restores the session and the selected module on back and forward without new retrieval', async () => {
+    const first = seedSession('River habitat restoration', FIXED_NOW);
+    const second = seedSession('Coastal flood mitigation', FIXED_NOW);
+    await putStoredSession(first);
+    await putStoredSession(second);
+    setActiveSessionId(second.id);
+    const user = userEvent.setup();
+
+    function BrowserHistory() {
+      const navigate = useNavigate();
+      return <>
+        <button onClick={() => navigate(-1)}>Browser back</button>
+        <button onClick={() => navigate(1)}>Browser forward</button>
+      </>;
+    }
+
+    render(<MemoryRouter initialEntries={[workspacePath(first.id, { view: 'compare' }), workspacePath(second.id, { view: 'datasets' })]}>
+      <BrowserHistory /><App />
+    </MemoryRouter>);
+    await screen.findByRole('heading', { level: 1, name: second.input.topic });
+    expect(screen.getByRole('link', { name: 'Datasets', current: 'page' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Browser back' }));
+    await screen.findByRole('heading', { level: 1, name: first.input.topic });
+    expect(screen.getByRole('link', { name: 'Compare', current: 'page' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Browser forward' }));
+    await screen.findByRole('heading', { level: 1, name: second.input.topic });
+    expect(searchCallCount()).toBe(0);
+  });
+
+  it('offers recovery when a saved workspace URL cannot be restored', async () => {
+    const existing = seedSession('Existing research', FIXED_NOW);
+    await putStoredSession(existing);
+    setActiveSessionId(existing.id);
+    renderApp([workspacePath('missing_session', { view: 'papers' })]);
+    expect(await screen.findByRole('heading', { name: 'Research session unavailable' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Browse saved research' })).toHaveAttribute('href', '/discover');
+    expect(getActiveSessionId()).toBe(existing.id);
+    expect(searchCallCount()).toBe(0);
+  });
+
   it('saves a cited study question after reviewing a newly loaded corpus', async () => {
     const user = userEvent.setup();
     const session = seedSession('Urban tree shade and pedestrian heat', FIXED_NOW);
@@ -665,7 +725,8 @@ it('submits the contact form and reports receipt only after the API accepts it',
 it('preserves contact fields when sending fails and retries the same message', async () => {
   const user = userEvent.setup();
   const send = vi.fn().mockResolvedValueOnce(apiErrorResponse(503, 'unavailable', 'Contact is temporarily unavailable.'))
-    .mockResolvedValueOnce(jsonResponse({ status: 'received' }, { status: 201 }));
+    .mockResolvedValueOnce(jsonResponse({ status: 'received' }, { status: 201 }))
+    .mockResolvedValueOnce(jsonResponse({ status: 'received', receipt: 'test-receipt' }, { status: 201 }));
   vi.stubGlobal('fetch', send);
   renderApp(['/contact']);
   await user.type(screen.getByLabelText('Name'), 'Test Student');
@@ -675,6 +736,9 @@ it('preserves contact fields when sending fails and retries the same message', a
   expect(await screen.findByRole('alert')).toHaveTextContent('Contact is temporarily unavailable.');
   expect(screen.getByLabelText('Message')).toHaveValue('Please explain how datasets are screened.');
   await user.click(screen.getByRole('button', { name: 'Retry sending' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('could not confirm receipt');
+  expect(screen.getByLabelText('Message')).toHaveValue('Please explain how datasets are screened.');
+  await user.click(screen.getByRole('button', { name: 'Retry sending' }));
   expect(await screen.findByRole('status')).toHaveTextContent('Your message was received.');
-  expect(send.mock.calls[0][1].body).toBe(send.mock.calls[1][1].body);
+  expect(send.mock.calls.map((call) => call[1].body)).toEqual(Array(3).fill(send.mock.calls[0][1].body));
 });

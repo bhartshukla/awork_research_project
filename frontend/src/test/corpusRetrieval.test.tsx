@@ -106,6 +106,29 @@ function searchCalls(fetchMock: ReturnType<typeof vi.fn>) {
 }
 
 describe('Literature retrieval workflow', () => {
+  it('reports an unavailable search as failed even when the API returned a diagnostic corpus', async () => {
+    const user = userEvent.setup();
+    const session = await seedReadySession();
+    const response = makeSearchResponse();
+    const corpus = {
+      ...response.corpus,
+      papers: [],
+      totalPapers: 0,
+      partial: true,
+      providerStatuses: response.corpus.providerStatuses.map((source) => ({
+        ...source, status: 'timeout', resultCount: 0,
+      })),
+    };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) =>
+      String(input).includes('providers/status') ? jsonResponse({ providers: [] }) : jsonResponse({ ...response, corpus }));
+    vi.stubGlobal('fetch', fetchMock);
+    renderApp(['/research/workspace']);
+    await user.click(await screen.findByRole('button', { name: 'Run literature retrieval' }));
+    expect(await screen.findByText('No academic sources returned results.', { exact: false })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect((await getStoredSession(session.id))?.status).toBe('failed');
+  });
+
   it('triggers real retrieval on submit, shows progress and persists one shared corpus', async () => {
     const user = userEvent.setup();
     const gate = deferred<Response>();

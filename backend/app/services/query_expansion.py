@@ -289,7 +289,7 @@ def _dedupe_queries(candidates: Iterable[tuple[str, str, str]]) -> list[Generate
         queries.append(
             GeneratedQuery(
                 id=f"q{len(queries) + 1}",
-                text=text.strip() if source == "topic" else cleaned,
+                text=text if source == "topic" else cleaned,
                 source=source,
                 reason=reason,
             )
@@ -369,7 +369,7 @@ def expand_query(research_input: ResearchInput) -> QueryPlan:
 
     candidates: list[tuple[str, str, str]] = [
         (
-            topic,
+            research_input.topic,
             "topic",
             "Original research topic preserved verbatim.",
         )
@@ -480,7 +480,7 @@ def expand_query(research_input: ResearchInput) -> QueryPlan:
     queries = _dedupe_queries(candidates)
 
     return QueryPlan(
-        original_topic=topic,
+        original_topic=research_input.topic,
         normalized_input=ResearchInput(
             topic=topic,
             domain=domain,

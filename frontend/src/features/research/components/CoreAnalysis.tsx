@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { workspacePath } from '../workspacePath';
 
 import { Icon } from '../../../components/ui/Icon';
 import { VirtualList } from '../../../components/ui/VirtualList';
@@ -139,7 +140,7 @@ export function GapExplorer({ session, update }: { session: ResearchSession; upd
         analysisRequest.current?.abort(); analysisRequest.current = null;
         setReviewing(false); setReviewState('Source search stopped.');
       }}>Stop search</button>}
-      <Link className="see-more-link" to="?view=assistant"><Icon name="chat-3-line" /> Ask the assistant</Link>
+      <Link className="see-more-link" to={workspacePath(session.id, { view: 'assistant' })}><Icon name="chat-3-line" /> Ask the assistant</Link>
     </div>
     {reviewState && <p className="mt-2 text-sm text-muted" role="status">{reviewState}</p>}
     {reviewError && <RetryNotice message={reviewError} onRetry={() => void reviewSources(lastReviewTerms)} disabled={reviewing || session.status === 'retrieving'} />}
@@ -214,7 +215,7 @@ export function GapExplorer({ session, update }: { session: ResearchSession; upd
               {gap.status !== 'rejected' && <button className="btn-secondary" type="button"
                 disabled={reviewing || session.status === 'retrieving'}
                 onClick={() => void reviewSources(heading.slice(0, 120))}>Check more studies</button>}
-              {gap.status !== 'rejected' && <Link className="btn-secondary" to={`?view=datasets&gap=${encodeURIComponent(gap.id)}`}>Find data for this gap</Link>}
+              {gap.status !== 'rejected' && <Link className="btn-secondary" to={workspacePath(session.id, { view: 'datasets', gap: gap.id })}>Find data for this gap</Link>}
               <button className="btn-secondary" type="button" onClick={() => changeStatus(gap, 'reviewed')}>Mark gap reviewed</button>
               {gap.status === 'rejected'
                 ? <button className="btn-secondary" type="button" onClick={() => changeStatus(gap, supporters ? 'source_linked' : 'retrieved')}>Restore gap</button>
