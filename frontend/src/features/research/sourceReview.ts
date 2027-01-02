@@ -5,67 +5,84 @@ import { searchLiterature } from './api/literatureApi';
 import { fetchOpenText } from './api/openTextApi';
 import { mergeCorpusPapers } from './session/corpusMerge';
 import { projectCorpusPapers } from './session/sessionMigrations';
-import { externalUrl } from './components/analysisHelpers';
+import { classifyAuthorExcerpt, comparableLimitation, createEvidenceContext, gapKey, hasDirectTopicSupport, normalizedClaim, publicationIdentity, traceEvidence, uncertainRelationship, type EvidenceContext } from './gapEvidence';
+import { assessResearchGap, buildResearchGaps, questionHasGrounding } from './gapReasoning';
 import type { CorpusPaper, EvidenceRecord, LiteratureSearchResponse, OpenText, ResearchGapRecord, ResearchSession } from './session/types';
-
 export async function reviewStudyQuestions(session: ResearchSession, signal: AbortSignal, focus = ''): Promise<ResearchGapRecord[]> {
-  const papers = new Map(session.corpus?.papers.filter(({ relevance }) => relevance.topicMatch !== false)
-    .map((paper) => [paper.id, paper]));
-  const gapSignals = /^(?:Author-reported |Methodology$|Findings$|Study design$)/;
-  const focusTerms = [...new Set(focus.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [])];
-  const ranked = session.evidence.flatMap((item) => {
-    const paper = papers.get(item.paperId);
-    if (!paper || !item.excerpt || item.validationStatus === 'rejected' || !externalUrl(item.sourceUrl) ||
-        !gapSignals.test(item.claimType)) return [];
-    const excerpt = item.excerpt.toLowerCase();
-    const score = paper.relevance.score + 18 * Number(item.claimType.startsWith('Author-reported ')) +
-      5 * Number(item.accessLevel === 'partial') + 7 * focusTerms.filter((term) => excerpt.includes(term)).length;
-    return [{ item, paper, score }];
-  }).sort((a, b) => b.score - a.score);
-  const studies = new Set<string>();
-  const identifiers = new Set<string>();
-  const citations = [];
-  for (const { item, paper } of ranked) {
-    const study = item.publicationFamilyId ?? paper.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().slice(0, 250);
-    const doi = paper.doi?.toLowerCase();
-    if (!study || studies.has(study) || (doi && identifiers.has(doi)) || item.id.length > 250) continue;
-    studies.add(study);
-    if (doi) identifiers.add(doi);
-    citations.push({ id: item.id, study, title: paper.title.slice(0, 220), excerpt: item.excerpt!.slice(0, 400) });
-    if (citations.length === 10) break;
+  const context = createEvidenceContext(session.corpus, session.openTexts);
+  const sources = questionSources(session, context);
+  const terms = new Set(evidenceTerms(focus));
+  const ranked = [...sources.values()].sort((first, second) =>
+    evidenceTerms(second.excerpt!).filter(term => terms.has(term)).length -
+    evidenceTerms(first.excerpt!).filter(term => terms.has(term)).length);
+  const picked: EvidenceRecord[] = [];
+  for (const item of ranked) {
+    if (picked.some(existing => publicationIdentity(existing, context) === publicationIdentity(item, context) ||
+      uncertainRelationship(context.papers.get(existing.paperId)!, context.papers.get(item.paperId)!))) continue;
+    if (item.id.length > 250 || item.excerpt!.length > 800) continue;
+    picked.push(item);
+    if (picked.length === 8) break;
   }
-  if (citations.length < 2) return [];
-  const existing = session.gaps.filter(({ title }) => title.endsWith('?')).slice(-5).map(({ title }) => title.slice(0, 190));
-  const questions = await draftStudyQuestions(session.input.topic, focus.slice(0, 160), citations, existing, signal).catch(() => []);
+  const topic = session.input.topic;
+  const build = (title: string, ids: string[], proposedBy: 'model' | 'deterministic'): ResearchGapRecord => ({
+    id: (proposedBy === 'model' ? 'model-question:' : 'local-question:') + gapKey(JSON.stringify([title, ids])),
+    title, topic, proposedBy, category: 'Research question',
+    origin: proposedBy === 'model' ? 'ai_question' : 'inferred_opportunity',
+    description: 'The linked excerpts motivate a study question. Check the original sources and newer literature before relying on it.',
+    status: 'source_linked', evidenceIds: ids,
+  });
+  if (picked.length >= 2) {
+    const citations = picked.map(item => ({ id: item.id, study: publicationIdentity(item, context),
+      title: context.papers.get(item.paperId)!.title.slice(0, 220), excerpt: item.excerpt! }));
+    const existing = session.gaps.filter(({ title }) => title.endsWith('?')).slice(-5).map(({ title }) => title.slice(0, 190));
+    const proposed = await draftStudyQuestions(topic, focus.slice(0, 160), citations, existing, signal).catch(() => []);
+    signal.throwIfAborted();
+    const valid = proposed.flatMap(({ question, ids }) => {
+      const evidence = ids.map(id => sources.get(id));
+      return evidence.every(item => item !== undefined) && questionHasGrounding(question, topic, evidence)
+        ? [build(question, ids, 'model')] : [];
+    });
+    if (valid.length) return valid;
+  }
+
   signal.throwIfAborted();
-  const plan = session.corpus?.queryPlan;
-  const anchors = new Set(evidenceTerms([
-    session.input.topic,
-    ...(plan?.concepts.filter(({ source }) => source === 'topic')
-      .flatMap(({ term }) => plan.synonyms[term] ?? []) ?? []),
-  ].join(' ')));
-  const inScope = questions.filter(({ question }) =>
-    !anchors.size || evidenceTerms(question).some((term) => anchors.has(term)));
-  return inScope.map(({ question, ids }) => ({
-    id: `model-question:${JSON.stringify([...ids].sort())}`,
-    title: question,
-    category: 'Research question',
-    description: 'Check which parts of the question each excerpt supports, then look for recent studies that already address it.',
-    status: 'source_linked',
-    evidenceIds: ids,
-  }));
+  for (const item of picked) {
+    const dimensions = comparableLimitation(item);
+    const future = item.excerpt!.match(/\b(?:future|further|additional) (?:work|research|studies) should ([^.!?]{9,90})[.!]?$/i)?.[1];
+    const target = dimensions ? dimensions.target + ' ' + dimensions.scope : future;
+    if (!target || /[?;:]/.test(target)) continue;
+    const subject = topic.replace(/[?!.]+/g, '').trim().slice(0, 90);
+    const question = dimensions ? 'For ' + subject + ', what outcome is observed when researchers ' + dimensions.action + ' ' + target + '?'
+      : 'For ' + subject + ', what outcome is observed when researchers ' + target + '?';
+    if (/^For /i.test(question) && questionHasGrounding(question, topic, [item])) return [build(question, [item.id], 'deterministic')];
+  }
+  return [];
+}
+
+function questionSources(session: ResearchSession, context: EvidenceContext) {
+  const excluded = new Set(session.gaps.filter(gap => gap.status === 'rejected' && !gap.proposedBy)
+    .flatMap(gap => gap.evidenceIds));
+  return new Map(session.evidence.filter(item => !excluded.has(item.id) && classifyAuthorExcerpt(item) &&
+    traceEvidence(item, context) && hasDirectTopicSupport(item, context)).map(item => [item.id, item]));
 }
 
 export function mergeStudyQuestions(session: ResearchSession, questions: ResearchGapRecord[]) {
-  const sources = new Map(session.evidence.filter((item) => item.validationStatus !== 'rejected' && externalUrl(item.sourceUrl))
-    .map((item) => [item.id, item.paperId]));
-  const seen = new Set(session.gaps.map(({ id }) => id));
-  const titles = new Set(session.gaps.map(({ title }) => title.toLowerCase()));
-  return [...session.gaps, ...questions.filter(({ id, title, evidenceIds }) => {
-    if (seen.has(id) || titles.has(title.toLowerCase()) || !evidenceIds.every((sourceId) => sources.has(sourceId)) ||
-        new Set(evidenceIds.map((sourceId) => sources.get(sourceId))).size < 2) return false;
-    seen.add(id);
-    titles.add(title.toLowerCase());
+  const context = createEvidenceContext(session.corpus, session.openTexts);
+  const sources = questionSources(session, context);
+  const ids = new Set(session.gaps.map(({ id }) => id));
+  const titles = new Set(session.gaps.map(({ title }) => normalizedClaim(title)));
+  return [...session.gaps, ...questions.filter(question => {
+    const title = normalizedClaim(question.title);
+    if (!question.proposedBy || question.topic !== session.input.topic || ids.has(question.id) || titles.has(title)) return false;
+    const evidence = question.evidenceIds.map(id => sources.get(id));
+    if (!evidence.every(item => item !== undefined) ||
+      evidence.length < (question.proposedBy === 'model' ? 2 : 1) ||
+      new Set(evidence.map(item => publicationIdentity(item, context))).size !== evidence.length ||
+      !questionHasGrounding(question.title, session.input.topic, evidence)) return false;
+    if (evidence.some((item, index) => evidence.slice(index + 1).some(other =>
+      uncertainRelationship(context.papers.get(item.paperId)!, context.papers.get(other.paperId)!)))) return false;
+    ids.add(question.id);
+    titles.add(title);
     return true;
   })];
 }
@@ -74,7 +91,8 @@ export function analyzeCorpusForReview(session: ResearchSession) {
   if (!session.corpus) return { evidence: session.evidence, gaps: session.gaps, paperIntelligence: session.paperIntelligence };
   const result = analyzeCorpus(session.corpus, session.openTexts);
   const key = (item: EvidenceRecord) => JSON.stringify([
-    item.paperId, item.claimType, item.section, item.excerpt, item.provider, item.sourceUrl,
+    item.paperId, item.claimType, item.section, item.locator, item.excerpt,
+    item.provider, item.providerRecordId, item.sourceUrl, item.accessLevel, item.licenseUrl,
   ]);
   const previous = new Map(session.evidence.map((item) => [key(item), item]));
   const originalIds = new Set(session.evidence.map(({ id }) => id));
@@ -90,20 +108,43 @@ export function analyzeCorpusForReview(session: ResearchSession) {
     return { ...item, id, validationStatus: prior?.validationStatus ?? item.validationStatus };
   });
   const resolve = (ids: string[]) => ids.map((id) => mapped.get(id) ?? id);
-  const oldGaps = new Map(session.gaps.map((gap) => [gap.id, gap]));
-  const availableIds = new Set(evidence.map(({ id }) => id));
+  const context = createEvidenceContext(session.corpus, session.openTexts);
+  const previousById = new Map(session.gaps.map(gap => [gap.id, gap]));
+  const seenGaps = new Set<string>();
+  const signature = (gap: ResearchGapRecord) => JSON.stringify([
+    [...gap.evidenceIds].sort(), [...(gap.counterEvidenceIds ?? [])].sort(),
+  ]);
+  function reconcile(gap: ResearchGapRecord, prior?: ResearchGapRecord): ResearchGapRecord {
+    if (!prior) return gap;
+    seenGaps.add(prior.id);
+    const next = { ...gap, id: prior.id };
+    if (prior.review) {
+      const assessment = assessResearchGap(next, evidence, context);
+      const unchanged = prior.review.evidenceKey === assessment.evidenceKey && !prior.review.needsReview && assessment.support.length > 0;
+      return { ...next, status: unchanged ? prior.status : 'source_linked',
+        review: { ...prior.review, needsReview: unchanged ? prior.review.needsReview : true } };
+    }
+    return { ...next, status: signature(prior) === signature(next) ? prior.status : next.status };
+  }
+  const generated = buildResearchGaps(context, evidence).map(gap => {
+    const prior = previousById.get(gap.id) ?? session.gaps.find(candidate =>
+      !seenGaps.has(candidate.id) && !candidate.proposedBy && signature(candidate) === signature(gap));
+    return reconcile(gap, prior);
+  });
+  const retained = session.gaps.flatMap(prior => {
+    if (seenGaps.has(prior.id)) return [];
+    if (prior.proposedBy && assessResearchGap(prior, evidence, context).support.length) {
+      return [reconcile(prior, prior)];
+    }
+    if (prior.review || session.savedGapIds?.includes(prior.id) || prior.status === 'reviewed' || prior.status === 'rejected') {
+      return [{ ...prior, superseded: true, review: prior.review && { ...prior.review, needsReview: true } }];
+    }
+    return [];
+  });
   return {
     evidence,
     paperIntelligence: result.paperIntelligence.map((profile) => ({ ...profile, evidenceIds: resolve(profile.evidenceIds) })),
-    gaps: [...result.gaps.map((gap) => {
-      const supporting = resolve(gap.evidenceIds);
-      const prior = oldGaps.get(gap.id);
-      return {
-        ...gap, evidenceIds: supporting, counterEvidenceIds: gap.counterEvidenceIds && resolve(gap.counterEvidenceIds),
-        status: prior && prior.evidenceIds.some((id) => supporting.includes(id)) ? prior.status : gap.status,
-      };
-    }), ...session.gaps.filter((gap) => gap.id.startsWith('model-question:') &&
-      gap.evidenceIds.every((id) => availableIds.has(id)))],
+    gaps: [...generated, ...retained],
   };
 }
 
@@ -134,7 +175,12 @@ export async function retrieveReviewSources(session: ResearchSession, signal: Ab
     }));
   }
   signal.throwIfAborted();
-  const providers = response?.providerStatuses.filter(({ status }) => status === 'ok' || status === 'partial').length ?? 0;
+  const providers = response?.providerStatuses.filter(({ role, status }) => role === 'search' && (status === 'ok' || status === 'partial')).length ?? 0;
+  const searchCoverage = {
+    searchedAt: response?.generatedAt ?? new Date().toISOString(), providers: response?.providerStatuses ?? [],
+    licensedChecks: selected.length, licensedRetrieved: Object.keys(openTexts).length,
+    unavailable: !providers, warnings: response?.warnings ?? [],
+  };
   return {
     providers,
     fullTexts: Object.keys(openTexts).length,
@@ -155,6 +201,7 @@ export async function retrieveReviewSources(session: ResearchSession, signal: Ab
         if (document?.pmcid === paper.pmcid) documents[paper.id] = document;
       }
       return { ...(corpus !== base ? { corpus, papers: projectCorpusPapers(corpus) } : {}), openTexts: documents,
+        gapSearchCoverage: searchCoverage,
         ...analyzeCorpusForReview({ ...current, corpus, openTexts: documents }) };
     },
   };

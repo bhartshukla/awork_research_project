@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { analyzeCorpus, selectComparisonPapers, selectTopicExcerpt } from '../features/research/evidence';
 import { answerFromSession } from '../features/research/assistant';
 import { describeGap } from '../features/research/gapPresentation';
+import { createEvidenceContext } from '../features/research/gapEvidence';
 import { applyLiteratureResponse } from '../features/research/session/corpusSession';
 import { createSessionFromInput } from '../features/research/session/sessionFactory';
 import { migrateSession, readOpenText } from '../features/research/session/sessionMigrations';
@@ -29,7 +30,7 @@ describe('evidence pipeline', () => {
       expect.objectContaining({ claimType: 'Methodology', excerpt: method }),
       expect.objectContaining({ claimType: 'Author-reported limitation', excerpt: limitation, accessLevel: 'abstract' }),
     ]));
-    expect(describeGap(gaps[0], evidence)).toMatchObject({
+    expect(describeGap(gaps[0], evidence, createEvidenceContext({ ...base, papers: [paper] }))).toMatchObject({
       confidence: 'Preliminary', linkedFullText: false, authorReported: true, main: false,
     });
   });
@@ -49,15 +50,16 @@ describe('evidence pipeline', () => {
     expect(selectComparisonPapers(papers, evidence, base.queryPlan).map(({ id }) => id)).toEqual([first.id, 'independent']);
   });
 
-  it('reports opposing wording on the same named association and retains both sources', () => {
+  it('reports potentially conflicting findings only with compatible reported study dimensions', () => {
     const base = makeCorpus();
     const positive = 'Street tree canopy was associated with lower pedestrian heat exposure.';
     const negative = 'Street tree canopy was not associated with lower pedestrian heat exposure.';
-    const papers = base.papers.slice(0, 2).map((paper, index) => abstractPaper(paper, index ? negative : positive));
+    const scope = 'Population: adult pedestrians. Setting: residential streets. Design: cross-sectional survey. Measurement: ambient air temperature. ';
+    const papers = base.papers.slice(0, 2).map((paper, index) => abstractPaper(paper, scope + (index ? negative : positive)));
     const { gaps, evidence } = analyzeCorpus({ ...base, papers });
     const disagreement = gaps.find(({ category }) => category === 'Research Contradiction');
     expect(disagreement).toBeDefined();
-    expect(describeGap(disagreement!, evidence)).toMatchObject({
+    expect(describeGap(disagreement!, evidence, createEvidenceContext({ ...base, papers }))).toMatchObject({
       main: false, conflicting: true,
       studies: [expect.objectContaining({ excerpt: positive })],
       opposing: [expect.objectContaining({ excerpt: negative })],
@@ -85,14 +87,14 @@ describe('evidence pipeline', () => {
     } });
     expect(result.paperIntelligence[0].fields.Methodology).toContain('We benchmark');
     expect(result.paperIntelligence[0].fields.Findings).toContain('20 ms');
-    const gap = result.gaps.find(({ id }) => id === 'corroboration:On-device energy measurement');
+    const gap = result.gaps.find(({ origin }) => origin === 'author_limitation');
     expect(result.evidence.find(({ id }) => id === gap?.evidenceIds[0])).toMatchObject({
       excerpt: limitation, sourceUrl: expect.stringMatching(/^https:/),
     });
     expect(result.gaps).toHaveLength(1);
   });
 
-  it('links recurring limitations in independent studies with unfamiliar terminology', () => {
+  it('keeps a limitation and a related future direction separate when their meaning and conditions differ', () => {
     const base = makeCorpus();
     const excerpts = ['We did not measure capillary hysteresis in the material.',
       'Further studies should evaluate capillary hysteresis across humidity cycles.'];
@@ -104,11 +106,8 @@ describe('evidence pipeline', () => {
         { term: 'humidity cycles', weight: 3, source: 'topic' },
       ],
     } });
-    const question = result.gaps[0];
-    expect(question.id).toBe('recurring-limitation:capillary hysteresis');
-    const detail = describeGap(question, result.evidence);
-    expect(detail).toMatchObject({ question: false, main: true });
-    expect(detail.studies.map(({ excerpt }) => excerpt)).toEqual(excerpts);
+    expect(result.gaps.map(({ origin }) => origin)).toEqual(['author_limitation', 'author_future']);
+    expect(result.gaps.map(({ description }) => description)).toEqual(excerpts);
   });
 
   it('does not promote repeated uncertainty wording or the shared topic into a corroborated gap', () => {
@@ -145,16 +144,16 @@ describe('evidence pipeline', () => {
     expect(selectTopicExcerpt(`Many cities are adapting to warmer summers. ${direct}`, plan)).toBe(direct);
   });
 
-  it('retains exact excerpts, links the supplying provider, groups repeated limitations and preserves them on restore', () => {
+  it('retains exact repeated excerpts from separate sources without treating shared wording as corroboration', () => {
     const base = makeCorpus();
     const excerpt = 'A limitation of this study was the small sample size.';
     const papers = base.papers.slice(0, 2).map((paper) =>
       abstractPaper(paper, `Methods: We used a cross-sectional design. Limitations: ${excerpt}`));
     const response = makeSearchResponse({ papers, totalPapers: papers.length });
     const session = applyLiteratureResponse(createSessionFromInput(DEFAULT_INPUT), response, FIXED_NOW);
-    const gap = session.gaps.find(({ title }) => title.includes('sample size'));
-    expect(gap?.evidenceIds).toHaveLength(2);
-    const supporting = session.evidence.filter(({ id }) => gap?.evidenceIds.includes(id));
+    expect(session.gaps.map(({ origin }) => origin)).toEqual(['author_limitation', 'author_limitation']);
+    const ids = new Set(session.gaps.flatMap(gap => gap.evidenceIds));
+    const supporting = session.evidence.filter(({ id }) => ids.has(id));
     expect(supporting.map(({ excerpt: value }) => value)).toEqual([excerpt, excerpt]);
     expect(supporting.every(({ sourceUrl, section, accessLevel }) =>
       sourceUrl?.startsWith('https://') && section === 'Abstract' && accessLevel === 'abstract')).toBe(true);
@@ -178,26 +177,26 @@ describe('evidence pipeline', () => {
     expect(result.evidence.some(({ excerpt }) => excerpt === tail)).toBe(false);
   });
 
-  it('reports opposing association statements as a candidate and refuses to extract unattested abstracts', () => {
+  it('abstains on opposing associations with missing context and refuses unattested abstracts', () => {
     const base = makeCorpus();
     const first = abstractPaper(base.papers[0], 'Results: Soil moisture was associated with crop yield.');
     const second = abstractPaper(base.papers[1], 'Results: Soil moisture was not associated with crop yield.');
     const unsupported = { ...base.papers[2], abstract: 'Future work should create larger datasets.', providerRecords: [] };
     const result = analyzeCorpus({ ...base, papers: [first, second, unsupported] });
     const disagreement = result.gaps.find(({ category }) => category === 'Research Contradiction');
-    expect(disagreement?.counterEvidenceIds).toHaveLength(1);
-    expect(disagreement?.description).toContain('opposite wording');
+    expect(disagreement).toBeUndefined();
+    expect(result.evidence.filter(item => item.claimType === 'Findings')).toHaveLength(2);
     expect(result.evidence.some(({ paperId }) => paperId === unsupported.id)).toBe(false);
   });
 
-  it('finds a common evidence limitation in differently worded sources and ignores numbered headings', () => {
+  it('does not turn different cost-related statements into a recurring limitation and ignores numbered headings', () => {
     const base = makeCorpus();
     const first = abstractPaper(base.papers[0], 'Despite growing demand, significant uncertainties persist regarding recycling costs in emerging economies.');
     const second = abstractPaper(base.papers[1], 'The review highlights key challenges in recycling, including high process costs.');
     const third = abstractPaper(base.papers[2], 'Results: Abstract 4. Results 5.1. Importance Comparison Between Genotype and Environment');
     const result = analyzeCorpus({ ...base, papers: [first, second, third] });
-    const gap = result.gaps.find(({ id }) => id === 'corroboration:Process costs and economic feasibility');
-    expect(gap?.evidenceIds).toHaveLength(2);
+    expect(result.gaps.map(({ origin }) => origin)).toEqual(['author_future']);
+    expect(result.gaps[0]?.evidenceIds).toHaveLength(1);
     expect(result.evidence.some(({ paperId, claimType }) => paperId === third.id && claimType === 'Findings')).toBe(false);
   });
 
@@ -216,7 +215,7 @@ describe('evidence pipeline', () => {
 
   it('finds a reported open question in licensed full text when the abstract has no gap signal', () => {
     const base = makeCorpus();
-    const paper = abstractPaper(base.papers[0], 'We compared diagnosis procedures across the available records.');
+    const paper = abstractPaper({ ...base.papers[0], pmcid: 'PMC123' }, 'We compared diagnosis procedures across the available records.');
     const excerpt = 'Evidence remains scarce regarding validation across small rural clinics.';
     const openText = {
       pmcid: 'PMC123', sourceUrl: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC123/',

@@ -1,5 +1,6 @@
 import { currentDatasets } from './datasetResults';
 import { describeGap, gapHeading } from './gapPresentation';
+import { createEvidenceContext } from './gapEvidence';
 import { isHeadingFragment } from './evidence';
 import { externalUrl } from './components/analysisHelpers';
 import type { ChatMessage, ResearchSession } from './session/types';
@@ -68,8 +69,9 @@ export function answerFromSession(session: ResearchSession, prompt: string): Cha
     prompt.toLowerCase().includes(paper.title.toLowerCase())
   );
   if (asksAboutGaps(intent) && !requestedPaper) {
+    const context = createEvidenceContext(session.corpus, session.openTexts);
     const ranked = candidates.map((gap) => {
-      const detail = describeGap(gap, evidence);
+      const detail = describeGap(gap, evidence, context);
       const relevance = overlap(userTerms, `${gap.title} ${gap.description} ${detail.studies.map(({ excerpt }) => excerpt).join(' ')}`);
       return { gap, detail, relevance };
     }).filter(({ detail }) => detail.studies.length)
@@ -80,10 +82,10 @@ export function answerFromSession(session: ResearchSession, prompt: string): Cha
     const shortlist = prior ? [prior] : ranked.slice(0, /\bgaps\b/i.test(prompt) ? 3 : 1);
     if (!shortlist.length) return create('I found no source-linked gap in the available text. Try a specific population, setting, or method to narrow the question.');
     return create(shortlist.map(({ gap, detail }, index) => {
-      const count = detail.studies.length;
+      const count = detail.publicationCount;
       const first = detail.studies[0];
       const heading = gapHeading(gap, first.excerpt);
-      return `${shortlist.length > 1 ? `${index + 1}. ` : ''}${detail.question ? 'Study question: ' : ''}${heading}\n${count} supporting ${count === 1 ? 'study' : 'studies'} in this search.\n“${first.excerpt}”${detail.conflicting ? '\nThe retrieved evidence also includes a potentially opposing result.' : ''}`;
+      return `${shortlist.length > 1 ? `${index + 1}. ` : ''}${detail.question ? 'Study question: ' : ''}${heading}\n${count} cited publication ${count === 1 ? 'record' : 'records'} in this search.\n“${first.excerpt}”${detail.conflicting ? '\nThe retrieved evidence also includes a potentially opposing result.' : ''}`;
     }).join('\n\n') + '\n\nCheck the linked studies for scope and more recent work before making a novelty claim.',
     [...new Set(shortlist.flatMap(({ detail }) => [...detail.studies.slice(0, 2), ...detail.opposing.slice(0, 1)].map(({ id }) => id)))]);
   }

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 
 import { Icon } from '../../../components/ui/Icon';
 import { describeGap } from '../gapPresentation';
+import { createEvidenceContext } from '../gapEvidence';
 import type { ResearchSession } from '../session/types';
 import { workspacePath } from '../workspacePath';
 
@@ -16,7 +17,8 @@ export function WorkspaceOverview({ session, retrievedCount }: { session: Resear
 
   const papers = corpus.papers;
   const legacySearch = papers.length > 0 && papers.every(({ relevance }) => relevance.topicMatch === undefined);
-  const gaps = session.gaps.filter((gap) => gap.status !== 'rejected' && describeGap(gap, session.evidence).studies.length);
+  const context = createEvidenceContext(corpus, session.openTexts);
+  const gaps = session.gaps.filter((gap) => gap.status !== 'rejected' && describeGap(gap, session.evidence, context).studies.length);
   const withAbstract = papers.filter((paper) => paper.abstract).length;
   const withMethods = new Set(session.evidence.filter(({ claimType, validationStatus }) =>
     validationStatus !== 'rejected' && ['Methodology', 'Study design', 'Analysis techniques'].includes(claimType))

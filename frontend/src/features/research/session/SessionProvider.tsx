@@ -15,7 +15,7 @@ import {
   LiteratureApiError,
   searchLiterature,
 } from '../api/literatureApi';
-import { analyzeCorpus } from '../evidence';
+import { analyzeCorpusForReview } from '../sourceReview';
 import { migrateSession } from './sessionMigrations';
 import {
   applyLiteratureResponse,
@@ -213,8 +213,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const now = new Date().toISOString();
       let settledRestored = restored;
       if (restored) {
-        const upgraded = restored.corpus && restored.paperIntelligence.length === 0 && restored.corpus.papers.length > 0
-          ? { ...restored, ...analyzeCorpus(restored.corpus) } : restored;
+        const upgraded = restored.corpus?.papers.length && (!restored.paperIntelligence.length ||
+          restored.gaps.some(gap => !gap.origin && !gap.superseded))
+          ? { ...restored, ...analyzeCorpusForReview(restored) } : restored;
         const settled = settleInterruptedRetrieval(upgraded, now);
         settledRestored = settled.session;
         if (settled.changed || upgraded !== restored) {
@@ -257,7 +258,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const current = activeSessionRef.current;
       if (!current || current.id !== sessionId || (corpus !== undefined && current.corpus !== corpus)
         || runningRef.current) return false;
-      const next = { ...current, ...update(current), updatedAt: new Date().toISOString() };
+      const changes = update(current);
+      if (!Object.keys(changes).length) return false;
+      const next = { ...current, ...changes, updatedAt: new Date().toISOString() };
       try {
         await putStoredSession(next, current);
         if (activeSessionRef.current === current) setActiveSession(next);
@@ -277,8 +280,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const saveAsActive = useCallback(
-    async (session: ResearchSession, signal?: AbortSignal): Promise<boolean> => {
-      await putStoredSession(session);
+    async (session: ResearchSession, signal?: AbortSignal, existing?: ResearchSession): Promise<boolean> => {
+      if (session !== existing) await putStoredSession(session, existing);
       if (signal?.aborted) return false;
       const idStored = persistActiveSessionId(session.id);
       setActiveSession(session);
@@ -401,11 +404,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         await stopActiveRetrieval();
         if (signal?.aborted) return null;
         const previous = activeSessionRef.current;
-        const upgraded = target.corpus && target.paperIntelligence.length === 0 && target.corpus.papers.length > 0
-          ? { ...target, ...analyzeCorpus(target.corpus) } : target;
+        const upgraded = target.corpus?.papers.length && (!target.paperIntelligence.length ||
+          target.gaps.some(gap => !gap.origin && !gap.superseded))
+          ? { ...target, ...analyzeCorpusForReview(target) } : target;
         const settled = settleInterruptedRetrieval(upgraded, new Date().toISOString());
         const session = settled.session;
-        const activeRefSaved = await saveAsActive(session, signal);
+        const activeRefSaved = await saveAsActive(session, signal, target);
         if (signal?.aborted) return null;
         if (previous && previous.id !== session.id && previous.status === 'draft') {
           await deleteStoredSession(previous.id);

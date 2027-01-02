@@ -42,7 +42,9 @@ export async function draftStudyQuestions(
         typeof item.question !== 'string' || !Array.isArray(item.citationIds)) return [];
     const question = item.question.trim();
     if (question.length < 20 || question.length > 190 || !question.endsWith('?')) return [];
-    const ids = [...new Set(item.citationIds.filter((id): id is string => typeof id === 'string' && allowed.has(id)))];
+    if (!item.citationIds.every((id): id is string => typeof id === 'string' && allowed.has(id))) return [];
+    const ids = [...new Set(item.citationIds)];
+    if (ids.length !== item.citationIds.length) return [];
     if (ids.length < 2 || ids.length > 3 || new Set(ids.map((id) => allowed.get(id))).size !== ids.length) return [];
     return [{ question, ids }];
   });

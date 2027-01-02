@@ -48,8 +48,8 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL, options?: RequestInit) 
       const result = makeSearchResponse();
       if (body.topic === 'Urban tree shade and pedestrian heat') {
         const papers = result.corpus.papers.slice(0, 2).map((paper, index) => {
-          const abstract = index ? 'We measured surface temperature from satellite imagery.' :
-            'We measured pedestrian air temperature below street trees.';
+          const abstract = index ? 'We did not measure pedestrian air temperature alongside satellite surface temperature.' :
+            'Future work should compare pedestrian air temperature with satellite surface temperature on shaded streets.';
           return { ...paper, abstract, relevance: { ...paper.relevance, topicMatch: true },
             providerRecords: [{ ...paper.providerRecords[0], abstract, landingPageUrl: `https://example.org/study-${index}` }] };
         });
@@ -66,8 +66,8 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL, options?: RequestInit) 
   }
   if (url.includes('/api/v1/assistant/study-questions')) {
     const { citations } = JSON.parse(String(options?.body));
-    return jsonResponse({ status: 'reviewed', questions: [{
-      question: 'Can satellite surface temperatures predict pedestrian air temperatures on the same shaded streets?',
+    return jsonResponse({ status: 'suggested', questions: [{
+      question: 'Can satellite surface temperature predict pedestrian air temperature on shaded streets?',
       citationIds: citations.slice(0, 2).map(({ id }: { id: string }) => id),
     }] });
   }
@@ -444,7 +444,7 @@ describe('topic intake and workspace workflow', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Analyze sources' }));
     const result = await screen.findByRole('list', { name: 'Research gap results' });
-    const question = within(result).getByText('AI-suggested study question').closest('li')!;
+    const question = (await within(result).findByText('AI-suggested study question')).closest('li')!;
     const links = within(question).getAllByRole('link').map((link) => link.getAttribute('href'));
     expect(new Set(links.filter((href) => href?.startsWith('https://'))).size).toBe(2);
     const savedGap = (await getStoredSession(session.id))?.gaps.find(({ id }) => id.startsWith('model-question:'));
@@ -452,6 +452,40 @@ describe('topic intake and workspace workflow', () => {
     await user.click(within(question).getByText('See more evidence'));
     await user.click(within(question).getByRole('link', { name: 'Find data for this gap' }));
     expect(await screen.findByRole('combobox', { name: 'Gap to investigate' })).toHaveValue(savedGap?.id);
+  });
+
+  it('confirms a traced gap, saves notes, rejects it and reopens the review', async () => {
+    const user = userEvent.setup();
+    const session = seedSession('Clinical validation in rural clinics', FIXED_NOW);
+    await putStoredSession(session);
+    setActiveSessionId(session.id);
+    renderApp(['/research/workspace?view=gaps']);
+
+    await user.click(await screen.findByRole('button', { name: 'Analyze sources' }));
+    const list = await screen.findByRole('list', { name: 'Research gap results' });
+    const row = within(list).getByText('Author-reported future direction or uncertainty', { exact: false }).closest('li')!;
+    await user.click(within(row).getByText('See more evidence'));
+    expect(within(row).getAllByRole('link').some(link => link.getAttribute('href')?.startsWith('https://'))).toBe(true);
+    await user.type(within(row).getByRole('textbox', { name: 'Reviewer notes or rejection reason' }), 'Check the clinic coverage.');
+    await user.click(within(row).getByRole('button', { name: 'Confirm within this corpus' }));
+    expect(await within(row).findByText('Confirmed within this reviewed corpus')).toBeVisible();
+    await waitFor(async () => {
+      const saved = (await getStoredSession(session.id))?.gaps.find(gap => gap.review?.state === 'confirmed');
+      expect(saved?.review?.notes).toBe('Check the clinic coverage.');
+    });
+    await user.click(within(row).getByRole('button', { name: 'Reject gap' }));
+    await waitFor(() => expect(screen.queryByRole('list', { name: 'Research gap results' })).not.toBeInTheDocument());
+    expect(screen.getByRole('checkbox', { name: 'Show rejected' })).toHaveFocus();
+    await user.click(screen.getByRole('checkbox', { name: 'Show rejected' }));
+    const rejected = await screen.findByRole('list', { name: 'Research gap results' });
+    expect(within(rejected).getByText('Rejected by reviewer')).toBeVisible();
+    if (!within(rejected).getByText('See more evidence').closest('details')?.open) {
+      await user.click(within(rejected).getByText('See more evidence'));
+    }
+    await user.click(within(rejected).getByRole('button', { name: 'Reopen review' }));
+    expect(await within(rejected).findByText(/Reviewer decision · under review/)).toBeVisible();
+    const record = (await getStoredSession(session.id))?.gaps.find(gap => gap.review?.state === 'under_review');
+    expect(record?.review?.notes).toBe('Check the clinic coverage.');
   });
 
   it('allows canceling the homepage search before history-off deletion', async () => {

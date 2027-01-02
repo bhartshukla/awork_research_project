@@ -511,7 +511,7 @@ def test_ollama_study_questions_require_two_distinct_supplied_studies():
 
     with TestClient(create_app(settings(), transport=httpx.MockTransport(upstream))) as client:
         url = "/api/v1/assistant/study-questions"
-        assert client.post(url, json=body).json() == {"status": "reviewed", "questions": [{
+        assert client.post(url, json=body).json() == {"status": "suggested", "questions": [{
             "question": "How do air and surface temperature estimates compare for the same streets?",
             "citationIds": ["a1", "b1"],
         }]}
@@ -520,6 +520,28 @@ def test_ollama_study_questions_require_two_distinct_supplied_studies():
         assert client.post(url, json={**body, "citations": body["citations"][:2]}).json() == {
             "status": "no_match", "questions": [],
         }
+
+
+def test_gap_questions_reject_untrusted_numbers_duplicate_indexes_and_novelty():
+    body = {"topic": "Urban canopy and pedestrian heat", "citations": [
+        {"id": "one", "study": "version-group-one", "title": "Urban trees", "excerpt": "We did not measure pedestrian air temperature."},
+        {"id": "two", "study": "version-group-two", "title": "Pedestrian heat", "excerpt": "Future work should compare pedestrian air temperature."},
+    ]}
+    drafts = iter([
+        {"question": "Does pedestrian air temperature decrease by 99 percent under urban canopy?", "indexes": [1, 2]},
+        {"question": "How does urban canopy affect pedestrian air temperature?", "indexes": [1, 2, 2]},
+        {"question": "Can a novel canopy measurement prove that pedestrian air temperature falls?", "indexes": [1, 2]},
+    ])
+
+    def upstream(request):
+        return httpx.Response(200, json={"message": {"content": json.dumps({"questions": [next(drafts)]})}})
+
+    with TestClient(create_app(settings(), transport=httpx.MockTransport(upstream))) as client:
+        url = "/api/v1/assistant/study-questions"
+        repeated = {**body, "citations": [body["citations"][0], {**body["citations"][1], "id": "one"}]}
+        assert client.post(url, json=repeated).json() == {"status": "no_match", "questions": []}
+        for _ in range(3):
+            assert client.post(url, json=body).json() == {"status": "no_match", "questions": []}
 
 
 def test_contact_receipt_is_issued_only_after_storage(tmp_path):

@@ -5,6 +5,7 @@ import { RetryNotice } from '../../../components/feedback/RetryNotice';
 import { Icon } from '../../../components/ui/Icon';
 import { currentDatasets } from '../datasetResults';
 import { describeGap, gapHeading } from '../gapPresentation';
+import { createEvidenceContext } from '../gapEvidence';
 import { explorationOptions, exploreTopic, type ExplorationView } from '../exploreTopic';
 import { useSession } from '../session/SessionProvider';
 import { activeTopicResults } from '../session/topicResults';
@@ -18,8 +19,9 @@ type Result = Awaited<ReturnType<typeof exploreTopic>>;
 
 function ResultSummary({ session, view }: { session: ResearchSession; view: ExplorationView }) {
   const papers = session.corpus?.papers ?? [];
+  const context = createEvidenceContext(session.corpus, session.openTexts);
   const gaps = session.gaps.filter((gap) => gap.status !== 'rejected')
-    .map((gap) => ({ gap, details: describeGap(gap, session.evidence) }))
+    .map((gap) => ({ gap, details: describeGap(gap, session.evidence, context) }))
     .filter(({ details }) => details.studies.length > 0)
     .sort((a, b) => Number(b.details.main) - Number(a.details.main));
   const datasets = currentDatasets(session).filter(({ topicMatch }) => topicMatch !== false);

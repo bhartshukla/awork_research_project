@@ -6,7 +6,7 @@ This tracker covers the next product development pass. Existing capabilities are
 | --- | --- | --- |
 | 1. Application foundation | Verified | Exact topic intake, session-aware navigation, visible source coverage, recovery and saved-session workflows passed automated and live browser checks. |
 | 2. Shared research corpus | Verified in controlled workflows | Publication identity, version links, conservative study candidates, provenance and additive session updates passed the controlled integration checks. [Results and limitations](../architecture/SHARED_RESEARCH_CORPUS.md). Independent relevance and study-family evaluation remain open. |
-| 3. Research Gap Explorer | Not started | Source-linked extraction and candidate review exist. Verify that evidence, inferred opportunities and suggested questions remain distinguishable through source inspection and saving. |
+| 3. Research Gap Explorer | Verified in controlled workflows | Exact source validation, scoped corroboration, separate counter-evidence, bounded question suggestions and persisted review decisions passed the controlled checks. [Evaluation and limits](../architecture/RESEARCH_GAP_EXPLORER.md). Independent scholarly evaluation remains open. |
 | 4. Cross-Paper Comparison | Not started | Selection, evidence fields and CSV export exist. Verify comparable measurements, source links, unknown fields and report recovery. |
 | 5. Research Paper Intelligence | Not started | Bibliographic metadata, abstracts, excerpts and original links exist. Verify source identity and licensed excerpt handling through the detail view. |
 | 6. Dataset Discovery | Not started | Repository search, pagination and shortlisting exist. Verify useful scope and license metadata, provider failures and persistence. |
