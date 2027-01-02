@@ -398,6 +398,18 @@ def test_late_limitations_survive_the_open_text_section_budget():
     assert "small sample" in parsed.sections[0].text
 
 
+def test_licensed_excerpt_budget_preserves_late_methods_and_results():
+    background = b"<sec><title>Background</title><p>Earlier work discusses the general context.</p></sec>" * 22
+    research = (b"<sec><title>Evaluation protocol</title><p>We used a held out test split.</p></sec>"
+                b"<sec><title>Results</title><p>The reported accuracy was 91 percent.</p></sec>")
+    parsed = parse_open_text("PMC123", ARTICLE.replace(b"<body>", b"<body>" + background + research))
+    by_title = {section.title: section.text for section in parsed.sections}
+    assert len(parsed.sections) <= 20
+    assert parsed.sections[0].title == "Limitations"
+    assert by_title["Evaluation protocol"] == "We used a held out test split."
+    assert by_title["Results"] == "The reported accuracy was 91 percent."
+
+
 def test_open_text_uses_licensed_pubmed_central_and_falls_back_to_europe_pmc():
     wrapped = (b'<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/">'
                b'<GetRecord><record><metadata>' + ARTICLE + b'</metadata></record></GetRecord></OAI-PMH>')

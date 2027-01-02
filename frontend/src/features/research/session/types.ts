@@ -455,6 +455,15 @@ export interface ComparisonReport {
   paperIds: string[];
   createdAt: string;
   summary: string;
+  updatedAt?: string;
+  view?: ComparisonView;
+  evidenceSignature?: string;
+}
+
+export interface ComparisonView {
+  group: string;
+  showMissing: boolean;
+  hiddenFields: string[];
 }
 
 export interface DatasetRecord {
@@ -532,6 +541,7 @@ export interface ResearchSession {
   gaps: ResearchGapRecord[];
   gapSearchCoverage?: GapSearchCoverage;
   comparisons: ComparisonReport[];
+  activeComparisonId?: string;
   datasets: DatasetRecord[];
   datasetSearch?: DatasetSearchState;
   datasetShortlist?: string[];

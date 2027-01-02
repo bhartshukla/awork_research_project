@@ -15,3 +15,5 @@ The workspace route uses a browser-local session ID and optional module or detai
 Provider API keys stay in the server process. The browser sends a topic to search services and can explicitly send a question and a bounded set of excerpts to an operator-configured model. The assistant displays selected citations through local source IDs. Session notes, other messages and user preferences are excluded from that request.
 
 The API is stateless with respect to research sessions. Provider health and request budgets are process-local. Use a trusted ingress for HTTPS, log retention and fleet-wide controls if running multiple workers.
+
+[Cross-Paper Comparison](CROSS_PAPER_COMPARISON.md) derives a typed matrix from selected canonical IDs and traceable browser-owned sources. Saved reports share the session store and retain stable references. Only an explicit licensed-text action calls the backend. Comparison navigation and exports do not replay retrieval.

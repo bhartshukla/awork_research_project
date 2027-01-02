@@ -797,6 +797,13 @@ function readComparisons(value: unknown): ComparisonReport[] {
         paperIds: stringArray(item.paperIds),
         createdAt: text(item.createdAt, new Date(0).toISOString()),
         summary: text(item.summary),
+        ...(typeof item.updatedAt === 'string' ? { updatedAt: item.updatedAt } : {}),
+        ...(typeof item.evidenceSignature === 'string' ? { evidenceSignature: item.evidenceSignature } : {}),
+        ...(isRecord(item.view) ? { view: {
+          group: text(item.view.group),
+          showMissing: item.view.showMissing === true,
+          hiddenFields: stringArray(item.view.hiddenFields),
+        } } : {}),
       },
     ];
   });
@@ -952,6 +959,7 @@ export function migrateSession(raw: unknown): ResearchSession | null {
     gaps: readGaps(raw.gaps),
     gapSearchCoverage: readGapCoverage(raw.gapSearchCoverage),
     comparisons: readComparisons(raw.comparisons),
+    activeComparisonId: typeof raw.activeComparisonId === 'string' ? raw.activeComparisonId : undefined,
     datasets: readDatasets(raw.datasets),
     datasetSearch: readDatasetSearch(raw.datasetSearch),
     selectedPaperIds: Array.isArray(raw.selectedPaperIds) ? stringArray(raw.selectedPaperIds) : undefined,

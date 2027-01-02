@@ -7,7 +7,8 @@ import { SessionErrorBanner } from '../../../components/feedback/SessionErrorBan
 import { SiteHeader } from '../../../components/layout/SiteHeader';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { Icon } from '../../../components/ui/Icon';
-import { Comparison, GapExplorer, PaperIntelligence } from '../components/CoreAnalysis';
+import { GapExplorer, PaperIntelligence } from '../components/CoreAnalysis';
+import { Comparison } from '../components/Comparison';
 import { DatasetDiscovery } from '../components/DatasetDiscovery';
 import { ResearchAssistant } from '../components/ResearchAssistant';
 import { WorkspaceOverview } from '../components/WorkspaceOverview';
@@ -165,7 +166,7 @@ export function WorkspacePage() {
           <PaperIntelligence key={session.id} session={session} update={update} paperId={params.get('paper')} />
         </div>}
         {view.id === 'gaps' && <GapExplorer key={session.id} session={session} update={updateSources} />}
-        {view.id === 'compare' && <Comparison session={session} update={update} />}
+        {view.id === 'compare' && <Comparison key={activeSession.id} session={activeSession} update={updateSources} />}
         {view.id === 'assistant' && <ResearchAssistant key={session.id} session={session} update={updateSources} />}
         </ErrorBoundary>
         <div hidden={view.id !== 'datasets'}>{(session.corpus || view.id === 'datasets') &&
