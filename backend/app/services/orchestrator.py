@@ -559,16 +559,15 @@ async def run_literature_search(
     provider_statuses.sort(key=lambda status: order.get(status.provider, 99))
 
     papers, dedup_summary, _ = build_papers(all_records, plan)
+    omitted = max(0, len(papers) - settings.max_results)
     if len(papers) > settings.max_results:
         papers = papers[: settings.max_results]
-        dedup_summary = dedup_summary.model_copy(
-            update={
-                "unique_papers": len(papers),
-                "duplicates_merged": max(
-                    0, dedup_summary.input_records - len(papers)
-                ),
-            }
-        )
+        visible_ids = {paper.id for paper in papers}
+        for paper in papers:
+            paper.relationships = [
+                link if link.related_paper_id in visible_ids else link.model_copy(update={"related_paper_id": None})
+                for link in paper.relationships if link.related_paper_id in visible_ids or link.related_doi
+            ]
 
     failing_statuses = {
         "partial",
@@ -580,6 +579,8 @@ async def run_literature_search(
     partial = any(status.status in failing_statuses for status in provider_statuses)
 
     warnings: list[str] = []
+    if omitted:
+        warnings.append(f"The result limit omitted {omitted} unique publications. Deduplication counts cover the retrieved set before this limit.")
     for status in provider_statuses:
         if status.status in failing_statuses:
             warnings.append(f"{status.label}: {status.message}")

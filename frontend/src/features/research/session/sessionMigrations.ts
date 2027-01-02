@@ -20,6 +20,7 @@ import {
   type OpenAccessStatus,
   type PaperIntelligenceRecord,
   type PaperMetrics,
+  type PaperRelationship,
   type ProcessingInfo,
   type ProviderId,
   type ProviderInfo,
@@ -400,6 +401,8 @@ function readRelevance(value: unknown): RelevanceAssessment {
     label: text(record.label, CATEGORY_LABELS[category]),
     topicMatch: typeof record.topicMatch === 'boolean' ? record.topicMatch : undefined,
     missingTopicTerms: Array.isArray(record.missingTopicTerms) ? stringArray(record.missingTopicTerms) : undefined,
+    evidenceLevel: record.evidenceLevel === 'identifier' || record.evidenceLevel === 'direct_text' ||
+      record.evidenceLevel === 'context_only' || record.evidenceLevel === 'insufficient' ? record.evidenceLevel : undefined,
     matchedConcepts: stringArray(record.matchedConcepts),
     matchedKeywords: stringArray(record.matchedKeywords),
     matchedFields: stringArray(record.matchedFields),
@@ -422,6 +425,26 @@ function readProcessing(value: unknown, fallbackTime: string): ProcessingInfo {
     rankedAt: text(record.rankedAt, fallbackTime),
     corpusVersion: text(record.corpusVersion, CORPUS_VERSION),
   };
+}
+
+function readRelationships(value: unknown): PaperRelationship[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  return value.filter(isRecord).flatMap((item): PaperRelationship[] => {
+    const { kind, confidence } = item;
+    if (kind !== 'publication_version' && kind !== 'possible_publication_version' && kind !== 'possible_shared_study') return [];
+    if (confidence !== 'provider_asserted' && confidence !== 'candidate') return [];
+    if (!Array.isArray(item.sources)) return [];
+    const sources = item.sources.filter(isRecord).flatMap((source) => {
+      const provider = providerId(source.provider);
+      const { sourceUrl, signal } = source;
+      if (!provider || typeof signal !== 'string' || typeof sourceUrl !== 'string' || !/^https?:\/\//i.test(sourceUrl)) return [];
+      return [{ provider, signal, sourceUrl, providerId: nullableText(source.providerId) }];
+    });
+    const relatedPaperId = nullableText(item.relatedPaperId);
+    const relatedDoi = nullableText(item.relatedDoi);
+    if (!sources.length || (!relatedPaperId && !relatedDoi)) return [];
+    return [{ kind, confidence, relatedPaperId, relatedDoi, sources }];
+  });
 }
 
 function readCorpusPaper(value: unknown, fallbackTime: string): CorpusPaper | null {
@@ -471,6 +494,7 @@ function readCorpusPaper(value: unknown, fallbackTime: string): CorpusPaper | nu
     retrievalQueries: readRetrievalQueries(value.retrievalQueries),
     dedup: readDedupInfo(value.dedup),
     processing: readProcessing(value.processing, fallbackTime),
+    relationships: readRelationships(value.relationships),
   };
 }
 
@@ -686,7 +710,10 @@ function readEvidence(value: unknown): EvidenceRecord[] {
       {
         id: item.id,
         paperId: item.paperId,
+        publicationFamilyId: typeof item.publicationFamilyId === 'string' ? item.publicationFamilyId : undefined,
         provider: nullableText(item.provider),
+        providerRecordId: typeof item.providerRecordId === 'string' ? item.providerRecordId : undefined,
+        retrievedAt: typeof item.retrievedAt === 'string' ? item.retrievedAt : undefined,
         doi: nullableText(item.doi),
         sourceUrl: nullableText(item.sourceUrl),
         section: nullableText(item.section),

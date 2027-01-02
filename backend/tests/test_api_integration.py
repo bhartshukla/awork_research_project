@@ -268,6 +268,19 @@ def test_partial_results_are_preserved_when_a_provider_fails() -> None:
     )
 
 
+def test_result_limit_does_not_count_hidden_papers_as_duplicates() -> None:
+    router = FakeProviderRouter()
+    with make_client(make_settings(max_results=1), router) as client:
+        response = client.post("/api/v1/literature/search", json={"topic": "thermometry", "perProviderLimit": 2})
+    assert response.status_code == 200
+    corpus = response.json()["corpus"]
+    assert corpus["totalPapers"] == 1
+    summary = corpus["dedupSummary"]
+    assert summary["uniquePapers"] > 1
+    assert summary["duplicatesMerged"] == summary["inputRecords"] - summary["uniquePapers"]
+    assert any("result limit omitted" in warning for warning in corpus["warnings"])
+
+
 def test_validation_and_error_shapes_are_safe_and_typed() -> None:
     router = FakeProviderRouter()
     with make_client(make_settings(), router) as client:

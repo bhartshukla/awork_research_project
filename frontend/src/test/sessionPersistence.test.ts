@@ -100,7 +100,7 @@ describe('IndexedDB session store', () => {
     );
   });
 
-  it('upgrades an existing v1 database in place and keeps legacy sessions restorable', async () => {
+  it('reads v1 sessions while leaving legacy and unsupported rows intact', async () => {
     const rawV1 = {
       schemaVersion: 1,
       id: 'session_v1_legacy',
@@ -157,6 +157,8 @@ describe('IndexedDB session store', () => {
       },
     });
     await v1Database.put(SESSION_STORE_NAME, rawV1);
+    const future = { id: 'future-version', schemaVersion: 99, privateData: ['keep this'] };
+    await v1Database.put(SESSION_STORE_NAME, future);
     v1Database.close();
 
     const restored = await getStoredSession('session_v1_legacy');
@@ -176,11 +178,21 @@ describe('IndexedDB session store', () => {
       SESSION_STORE_NAME,
       'session_v1_legacy'
     )) as Record<string, unknown>;
+    expect(await upgradedDatabase.get(SESSION_STORE_NAME, future.id)).toEqual(future);
     upgradedDatabase.close();
-    expect(rawAfterUpgrade.schemaVersion).toBe(2);
-    expect(rawAfterUpgrade.corpus).toBeNull();
+    expect(rawAfterUpgrade).toEqual(rawV1);
     expect(
       (rawAfterUpgrade.papers as Array<Record<string, unknown>>)[0].title
     ).toBe('Legacy stored paper');
+  });
+
+  it('rejects a stale analysis write without overwriting the newer stored session', async () => {
+    const session = createSessionFromInput({ topic: 'Concurrent research' }, '2026-01-01T10:00:00.000Z');
+    await putStoredSession(session);
+    const recent = { ...session, notes: 'Saved by the other tab' };
+    await putStoredSession(recent, session);
+    await expect(putStoredSession({ ...session, notes: 'Stale write' }, session))
+      .rejects.toMatchObject({ code: 'write_conflict' });
+    expect((await getStoredSession(session.id))?.notes).toBe(recent.notes);
   });
 });

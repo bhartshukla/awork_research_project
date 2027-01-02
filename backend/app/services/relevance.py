@@ -25,6 +25,11 @@ _FIELD_WEIGHTS = {
     "concepts": 0.08,
     "venue": 0.02,
 }
+_INVESTIGATION = re.compile(
+    r"\b(?:we (?:assess|compare|evaluate|examine|find|investigate|measure|report|study|test)|"
+    r"this study|(?:the )?objective was|methods\s*:|results\s*:)\b",
+    re.I,
+)
 
 
 def normalize_for_match(value: str | None) -> str:
@@ -116,7 +121,7 @@ def score_relevance(
 ) -> RelevanceAssessment:
     total_weight = sum(concept.weight for concept in plan.concepts)
     if any(query.source == "doi" for query in plan.queries):
-        return RelevanceAssessment(score=100, category="highly_relevant", label="Exact DOI match",
+        return RelevanceAssessment(score=100, category="highly_relevant", label="Exact DOI match", evidence_level="identifier",
                                    topic_match=True, explanation="This paper matches the supplied DOI.")
     if total_weight <= 0:
         return RelevanceAssessment(
@@ -124,6 +129,7 @@ def score_relevance(
             category="weakly_relevant",
             label=_CATEGORY_LABELS["weakly_relevant"],
             topic_match=False,
+            evidence_level="insufficient",
             retrieval_queries=list(dict.fromkeys(retrieval_queries)),
             explanation=(
                 "No scorable concepts were extracted from the research input, so "
@@ -165,7 +171,7 @@ def score_relevance(
     core_terms = {concept.term for concept in plan.concepts if concept.source == "topic"}
     core_terms = core_terms or {concept.term for concept in plan.concepts}
     if sum(" " in term for term in core_terms) >= 2:
-        core_terms -= INTENT_FRAMING
+        core_terms = (core_terms - INTENT_FRAMING) or core_terms
     title_terms = core_terms.intersection(field_matches["title"])
     abstract_terms = core_terms.intersection(field_matches["abstract"])
     text_terms = title_terms | abstract_terms
@@ -180,16 +186,29 @@ def score_relevance(
         _FIELD_WEIGHTS[field_name] * coverages[field_name] for field_name in fields
     )
     score = 100.0 * (0.64 * topic_coverage + 0.36 * metadata_score)
-    scoped_roles = {"population", "setting", "method", "data"}
+    scoped_roles = {"population", "setting", "method", "data", "exposure", "outcome", "comparator"}
     scope = [facet for facet in plan.facets if facet.role in scoped_roles and facet.origin == "topic"]
     scoped_text = f" {fields['title']} {fields['abstract']} "
     aligned_scope = [facet for facet in scope if _contains_phrase(scoped_text, normalize_for_match(facet.text))]
+    investigation_text = [normalize_for_match(sentence) for sentence in
+                          re.split(r"(?<=[.!?])\s+|\n+", abstract or "") if _INVESTIGATION.search(sentence)]
+    direct_investigation = any(
+        sum(any(_contains_phrase(sentence, variant) for variant in variant_map[term]) for term in core_terms)
+        >= min(2, len(core_terms))
+        for sentence in investigation_text
+    )
+    direct_title = len(title_terms) / len(core_terms) >= 0.65
+    evidence_level = "direct_text" if topic_match and (direct_title or direct_investigation) else (
+        "context_only" if text_terms else "insufficient"
+    )
     if topic_match:
         # Phrase co-location helps separate direct investigation from a mention in background.
         directness = len(title_terms) / len(core_terms)
         score = 0.92 * score + 8 * directness
         if scope:
             score = 0.94 * score + 6 * len(aligned_scope) / len(scope)
+        if evidence_level == "context_only":
+            score = min(score, 62.0)
     if not topic_match:
         score = min(score, 54.0)
     score = round(min(100.0, max(0.0, score)), 1)
@@ -234,7 +253,9 @@ def score_relevance(
     if aligned_scope:
         explanation_parts.append("Explicit study context found: " + "; ".join(facet.text for facet in aligned_scope) + ".")
     if len(aligned_scope) < len(scope):
-        explanation_parts.append("Check the stated population, setting, method or data requirements against the full source.")
+        explanation_parts.append("Some stated research constraints were not located in the available title or abstract. Check the original source.")
+    if evidence_level == "context_only":
+        explanation_parts.append("The available wording shows topical context. Direct investigation was not established by these signals.")
     if not abstract:
         explanation_parts.append("No abstract was available for scoring.")
     if unique_queries:
@@ -250,6 +271,7 @@ def score_relevance(
         category=category,
         label=_CATEGORY_LABELS[category],
         topic_match=topic_match,
+        evidence_level=evidence_level,
         missing_topic_terms=sorted((core_terms - text_terms) | missing_context),
         matched_concepts=matched_concepts_all[:30],
         matched_keywords=matched_keywords[:12],

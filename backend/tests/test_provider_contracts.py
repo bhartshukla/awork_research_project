@@ -141,6 +141,27 @@ def test_crossref_contract_normalizes_record_and_mailto_header() -> None:
     assert router.calls[0].url.params["mailto"] == "crossref@example.org"
 
 
+def test_crossref_normalizes_deposited_doi_version_links() -> None:
+    async def scenario():
+        adapter = CrossrefAdapter(make_settings(), transport=FakeProviderRouter().transport())
+        try:
+            return adapter._to_record({
+                "DOI": "10.5555/preprint", "title": ["Synthetic preprint"], "type": "posted-content",
+                "relation": {"is-preprint-of": [
+                    {"id-type": "doi", "id": "https://doi.org/10.5555/Article"},
+                    {"id-type": "doi", "id": "10.5555/preprint"},
+                    {"id-type": "url", "id": "https://example.org/unknown"},
+                    None,
+                ]},
+            }, query=None)
+        finally:
+            await adapter.aclose()
+
+    record = run(scenario())
+    assert record is not None
+    assert [(link.relation, link.doi) for link in record.publication_links] == [("is_preprint_of", "10.5555/article")]
+
+
 def test_crossref_retries_once_after_rate_limit() -> None:
     router = FakeProviderRouter()
     router.fail_once["api.crossref.org"] = 429

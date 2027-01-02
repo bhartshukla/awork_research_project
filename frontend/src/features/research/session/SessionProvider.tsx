@@ -219,7 +219,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         settledRestored = settled.session;
         if (settled.changed || upgraded !== restored) {
           try {
-            await putStoredSession(settled.session);
+            await putStoredSession(settled.session, restored);
           } catch {
             // The in-memory settled state is still shown; persistence errors
             // surface on the next write attempt.
@@ -232,7 +232,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         settledAll.push(settled.session);
         if (settled.changed && session.id !== settledRestored?.id) {
           try {
-            await putStoredSession(settled.session);
+            await putStoredSession(settled.session, session);
           } catch {
             // Best effort; the session remains readable with normalized state.
           }
@@ -259,7 +259,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         || runningRef.current) return false;
       const next = { ...current, ...update(current), updatedAt: new Date().toISOString() };
       try {
-        await putStoredSession(next);
+        await putStoredSession(next, current);
         if (activeSessionRef.current === current) setActiveSession(next);
         return true;
       } catch (error) {
@@ -305,7 +305,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (current && current.id === running.sessionId && current.status === 'retrieving') {
         const settled = markSessionCancelled(current, new Date().toISOString());
         try {
-          await putStoredSession(settled);
+          await putStoredSession(settled, current);
         } catch {
           // Keep going: switching sessions must not be blocked by this write.
         }
@@ -544,7 +544,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     let working: ResearchSession;
     try {
       working = markSessionRetrieving(current, startedAt);
-      const write = putStoredSession(working);
+      const write = putStoredSession(working, current);
       analysisWrites.current = write.catch(() => undefined);
       await write;
       if (runIdRef.current !== runId || activeSessionRef.current?.id !== current.id) return null;
@@ -611,9 +611,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
     const persistSettled = async (
       nextSession: ResearchSession
-    ): Promise<ResearchSession> => {
+    ): Promise<ResearchSession | null> => {
       try {
-        const write = putStoredSession(nextSession);
+        const write = putStoredSession(nextSession, working);
         analysisWrites.current = write.catch(() => undefined);
         await write;
       } catch (persistError) {
@@ -624,6 +624,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
               'The retrieval state changed but could not be saved to browser storage. Your latest results are shown in this tab only.'
             )
           );
+        }
+        if (persistError instanceof PersistenceError && persistError.code === 'write_conflict') {
+          if (runIdRef.current === runId && activeSessionRef.current?.id === nextSession.id) {
+            setActiveSession(markSessionFailed(working, persistError.message, new Date().toISOString()));
+            setRetrieval({ ...INITIAL_RETRIEVAL, phase: 'error', message: persistError.message, error: persistError.message });
+          }
+          finish();
+          return null;
         }
       }
       if (
@@ -647,7 +655,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
       const now = new Date().toISOString();
       const updated = applyLiteratureResponse(working, response, now);
-      await persistSettled(updated);
+      if (!await persistSettled(updated)) return null;
       if (mountedRef.current && runIdRef.current === runId) {
         setRetrieval((prevRuntime) => ({
           ...prevRuntime,
@@ -664,7 +672,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (isAbortError(searchError)) {
         const now = new Date().toISOString();
         const cancelled = markSessionCancelled(working, now);
-        await persistSettled(cancelled);
+        if (!await persistSettled(cancelled)) return null;
         if (mountedRef.current && runIdRef.current === runId) {
           setRetrieval((prevRuntime) => ({
             ...prevRuntime,
@@ -687,7 +695,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           : 'An unexpected client error occurred while requesting literature.';
       const now = new Date().toISOString();
       const failed = markSessionFailed(working, reason, now);
-      await persistSettled(failed);
+      if (!await persistSettled(failed)) return null;
       if (mountedRef.current && runIdRef.current === runId) {
         setRetrieval((prevRuntime) => ({
           ...prevRuntime,

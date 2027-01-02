@@ -36,7 +36,8 @@ export function gapHeading(gap: ResearchGapRecord, excerpt?: string | null): str
 export function describeGap(gap: ResearchGapRecord, evidence: EvidenceRecord[]) {
   const eligible = evidence.filter((item) => item.excerpt?.trim()
     && item.validationStatus !== 'rejected' && externalUrl(item.sourceUrl));
-  const identity = (item: EvidenceRecord) => item.doi?.trim().toLowerCase().replace(/^https?:\/\/doi\.org\//, '') || item.paperId;
+  const identity = (item: EvidenceRecord) => item.publicationFamilyId ||
+    item.doi?.trim().toLowerCase().replace(/^https?:\/\/doi\.org\//, '') || item.paperId;
   const byStudy = new Map<string, EvidenceRecord>();
   for (const item of eligible.filter(({ id }) => gap.evidenceIds.includes(id))) {
     const key = identity(item);

@@ -24,7 +24,8 @@ from app.schemas.literature import (
     RetrievalQueryHit,
     utc_now_iso,
 )
-from app.services.normalization import clean_text, normalize_doi
+from app.services.normalization import clean_text, normalize_arxiv_id, normalize_doi
+from app.services.paper_relationships import attach_paper_relationships
 from app.services.relevance import score_relevance
 
 PROVIDER_PRIORITY: dict[str, int] = {
@@ -66,7 +67,7 @@ def normalize_title(value: str | None) -> str:
         character for character in decomposed if not unicodedata.combining(character)
     )
     lowered = ascii_text.lower()
-    cleaned = re.sub(r"[^a-z0-9]+", " ", lowered)
+    cleaned = re.sub(r"[^\w]+|_", " ", lowered)
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
     if cleaned.startswith("the "):
         cleaned = cleaned[4:]
@@ -101,6 +102,27 @@ def _title_similarity(left: str, right: str) -> float:
     return difflib.SequenceMatcher(None, left, right).ratio()
 
 
+def _identifiers(record: ProviderRecord) -> dict[str, str]:
+    return {field: value.casefold().strip() for field, value in (
+        ("doi", normalize_doi(record.doi)), ("pmid", record.pmid), ("pmcid", record.pmcid),
+        ("arxiv_id", normalize_arxiv_id(record.arxiv_id)),
+    ) if value and value.strip()}
+
+
+def _conflicts(left: ProviderRecord, right: ProviderRecord) -> bool:
+    first, second = _identifiers(left), _identifiers(right)
+    if any(value != second[key] for key, value in first.items() if key in second):
+        return True
+    if first.get("doi") and first["doi"] == second.get("doi"):
+        return False
+    published_types = {"journal-article", "journal article", "proceedings-article"}
+    return any(
+        preprint.is_preprint and not published.is_preprint
+        and (published.publication_type or "").casefold() in published_types
+        for preprint, published in ((left, right), (right, left))
+    )
+
+
 def match_records(left: ProviderRecord, right: ProviderRecord) -> MatchDecision | None:
     """Return a safe merge decision for two provider records, or None.
 
@@ -110,26 +132,12 @@ def match_records(left: ProviderRecord, right: ProviderRecord) -> MatchDecision 
     overlap, and never overrides a DOI/identifier disagreement.
     """
 
-    left_doi = normalize_doi(left.doi)
-    right_doi = normalize_doi(right.doi)
-    if left_doi and right_doi and left_doi != right_doi:
+    if _conflicts(left, right):
         return None
-    for field_name, left_value, right_value in (
-        ("pmid", left.pmid, right.pmid),
-        ("pmcid", left.pmcid, right.pmcid),
-        ("arxiv_id", left.arxiv_id, right.arxiv_id),
-    ):
-        if left_value and right_value and left_value.lower() != right_value.lower():
-            return None
-
-    if left_doi and right_doi and left_doi == right_doi:
-        return MatchDecision("exact_doi", "high", ("doi",))
-    if left.pmid and right.pmid and left.pmid == right.pmid:
-        return MatchDecision("exact_pmid", "high", ("pmid",))
-    if left.pmcid and right.pmcid and left.pmcid.lower() == right.pmcid.lower():
-        return MatchDecision("exact_pmcid", "high", ("pmcid",))
-    if left.arxiv_id and right.arxiv_id and left.arxiv_id.lower() == right.arxiv_id.lower():
-        return MatchDecision("exact_arxiv_id", "high", ("arxiv_id",))
+    right_identifiers = _identifiers(right)
+    for field, value in _identifiers(left).items():
+        if right_identifiers.get(field) == value:
+            return MatchDecision(f"exact_{field}", "high", (field,))
     if (
         left.openalex_id
         and right.openalex_id
@@ -155,7 +163,7 @@ def match_records(left: ProviderRecord, right: ProviderRecord) -> MatchDecision 
     left_title = normalize_title(left.title)
     right_title = normalize_title(right.title)
     similarity = _title_similarity(left_title, right_title)
-    if similarity < 0.92:
+    if similarity < 0.97 or min(len(left_title), len(right_title)) < 20:
         return None
 
     left_year = left.year
@@ -172,26 +180,12 @@ def match_records(left: ProviderRecord, right: ProviderRecord) -> MatchDecision 
     left_authors = _last_names(left)
     right_authors = _last_names(right)
     author_overlap = len(left_authors & right_authors)
-    if left_authors and right_authors:
-        if author_overlap < 1:
-            return None
-    else:
-        if not (both_years and similarity >= 0.98):
-            return None
-
-    if both_years:
-        if similarity >= 0.92:
-            method = "title_year_author"
-            confidence = "medium"
-        else:
-            return None
-    else:
-        if similarity >= 0.95 and author_overlap >= 1:
-            method = "title_author"
-            confidence = "medium"
-        else:
-            return None
-    return MatchDecision(method, confidence, ("title", "author"))
+    if author_overlap < 1 or (similarity < 1 and (not both_years or author_overlap < 2)):
+        return None
+    if left.is_preprint != right.is_preprint:
+        return None
+    method = "title_year_author" if both_years else "title_author"
+    return MatchDecision(method, "medium", ("title", "author"))
 
 
 def _priority(record: ProviderRecord) -> int:
@@ -379,7 +373,7 @@ def _access_info(
     return access, []
 
 
-def _canonical_key(paper_fields: dict[str, object]) -> str:
+def _canonical_key(paper_fields: dict[str, object], records: list[ProviderRecord]) -> str:
     for prefix, field_name in (
         ("doi", "doi"),
         ("arxiv", "arxiv_id"),
@@ -393,7 +387,9 @@ def _canonical_key(paper_fields: dict[str, object]) -> str:
             return f"{prefix}:{value.lower()}"
     title = normalize_title(str(paper_fields.get("title") or ""))
     year = paper_fields.get("year")
-    return f"title:{title}|{year if year is not None else ''}"
+    providers = sorted((record.provider, record.provider_id or record.record_url or "") for record in records)
+    names = sorted({name for record in records for name in _last_names(record)})
+    return f"title:{title}|{year or ''}|{names}|{providers}"
 
 
 def _paper_id(canonical_key: str) -> str:
@@ -481,7 +477,7 @@ def _build_paper(cluster: Cluster, plan: QueryPlan) -> Paper:
     )
 
     return Paper(
-        id=_paper_id(_canonical_key(canonical_fields)),
+        id=_paper_id(_canonical_key(canonical_fields, records)),
         title=title,
         authors=authors,
         year=year,
@@ -529,7 +525,10 @@ def build_papers(
         for record in records
         if isinstance(record.title, str) and record.title.strip()
     ]
-    sorted_input = sorted(valid_records, key=_priority)
+    sorted_input = sorted(valid_records, key=lambda record: (
+        _priority(record), -len(_identifiers(record)), sorted(_identifiers(record).items()),
+        record.provider_id or "", normalize_title(record.title), record.year or 0, sorted(_last_names(record)),
+    ))
     clusters: list[Cluster] = []
     by_method: dict[str, int] = {}
 
@@ -538,16 +537,22 @@ def build_papers(
         best_decision: MatchDecision | None = None
         best_rank = -1
         for index, cluster in enumerate(clusters):
+            if any(_conflicts(existing, record) for existing in cluster.records):
+                continue
             cluster_decision: MatchDecision | None = None
+            matching = 0
             for existing in cluster.records:
                 decision = match_records(existing, record)
                 if decision is None:
                     continue
+                matching += 1
                 if cluster_decision is None or (
                     decision.confidence == "high" and cluster_decision.confidence != "high"
                 ):
                     cluster_decision = decision
             if cluster_decision is None:
+                continue
+            if cluster_decision.confidence == "medium" and matching != len(cluster.records):
                 continue
             rank = 2 if cluster_decision.confidence == "high" else 1
             if rank > best_rank:
@@ -580,6 +585,23 @@ def build_papers(
                 cluster.query_hits.append(hit)
 
     papers = [_build_paper(cluster, plan) for cluster in clusters]
+    id_counts: dict[str, int] = {}
+    for paper in papers:
+        id_counts[paper.id] = id_counts.get(paper.id, 0) + 1
+    used_ids = {paper.id for paper in papers if id_counts[paper.id] == 1}
+    for paper, cluster in zip(papers, clusters):
+        if id_counts[paper.id] == 1:
+            continue
+        base = _paper_id(f"{paper.id}|{_canonical_key({'title': paper.title, 'year': paper.year}, cluster.records)}"
+                         f"|{[sorted(_identifiers(record).items()) for record in cluster.records]}")
+        candidate = base
+        suffix = 1
+        while candidate in used_ids:
+            candidate = f"{base}_{suffix}"
+            suffix += 1
+        paper.id = candidate
+        used_ids.add(candidate)
+    attach_paper_relationships(papers, [cluster.records for cluster in clusters])
     papers.sort(key=lambda paper: (-paper.relevance.score, normalize_title(paper.title), paper.id))
 
     by_confidence: dict[str, int] = {}

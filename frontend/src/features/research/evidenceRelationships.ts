@@ -10,6 +10,7 @@ export function evidenceTerms(value: string) {
 }
 
 function independentStudy(item: EvidenceRecord, papers: Map<string, CorpusPaper>) {
+  if (item.publicationFamilyId) return item.publicationFamilyId;
   const paper = papers.get(item.paperId);
   return paper?.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim() || item.doi || item.paperId;
 }

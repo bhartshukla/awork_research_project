@@ -3,6 +3,82 @@ from __future__ import annotations
 from app.schemas.literature import ProviderRecord, ResearchInput
 from app.services.dedup import build_papers, match_records, normalize_title
 from app.services.query_expansion import expand_query
+from scripts.evaluate_shared_corpus import evaluate
+
+
+def test_synthetic_shared_corpus_evaluation_keeps_control_denominators() -> None:
+    result = evaluate()
+    assert len(result["retrieval"]) == 4
+    assert all(row["expected_positive"] == 11 and row["cases"] == 16 for row in result["retrieval"])
+    assert all(row["precision_at_10"] == 1.0 and row["recall"] < 1.0 for row in result["retrieval"])
+    assert result["separate_controls_preserved"] == 4
+    assert not result["errors"]
+
+def test_identifier_bridge_cannot_merge_conflicting_publications() -> None:
+    records = [
+        _record("openalex", doi="10.5555/a", pmid="123"),
+        _record("crossref", pmid="123"),
+        _record("pubmed", doi="10.5555/b", pmid="123"),
+    ]
+    papers, summary, _ = build_papers(records, _plan())
+    assert {paper.doi for paper in papers} == {"10.5555/a", "10.5555/b"}
+    assert len({paper.id for paper in papers}) == 2
+    assert summary.duplicates_merged == 1
+    assert all(len({record.doi for record in paper.provider_records if record.doi}) <= 1 for paper in papers)
+
+
+def test_identifier_collision_keeps_unique_ids_and_is_repeatable() -> None:
+    records = [
+        _record("pubmed", doi="10.5555/collision", pmid="222"),
+        _record("pubmed", doi="10.5555/collision", pmid="111"),
+    ]
+    left, _, _ = build_papers(records, _plan())
+    right, _, _ = build_papers(list(reversed(records)), _plan())
+    assert len({paper.id for paper in left}) == 2
+    assert {paper.pmid: paper.id for paper in left} == {paper.pmid: paper.id for paper in right}
+
+
+def test_version_links_keep_separate_records_and_original_provenance() -> None:
+    first = _record("crossref", doi="10.5555/preprint", is_preprint=True,
+                    publication_type="posted-content", record_url="https://example.org/preprint",
+                    publication_links=[{"doi": "10.5555/article", "relation": "is_preprint_of"}])
+    published = _record("pubmed", doi="10.5555/article", publication_type="journal-article",
+                        record_url="https://example.org/article")
+    papers, _, _ = build_papers([first, published], _plan())
+    assert len(papers) == 2
+    for paper in papers:
+        link = paper.relationships[0]
+        assert link.kind == "publication_version"
+        assert link.related_paper_id != paper.id
+        assert link.confidence == "provider_asserted"
+        assert link.sources[0].source_url == first.record_url
+
+
+def test_potential_study_relationship_uses_reported_registration_only() -> None:
+    def study(identifier: str, text: str) -> ProviderRecord:
+        return _record("pubmed", doi=f"10.5555/{identifier}", provider_id=identifier,
+                       record_url=f"https://example.org/{identifier}", abstract=text)
+    trial = "Trial registration: NCT12345678."
+    papers, _, _ = build_papers([study("outcomes", trial), study("followup", trial),
+        study("review", "This review cites NCT12345678."),
+        study("independent", "Trial registration: NCT87654321.")], _plan())
+    by_doi = {paper.doi: paper for paper in papers}
+    assert by_doi["10.5555/review"].relationships == []
+    assert by_doi["10.5555/independent"].relationships == []
+    link = by_doi["10.5555/outcomes"].relationships[0]
+    assert link.kind == "possible_shared_study" and link.confidence == "candidate"
+    assert link.related_doi == "10.5555/followup"
+    assert {source.provider_id for source in link.sources} == {"outcomes", "followup"}
+
+
+def test_title_and_author_version_candidate_stays_separate_from_publication() -> None:
+    papers, _, _ = build_papers([
+        _record("arxiv", is_preprint=True, arxiv_id="2401.12345", record_url="https://arxiv.org/abs/2401.12345"),
+        _record("crossref", publication_type="journal-article", record_url="https://example.org/published"),
+    ], _plan())
+    assert len(papers) == 2
+    assert all(paper.relationships[0].kind == "possible_publication_version" for paper in papers)
+
 
 
 def _record(provider: str, **overrides) -> ProviderRecord:

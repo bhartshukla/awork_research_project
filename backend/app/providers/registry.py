@@ -34,11 +34,11 @@ class HealthSnapshot:
 
 
 def _health_for_status(status: ProviderRunStatus) -> ProviderHealth:
-    if status in {"ok", "partial"}:
+    if status == "ok":
         return "healthy"
     if status == "rate_limited":
         return "rate_limited"
-    if status in {"error", "timeout"}:
+    if status in {"partial", "error", "timeout"}:
         return "degraded"
     return "unknown"
 

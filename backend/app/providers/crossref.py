@@ -241,6 +241,21 @@ class CrossrefAdapter(ProviderAdapter):
         references = item.get("reference-count")
         reference_count = references if isinstance(references, int) else None
 
+        relation = item.get("relation")
+        publication_links = []
+        if isinstance(relation, dict):
+            for key in ("is-preprint-of", "has-preprint"):
+                entries = relation.get(key)
+                if not isinstance(entries, list):
+                    continue
+                for entry in entries[:20]:
+                    if not isinstance(entry, dict) or entry.get("id-type") != "doi":
+                        continue
+                    target = entry.get("id")
+                    related_doi = normalize_doi(target) if isinstance(target, str) else None
+                    if related_doi and related_doi != doi:
+                        publication_links.append({"doi": related_doi, "relation": key.replace("-", "_")})
+
         return ProviderRecord(
             provider="crossref",
             provider_id=doi,
@@ -272,4 +287,5 @@ class CrossrefAdapter(ProviderAdapter):
             pages=clean_text(item.get("page")),
             retrieved_at=utc_now_iso(),
             query=query,
+            publication_links=publication_links,
         )

@@ -169,6 +169,11 @@ class AccessInfo(CamelModel):
     access_level: AccessLevel = "metadata"
 
 
+class PublicationLink(CamelModel):
+    doi: str
+    relation: Literal["is_preprint_of", "has_preprint"]
+
+
 class ProviderRecord(CamelModel):
     provider: ProviderId
     provider_id: str | None = None
@@ -205,6 +210,7 @@ class ProviderRecord(CamelModel):
     author_details: list[Author] = Field(default_factory=list)
     retrieved_at: str = Field(default_factory=utc_now_iso)
     query: str | None = None
+    publication_links: list[PublicationLink] = Field(default_factory=list)
 
 
 class MetadataConflictValue(CamelModel):
@@ -251,6 +257,7 @@ class RelevanceAssessment(CamelModel):
     label: str
     topic_match: bool | None = None
     missing_topic_terms: list[str] = Field(default_factory=list)
+    evidence_level: Literal["identifier", "direct_text", "context_only", "insufficient"] | None = None
     matched_concepts: list[str] = Field(default_factory=list)
     matched_keywords: list[str] = Field(default_factory=list)
     matched_fields: list[str] = Field(default_factory=list)
@@ -266,6 +273,21 @@ class ProcessingInfo(CamelModel):
     deduplicated_at: str = Field(default_factory=utc_now_iso)
     ranked_at: str = Field(default_factory=utc_now_iso)
     corpus_version: str = CORPUS_VERSION
+
+
+class RelationshipSource(CamelModel):
+    provider: ProviderId
+    provider_id: str | None = None
+    source_url: str
+    signal: str
+
+
+class PaperRelationship(CamelModel):
+    kind: Literal["publication_version", "possible_publication_version", "possible_shared_study"]
+    confidence: Literal["provider_asserted", "candidate"]
+    related_paper_id: str | None = None
+    related_doi: str | None = None
+    sources: list[RelationshipSource]
 
 
 class Paper(CamelModel):
@@ -299,6 +321,7 @@ class Paper(CamelModel):
     retrieval_queries: list[RetrievalQueryHit] = Field(default_factory=list)
     dedup: DedupInfo = Field(default_factory=DedupInfo)
     processing: ProcessingInfo = Field(default_factory=ProcessingInfo)
+    relationships: list[PaperRelationship] = Field(default_factory=list)
 
 
 class ProviderStatus(CamelModel):
