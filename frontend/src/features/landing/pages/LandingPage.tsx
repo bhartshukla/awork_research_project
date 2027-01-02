@@ -8,6 +8,7 @@ import { FaqSection } from './FaqSection';
 import { RetryNotice } from '../../../components/feedback/RetryNotice';
 import { useSession } from '../../research/session/SessionProvider';
 import { isHistoryEligible } from '../../research/session/sessionFactory';
+import { workspacePath } from '../../research/workspacePath';
 import '../landing.css';
 
 const examples = [
@@ -43,17 +44,21 @@ export function LandingPage() {
   const [topicError, setTopicError] = useState('');
   const searchForm = useRef<HTMLFormElement>(null);
   const topicInput = useRef<HTMLInputElement>(null);
+  const submitting = useRef(false);
 
   async function search(value: string) {
+    if (submitting.current) return;
+    submitting.current = true;
     setBusy(true);
     setError('');
     try {
-      await submitResearch({ topic: value });
-      navigate('/research/workspace');
-      void runRetrieval();
+      const session = await submitResearch({ topic: value });
+      navigate(workspacePath(session.id));
+      void runRetrieval(session.id);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Unable to start the search. Try again.');
     } finally {
+      submitting.current = false;
       setBusy(false);
       setPending('');
     }
@@ -61,11 +66,10 @@ export function LandingPage() {
 
   function start(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const value = topic.trim();
-    if (!ready || busy) return;
-    if (!value) { setTopicError('Enter a research topic to continue.'); topicInput.current?.focus(); return; }
-    if (!preferences.keepSessionHistory && activeSession && isHistoryEligible(activeSession)) setPending(value);
-    else void search(value);
+    if (!ready || submitting.current || pending) return;
+    if (!topic.trim()) { setTopicError('Enter a research topic to continue.'); topicInput.current?.focus(); return; }
+    if (!preferences.keepSessionHistory && activeSession && isHistoryEligible(activeSession)) setPending(topic);
+    else void search(topic);
   }
 
   return <div className="editorial-landing">
@@ -94,8 +98,8 @@ export function LandingPage() {
           }}>{example}</button>)}
         </div>
         <div className="hero-links" data-landing-reveal>
-          {activeSession?.input.topic && <Link to="/research/workspace">Resume your last analysis</Link>}
-          <Link to={topic.trim() ? `/research/new?topic=${encodeURIComponent(topic.trim())}` : '/research/new'}>Search options <Icon name="arrow-right-line" /></Link>
+          {activeSession?.input.topic && <Link to={workspacePath(activeSession.id)}>Resume your last analysis</Link>}
+          <Link to={topic.trim() ? `/research/new?topic=${encodeURIComponent(topic)}` : '/research/new'}>Search options <Icon name="arrow-right-line" /></Link>
         </div>
       </div>
     </section>
@@ -119,9 +123,10 @@ export function LandingPage() {
           <p>To decide what to study next, you need to know how earlier work was done, where findings differ, and which questions remain open. Awork.Re brings that work into one place.</p>
         </div>
         <dl className="research-map">
-          <div data-landing-reveal><dt>Read</dt><dd>Research Paper Intelligence brings abstracts, methods, and available findings into view.</dd></div>
-          <div data-landing-reveal><dt>Compare</dt><dd>Cross-Paper Comparison shows where study designs and findings differ.</dd></div>
-          <div data-landing-reveal><dt>Investigate</dt><dd>Research Gap Explorer links candidates to evidence. Dataset Discovery helps you find data for a follow-up study.</dd></div>
+          <div data-landing-reveal><dt>Research Gap Explorer</dt><dd>Trace potential gaps to author-reported limitations and unresolved questions.</dd></div>
+          <div data-landing-reveal><dt>Cross-Paper Comparison</dt><dd>Check where study methods, findings, and limitations differ.</dd></div>
+          <div data-landing-reveal><dt>Research Paper Intelligence</dt><dd>Read abstracts, inspect available evidence, and follow the original sources.</dd></div>
+          <div data-landing-reveal><dt>Dataset Discovery</dt><dd>Find and shortlist data for a follow-up study in the same workspace.</dd></div>
         </dl>
       </div>
     </section>

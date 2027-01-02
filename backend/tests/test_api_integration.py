@@ -47,14 +47,16 @@ def make_client(settings: Settings, router: FakeProviderRouter) -> TestClient:
 
 
 def test_literature_response_and_unified_corpus_keep_the_interpreted_topic():
-    topic = "Effects of night lighting on moth emergence in southern Quebec after 2018"
+    topic = "  Effects of night lighting on moth emergence in southern Quebec after 2018  "
     with make_client(make_settings(), FakeProviderRouter()) as client:
         response = client.post("/api/v1/literature/search", json={"topic": topic, "providers": ["openalex"]})
     assert response.status_code == 200
     body = response.json()
     plan = body["queryPlan"]
     assert plan == body["corpus"]["queryPlan"]
+    assert plan["originalTopic"] == body["corpus"]["input"]["topic"] == topic
     assert plan["queries"][0]["text"] == topic
+    assert body["providerStatuses"][0]["queriesExecuted"][0] == topic
     assert {("exposure", "night lighting"), ("outcome", "moth emergence"),
             ("setting", "southern Quebec"), ("period", "after 2018")} <= {
         (facet["role"], facet["text"]) for facet in plan["facets"] if facet["origin"] == "topic"

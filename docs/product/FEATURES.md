@@ -14,3 +14,7 @@ Research opportunities reflect the accessible evidence in the current session. A
 The assistant asks for a topic and offers paper, gap and dataset paths. Results can link into the corresponding workspace view. Follow-up answers use session evidence and citations, with a local evidence-based fallback when the optional model is unavailable.
 
 Saved research is managed in the browser. Reopening a saved analysis restores its results. Use New Analysis to begin another topic and exports to keep backups. [System architecture](../architecture/SYSTEM_ARCHITECTURE.md)
+
+Start directly from the homepage or open **Search options** to add a discipline, objective, keywords, or context. The original topic is stored as submitted. During a search, use **Cancel retrieval** or continue with the saved results. The workspace shows how many academic sources responded and whether some were unavailable. When a source fails, use **Search details** to inspect its status before retrying.
+
+Workspace links keep the session and module together, including paper and dataset handoffs. Back, forward, and refresh restore saved results in the originating browser without an automatic search. Open **Saved research** to switch sessions, export a JSON backup, or import a previous export.

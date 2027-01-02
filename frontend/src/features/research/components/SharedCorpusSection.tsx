@@ -29,11 +29,19 @@ export function SharedCorpusSection() {
   const partial = corpus.partial || session.status === 'partial';
   const responded = corpus.providerStatuses.filter(({ role, status }) =>
     role === 'search' && (status === 'ok' || status === 'partial')).length;
+  const attempted = corpus.providerStatuses.filter(({ role }) => role === 'search').length;
   return <>
     {interrupted && <div className="research-inline-status">
-      <p role="status">{session.status === 'failed' ? 'The search failed.' : 'The search stopped.'} Your previous results are still available.</p>
+      <p role="status">{corpus.papers.length ? `${session.status === 'failed' ? 'The search failed.' : 'The search stopped.'} Your previous results are still available.` : session.statusMessage}</p>
       <button className="see-more-link" type="button" onClick={() => void runRetrieval()}>Try again</button>
     </div>}
+    {attempted > 0 && <div className="research-inline-status">
+      <p role="status">{corpus.totalPapers} papers retrieved · {responded} of {attempted} academic sources responded.
+        {partial && ' Some sources were unavailable.'}
+      </p>
+      {!responded && !interrupted && <button className="see-more-link" type="button" onClick={() => void runRetrieval()}>Try again</button>}
+    </div>}
+    {responded > 0 && !corpus.totalPapers && <p className="app-empty">The responding sources returned no papers for this topic.</p>}
     <details className="see-more search-details">
       <summary><Icon name="information-line" /> Search details{partial ? ' · Some sources unavailable' : ''} <Icon name="arrow-down-s-line" /></summary>
       <div className="space-y-4 pt-2 text-sm">
@@ -54,7 +62,7 @@ export function SharedCorpusSection() {
           <summary>See more search diagnostics <Icon name="arrow-down-s-line" /></summary>
           <div className="mt-2 space-y-3 text-muted">
             <ul className="space-y-1">{corpus.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>
-            {interrupted && <p>{session.statusMessage}</p>}
+            {interrupted && corpus.papers.length > 0 && <p>{session.statusMessage}</p>}
             {Boolean(corpus.queryPlan.facets?.length) && <div><h3 className="font-bold text-ink">Research context used for search</h3>
               <dl className="mt-1">{corpus.queryPlan.facets?.map((facet) => <div key={`${facet.role}:${facet.text}`}>
                 <dt className="inline font-medium capitalize">{facet.role}</dt>{' '}<dd className="inline">{facet.text} · {facet.origin.replace('_', ' ')}</dd>

@@ -90,6 +90,7 @@ export async function requestJson(
 
   const clientRequestId = makeClientRequestId();
   let response: Response;
+  let body: unknown;
   try {
     response = await fetch(apiUrl(path), {
       method: options.method,
@@ -101,12 +102,19 @@ export async function requestJson(
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
       signal: controller.signal,
     });
+    try {
+      body = await response.json();
+      if (controller.signal.aborted) throw new DOMException('The request was cancelled.', 'AbortError');
+    } catch (error) {
+      if (controller.signal.aborted || isAbortError(error)) throw error;
+      body = null;
+    }
   } catch (error) {
     if (timedOut) {
       throw new LiteratureApiError({
         code: 'client_timeout',
         message:
-          'The AWORK.RE API did not respond in time. No results were replaced; you can retry when the service is responsive.',
+          'AWORK.RE did not respond in time. Try again when the service is responsive.',
         requestId: clientRequestId,
       });
     }
@@ -126,13 +134,6 @@ export async function requestJson(
   }
 
   const headerRequestId = response.headers.get('x-request-id');
-  let body: unknown = null;
-  try {
-    body = await response.json();
-  } catch {
-    body = null;
-  }
-
   if (!response.ok) {
     const errorRecord =
       isRecord(body) && isRecord(body.error) ? body.error : null;

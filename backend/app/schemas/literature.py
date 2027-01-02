@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 from pydantic.alias_generators import to_camel
 
 
@@ -51,6 +51,7 @@ RelevanceCategory = Literal[
 AccessLevel = Literal["metadata", "abstract"]
 
 CORPUS_VERSION = "2.0"
+SearchText = Annotated[str, StringConstraints(strip_whitespace=False)]
 
 
 def utc_now_iso() -> str:
@@ -66,7 +67,7 @@ class CamelModel(BaseModel):
 
 
 class ResearchInput(CamelModel):
-    topic: str = Field(min_length=1, max_length=400)
+    topic: SearchText = Field(min_length=1, max_length=400)
     domain: str = Field(default="", max_length=160)
     objective: str = Field(default="", max_length=500)
     keywords: str = Field(default="", max_length=240)
@@ -74,7 +75,7 @@ class ResearchInput(CamelModel):
 
 
 class LiteratureSearchRequest(CamelModel):
-    topic: str = Field(min_length=1, max_length=400)
+    topic: SearchText = Field(min_length=1, max_length=400)
     domain: str | None = Field(default=None, max_length=160)
     objective: str | None = Field(default=None, max_length=500)
     keywords: str | None = Field(default=None, max_length=240)
@@ -88,14 +89,13 @@ class LiteratureSearchRequest(CamelModel):
     @field_validator("topic")
     @classmethod
     def validate_topic(cls, value: str) -> str:
-        cleaned = value.strip()
-        if not cleaned:
+        if not value.strip():
             raise ValueError("Research topic must not be empty.")
-        return cleaned
+        return value
 
     def normalized_input(self) -> ResearchInput:
         return ResearchInput(
-            topic=self.topic.strip(),
+            topic=self.topic,
             domain=(self.domain or "").strip(),
             objective=(self.objective or "").strip(),
             keywords=(self.keywords or "").strip(),
@@ -105,7 +105,7 @@ class LiteratureSearchRequest(CamelModel):
 
 class GeneratedQuery(CamelModel):
     id: str
-    text: str
+    text: SearchText
     source: str
     reason: str
 
@@ -126,7 +126,7 @@ class ResearchFacet(CamelModel):
 
 
 class QueryPlan(CamelModel):
-    original_topic: str
+    original_topic: SearchText
     normalized_input: ResearchInput
     keywords: list[str] = Field(default_factory=list)
     concepts: list[ConceptTerm] = Field(default_factory=list)
@@ -310,7 +310,7 @@ class ProviderStatus(CamelModel):
     request_count: int = 0
     result_count: int = 0
     attempts: int = 0
-    queries_executed: list[str] = Field(default_factory=list)
+    queries_executed: list[SearchText] = Field(default_factory=list)
     rate_limited: bool = False
     retry_after_seconds: float | None = None
     error_code: str | None = None

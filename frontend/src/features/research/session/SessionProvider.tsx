@@ -83,11 +83,11 @@ interface SessionContextValue {
   clearError: () => void;
   submitResearch: (input: Partial<ResearchInput>) => Promise<ResearchSession>;
   startNewAnalysis: () => Promise<ResearchSession>;
-  openSession: (sessionId: string) => Promise<ResearchSession | null>;
+  openSession: (sessionId: string, signal?: AbortSignal) => Promise<ResearchSession | null>;
   deleteSavedSession: (sessionId: string) => Promise<void>;
   clearAllSessions: () => Promise<void>;
   updatePreferences: (patch: Partial<UserPreferences>) => boolean;
-  runRetrieval: () => Promise<ResearchSession | null>;
+  runRetrieval: (expectedSessionId?: string) => Promise<ResearchSession | null>;
   cancelRetrieval: () => void;
   refreshProviderInfo: () => Promise<void>;
   saveExploration: (session: ResearchSession) => Promise<void>;
@@ -277,8 +277,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const saveAsActive = useCallback(
-    async (session: ResearchSession): Promise<boolean> => {
+    async (session: ResearchSession, signal?: AbortSignal): Promise<boolean> => {
       await putStoredSession(session);
+      if (signal?.aborted) return false;
       const idStored = persistActiveSessionId(session.id);
       setActiveSession(session);
       if (!idStored && mountedRef.current) {
@@ -327,7 +328,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const submitResearch = useCallback(
     async (rawInput: Partial<ResearchInput>): Promise<ResearchSession> => {
       const input = normalizeResearchInput(rawInput);
-      if (!input.topic) {
+      if (!input.topic.trim()) {
         throw new Error('Enter a research topic to continue.');
       }
       await stopActiveRetrieval();
@@ -389,27 +390,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   ]);
 
   const openSession = useCallback(
-    async (sessionId: string): Promise<ResearchSession | null> => {
+    async (sessionId: string, signal?: AbortSignal): Promise<ResearchSession | null> => {
       try {
         const target = await getStoredSession(sessionId);
+        if (signal?.aborted) return null;
         if (!target) {
           setError('That research session was not found in this browser.');
           return null;
         }
         await stopActiveRetrieval();
+        if (signal?.aborted) return null;
         const previous = activeSessionRef.current;
         const upgraded = target.corpus && target.paperIntelligence.length === 0 && target.corpus.papers.length > 0
           ? { ...target, ...analyzeCorpus(target.corpus) } : target;
         const settled = settleInterruptedRetrieval(upgraded, new Date().toISOString());
         const session = settled.session;
-        if (settled.changed) {
-          try {
-            await putStoredSession(session);
-          } catch {
-            // Opened below in its settled in-memory state regardless.
-          }
-        }
-        const activeRefSaved = await saveAsActive(session);
+        const activeRefSaved = await saveAsActive(session, signal);
+        if (signal?.aborted) return null;
         if (previous && previous.id !== session.id && previous.status === 'draft') {
           await deleteStoredSession(previous.id);
         }
@@ -417,6 +414,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (activeRefSaved) setError(null);
         return session;
       } catch (openError) {
+        if (signal?.aborted) return null;
         const message = messageForError(
           openError,
           'Could not open that research session from browser storage.'
@@ -523,10 +521,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return restored;
   }, [refreshHistory]);
 
-  const runRetrieval = useCallback(async (): Promise<ResearchSession | null> => {
+  const runRetrieval = useCallback(async (expectedSessionId?: string): Promise<ResearchSession | null> => {
     await analysisWrites.current;
     const current = activeSessionRef.current;
-    if (!current || !current.input.topic.trim()) return null;
+    if (!current || !current.input.topic.trim() || (expectedSessionId && current.id !== expectedSessionId)) return null;
     if (runningRef.current) return current;
 
     const controller = new AbortController();
@@ -546,13 +544,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     let working: ResearchSession;
     try {
       working = markSessionRetrieving(current, startedAt);
-      await putStoredSession(working);
+      const write = putStoredSession(working);
+      analysisWrites.current = write.catch(() => undefined);
+      await write;
+      if (runIdRef.current !== runId || activeSessionRef.current?.id !== current.id) return null;
       setActiveSession(working);
     } catch (storageError) {
-      if (runIdRef.current === runId) {
-        runningRef.current = null;
-        abortRef.current = null;
-      }
+      if (runIdRef.current !== runId) return null;
+      runningRef.current = null;
+      abortRef.current = null;
       const message = messageForError(
         storageError,
         'Could not save the retrieval state to browser storage.'
@@ -613,9 +613,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       nextSession: ResearchSession
     ): Promise<ResearchSession> => {
       try {
-        await putStoredSession(nextSession);
+        const write = putStoredSession(nextSession);
+        analysisWrites.current = write.catch(() => undefined);
+        await write;
       } catch (persistError) {
-        if (mountedRef.current) {
+        if (mountedRef.current && runIdRef.current === runId) {
           setError(
             messageForError(
               persistError,
@@ -649,16 +651,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (mountedRef.current && runIdRef.current === runId) {
         setRetrieval((prevRuntime) => ({
           ...prevRuntime,
-          phase: 'complete',
+          phase: updated.status === 'failed' ? 'error' : 'complete',
           message: updated.statusMessage,
           requestId: response.requestId,
-          error: null,
+          error: updated.status === 'failed' ? updated.statusMessage : null,
         }));
-      }
-      try {
-        await refreshHistory(updated.id);
-      } catch {
-        // History refresh is non-critical.
       }
       finish();
       return updated;
@@ -706,7 +703,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       finish();
       return failed;
     }
-  }, [refreshHistory, setActiveSession]);
+  }, [setActiveSession]);
 
   const cancelRetrieval = useCallback((): void => {
     abortRef.current?.abort();

@@ -22,8 +22,8 @@ export interface ExplorationResult {
 
 export async function exploreTopic(rawTopic: string, views: ExplorationView[], signal: AbortSignal, previous?: ResearchSession,
   onProgress?: (result: ExplorationResult) => void): Promise<ExplorationResult> {
-  const topic = rawTopic.trim();
-  if (topic.length < 2 || topic.length > 300 || !views.length) throw new Error('Enter a topic and choose what to find.');
+  const topic = rawTopic;
+  if (topic.trim().length < 2 || topic.length > 300 || !views.length) throw new Error('Enter a topic and choose what to find.');
   const draft = previous?.input.topic === topic ? previous : createSessionFromInput({ topic });
   const warnings: Partial<Record<ExplorationView, string>> = {};
   const completed = new Set<ExplorationView>();

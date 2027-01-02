@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Icon } from '../../../components/ui/Icon';
 import { requestJson } from '../../research/api/literatureApi';
 
@@ -6,15 +6,21 @@ export function ContactForm({ idPrefix = 'contact' }: { idPrefix?: string }) {
   const [state, setState] = useState<{ status: 'idle' | 'sending' | 'success' | 'error'; message: string }>({
     status: 'idle', message: '',
   });
+  const sending = useRef(false);
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (state.status === 'sending') return;
+    if (sending.current) return;
+    sending.current = true;
     const form = event.currentTarget;
     const values = Object.fromEntries(new FormData(form));
     setState({ status: 'sending', message: '' });
     try {
-      await requestJson('/api/v1/contact', { method: 'POST', body: values, timeoutMs: 10_000 });
+      const { body } = await requestJson('/api/v1/contact', { method: 'POST', body: values, timeoutMs: 10_000 });
+      if (!body || typeof body !== 'object' || !('status' in body) || body.status !== 'received'
+        || !('receipt' in body) || typeof body.receipt !== 'string' || !body.receipt.trim()) {
+        throw new Error('AWORK.RE could not confirm receipt. Your message is still in the form.');
+      }
       form.reset();
       setState({ status: 'success', message: 'Your message was received.' });
     } catch (failure) {
@@ -22,6 +28,8 @@ export function ContactForm({ idPrefix = 'contact' }: { idPrefix?: string }) {
         status: 'error',
         message: failure instanceof Error ? failure.message : 'The message could not be sent. Try again.',
       });
+    } finally {
+      sending.current = false;
     }
   }
 
