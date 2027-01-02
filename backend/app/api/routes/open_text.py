@@ -69,7 +69,9 @@ def parse_open_text(pmcid: str, body: bytes, *, from_pmc: bool = False) -> OpenT
                 return 0
             if re.search(r"discuss|conclu", kind):
                 return 1
-            return 2
+            if re.search(r"method|material|results?|findings|evaluation", kind):
+                return 2
+            return 3
 
         for section in sorted(body_section.iter("sec"), key=priority):
             title_element = section.find("title")

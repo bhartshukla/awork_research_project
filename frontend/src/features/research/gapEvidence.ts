@@ -61,12 +61,15 @@ function containsAtLocator(source: string, excerpt: string, section: string, loc
   return false;
 }
 
-export function traceEvidence(item: EvidenceRecord, context: EvidenceContext): boolean {
+export function traceEvidence(item: EvidenceRecord, context: EvidenceContext,
+  options?: { allowBroaderPaper?: boolean; allowShortExcerpt?: boolean }): boolean {
   const paper = context.papers.get(item.paperId);
   const source = externalUrl(item.sourceUrl);
   const text = item.excerpt?.trim();
-  if (!paper || paper.relevance.topicMatch === false || !source || !text || !item.section || !item.locator ||
-    item.validationStatus === 'rejected' || instruction.test(text) || normalizedClaim(text).split(' ').length < 5) return false;
+  if (!paper || (paper.relevance.topicMatch === false && !options?.allowBroaderPaper) ||
+    !source || !text || !item.section || !item.locator ||
+    item.validationStatus === 'rejected' || instruction.test(text) ||
+    (!options?.allowShortExcerpt && normalizedClaim(text).split(' ').length < 5)) return false;
   if (item.accessLevel === 'abstract') {
     if (item.section !== 'Abstract') return false;
     return paper.providerRecords.some(record => {

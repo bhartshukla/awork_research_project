@@ -5,7 +5,7 @@ One research question starts one browser-local session and one shared scholarly 
 | Priority | Module | User workflow |
 | --- | --- | --- |
 | 1 | Research Gap Explorer | Inspect original excerpts, compare scoped limitations and counter-evidence, check search coverage, and save, confirm, reject or reopen a review. [Evidence and review rules](../architecture/RESEARCH_GAP_EXPLORER.md). |
-| 2 | Cross-Paper Comparison | Select studies from the corpus. Compare reported methods, populations, measurements, findings and limitations, and export the comparison. Missing fields stay marked as unknown. |
+| 2 | Cross-Paper Comparison | Select publications from the shared corpus. Inspect source-linked fields, check numerical compatibility, review differences, and save, reopen or export a report. [Comparison rules](../architecture/CROSS_PAPER_COMPARISON.md). |
 | 3 | Research Paper Intelligence | Open a paper's metadata, abstract and structured excerpts. Follow the DOI or publisher link. Request eligible full-text excerpts when article identity and license permit it. |
 | 4 | Dataset Discovery | Search repositories using the session topic or a chosen gap. Review documented coverage, licensing and access, follow the official record, and shortlist datasets. |
 

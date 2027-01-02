@@ -10,7 +10,7 @@
 
 Research Gap Explorer reports provenance, scope, source coverage and review decisions for the retrieved corpus. See [Research Gap Explorer](RESEARCH_GAP_EXPLORER.md) for classification, corroboration, confidence, optional questions and acceptance.
 
-The comparison starts with distinct papers that have citable methods, findings or limitations. A paper with evidence in the same fields gets preference when relevance is similar. Each field points to its retrieved excerpt. When a field is empty, the workspace distinguishes missing publication metadata, unavailable source text and details absent from the text available to the app.
+The [comparison engine](CROSS_PAPER_COMPARISON.md) verifies reported fields against the same retained sources. It separates missing or competing values, checks study scope and metric identity before interpreting numbers, and keeps opposing excerpts visible. A linked version or possible shared study limits interpretation.
 
 Dataset discovery distinguishes scope, repository-reported access, and licensing. A license alone does not confirm access. The open-access filter uses explicit repository assertions. File links are provider-supplied URLs and their availability may change. For local language-model benchmarks, an explicitly identified model up to 4 billion parameters can support the small-model facet. This is a search heuristic for documented benchmark records.
 

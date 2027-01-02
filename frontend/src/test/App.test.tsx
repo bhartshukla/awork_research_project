@@ -18,6 +18,7 @@ import {
   setActiveSessionId,
 } from '../features/research/session/localStorage';
 import { createSessionFromInput } from '../features/research/session/sessionFactory';
+import { applyLiteratureResponse } from '../features/research/session/corpusSession';
 import { workspacePath } from '../features/research/workspacePath';
 import {
   getAllStoredSessions,
@@ -432,6 +433,51 @@ describe('topic intake and workspace workflow', () => {
     expect(await screen.findByRole('heading', { name: 'Research session unavailable' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Browse saved research' })).toHaveAttribute('href', '/discover');
     expect(getActiveSessionId()).toBe(existing.id);
+    expect(searchCallCount()).toBe(0);
+  });
+
+  it('saves, reopens, edits and removes a comparison while preserving corpus selections', async () => {
+    const user = userEvent.setup();
+    const source = makeSearchResponse();
+    const selected = source.corpus.papers.slice(0, 2);
+    const session = { ...applyLiteratureResponse(seedSession('Corpus comparison', FIXED_NOW), source, FIXED_NOW),
+      selectedPaperIds: selected.map(paper => paper.id) };
+    await putStoredSession(session);
+    setActiveSessionId(session.id);
+    const initial = renderApp([workspacePath(session.id, { view: 'compare' })]);
+
+    expect(await screen.findByRole('region', { name: 'Comparison matrix' })).toBeInTheDocument();
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Comparison dimension' }), 'methods');
+    await user.click(screen.getByRole('button', { name: 'Save comparison report' }));
+    await waitFor(async () => expect((await getStoredSession(session.id))?.comparisons).toHaveLength(1));
+    const firstReport = (await getStoredSession(session.id))!.comparisons[0];
+    expect(firstReport.view?.group).toBe('methods');
+    expect(firstReport.evidenceSignature).toBeTruthy();
+    expect(firstReport.summary).toContain('Source URL');
+    const navigation = screen.getByRole('navigation', { name: 'Research workspace' });
+    await user.click(within(navigation).getByRole('link', { name: 'Papers' }));
+    await user.click(within(navigation).getByRole('link', { name: 'Compare' }));
+    expect(screen.getByRole('combobox', { name: 'Comparison dimension' })).toHaveValue('methods');
+    await user.click(screen.getByRole('button', { name: 'Remove ' + selected[0].title }));
+    expect(await screen.findByText('Select at least two papers to compare.')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Open comparison' }));
+    await waitFor(async () => expect((await getStoredSession(session.id))?.selectedPaperIds).toEqual(firstReport.paperIds));
+
+    initial.unmount();
+    renderApp([workspacePath(session.id, { view: 'compare' })]);
+    expect(await screen.findByRole('region', { name: 'Comparison matrix' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Comparison dimension' })).toHaveValue('methods');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Comparison dimension' }), 'findings');
+    await user.click(screen.getByRole('button', { name: 'Update saved comparison' }));
+    await waitFor(async () => {
+      const reports = (await getStoredSession(session.id))?.comparisons;
+      expect(reports).toHaveLength(1);
+      expect(reports?.[0]).toMatchObject({ id: firstReport.id, view: { group: 'findings' } });
+    });
+    await user.click(screen.getByRole('button', { name: 'Remove saved comparison' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm removal' }));
+    await waitFor(async () => expect((await getStoredSession(session.id))?.comparisons).toEqual([]));
+    expect((await getStoredSession(session.id))?.selectedPaperIds).toEqual(firstReport.paperIds);
     expect(searchCallCount()).toBe(0);
   });
 
